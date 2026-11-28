@@ -146,6 +146,9 @@ public sealed class SlackTests(KeptApiFactory factory) : IClassFixture<KeptApiFa
     public async Task No_signal_when_the_person_already_replied_or_the_sender_is_a_bot()
     {
         var (client, _, me) = await PersonAsync("sam");
+        // Settings are org-wide and tests share the database, so don't depend on another test's choice.
+        var admin = await _host.LoginAsync("dana@example.com");
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/connections/slack/settings", new { countBots = false }, Ct)).StatusCode);
         var connectionId = await _host.ConnectedAsync(client, me);
         Slack.Dm("D0SAM1", me, "U0DANA");
         Slack.Post("D0SAM1", "U0DANA", "Lunch at 1?", Now.AddMinutes(-40));
