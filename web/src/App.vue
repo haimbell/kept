@@ -1,32 +1,26 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useI18n } from 'vue-i18n'
-import { api } from './api'
-import { currentUser, signedOut } from './session'
+import AppNav from './components/AppNav.vue'
 
 const route = useRoute()
 const router = useRouter()
-const { t } = useI18n()
 
-async function signOut() {
-  await api.logout()
-  signedOut()
-  await router.push({ name: 'login' })
+// Search is one keystroke away from every page (Ctrl K, or Cmd K on a Mac).
+function onKey(e: KeyboardEvent) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !route.meta.bare) {
+    e.preventDefault()
+    void router.push({ name: 'search' })
+  }
 }
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
   <RouterView v-if="route.meta.bare" />
   <div v-else class="app">
-    <nav class="nav" :aria-label="t('app.name')">
-      <div class="brand">{{ t('app.name') }}</div>
-      <RouterLink class="nav-link" :to="{ name: 'today' }">{{ t('nav.today') }}</RouterLink>
-      <div class="who">
-        <div class="who-name">{{ currentUser?.displayName }}</div>
-        <div>{{ currentUser?.org.name }}</div>
-        <button class="link" type="button" @click="signOut">{{ t('nav.signOut') }}</button>
-      </div>
-    </nav>
+    <AppNav />
     <main class="main"><RouterView /></main>
   </div>
 </template>
