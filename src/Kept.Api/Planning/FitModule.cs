@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Kept.Api.Platform;
+using Kept.Api.Teams;
 using Kept.Core.Planning;
 using Kept.Core.Scheduling;
 using Kept.Infrastructure.Identity;
@@ -41,14 +42,15 @@ public sealed class FitModule : IEndpointModule
         {
             var me = await Actor.LoadAsync(principal, users, db);
             var userId = request.UserId ?? me.Id;
-            if (userId != me.Id && !me.IsManager)
-            {
-                return Results.Forbid();
-            }
-
             if (!await db.Users.AnyAsync(u => u.Id == userId && u.OrgId == me.OrgId, ct))
             {
                 return Results.NotFound();
+            }
+
+            // Managers check the people in the teams they manage; admins anyone in the org.
+            if (userId != me.Id && !(me.IsManager && await me.CanSeePersonAsync(db, userId, ct)))
+            {
+                return Results.Forbid();
             }
 
             if (request.EffortSeconds is <= 0 or > WorkItem.MaxEffortSeconds || request.Rank is < 0 or > 100 || request.MinBlockMinutes is < 1 or > 1440)
