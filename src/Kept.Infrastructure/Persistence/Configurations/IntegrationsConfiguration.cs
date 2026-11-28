@@ -59,6 +59,8 @@ internal sealed class McpClientConfiguration : IEntityTypeConfiguration<McpClien
         c.Property(x => x.ClientId).HasMaxLength(200);
         c.Property(x => x.Name).HasMaxLength(200);
         c.HasIndex(x => x.ClientId).IsUnique();
+        c.Property(x => x.RefreshTokenHash).HasMaxLength(64).IsFixedLength();
+        c.HasIndex(x => x.RefreshTokenHash).IsUnique();
         c.User(x => x.UserId);
     }
 }

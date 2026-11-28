@@ -14,6 +14,9 @@ public sealed class McpClient : IOrgScoped
     /// <summary>The user it acts for, once authorised.</summary>
     public Guid? UserId { get; set; }
     public List<string> Scopes { get; set; } = [];
+
+    /// <summary>SHA-256 (hex) of the current refresh token; rotated on every use, so a replayed one is refused.</summary>
+    public string? RefreshTokenHash { get; set; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? LastUsedAt { get; set; }
     public DateTimeOffset? RevokedAt { get; set; }

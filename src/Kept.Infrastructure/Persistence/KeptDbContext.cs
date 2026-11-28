@@ -65,6 +65,10 @@ public sealed class KeptDbContext(DbContextOptions<KeptDbContext> options, ICurr
     public DbSet<PersonalAccessToken> PersonalAccessTokens => Set<PersonalAccessToken>();
     public DbSet<AiProvider> AiProviders => Set<AiProvider>();
     public DbSet<AiUsage> AiUsage => Set<AiUsage>();
+    public DbSet<AiSettings> AiSettings => Set<AiSettings>();
+    public DbSet<AiBudgetAlert> AiBudgetAlerts => Set<AiBudgetAlert>();
+    public DbSet<McpCall> McpCalls => Set<McpCall>();
+    public DbSet<Kept.Core.Search.SearchDocument> SearchDocuments => Set<Kept.Core.Search.SearchDocument>();
 
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
