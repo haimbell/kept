@@ -1,3 +1,66 @@
 {
-  "title": "Person"
+  "title": "Person",
+  "crumb": "Team",
+  "mailboxConnected": "Mailbox connected",
+  "mailboxNotConnected": "Mailbox not connected",
+  "calendarConnected": "Calendar connected",
+  "calendarNotConnected": "Calendar not connected",
+  "noteOver": "Over the range for {n} weeks running. Rebalancing work or adding capacity would help.",
+  "noteUnder": "Under the range for {n} weeks running: room for more, or work Kept doesn't see yet. A prompt for a conversation, not a verdict.",
+  "stats": {
+    "load": "Load vs expected",
+    "loadSub": "{range} · after constants",
+    "loadSubWeeks": "{range} · {status} · after constants",
+    "kept": "Commitments kept",
+    "keptValue": "{kept} of {total}",
+    "keptSub": "{n} moved past window, with reasons",
+    "keptNone": "No commitments due yet",
+    "missedSub": "{n} missed",
+    "accuracy": "Estimate accuracy",
+    "accuracyLonger": "Work takes {n}% longer than the estimates",
+    "accuracyShorter": "Work takes {n}% less than the estimates",
+    "accuracyOn": "Work takes about what was estimated",
+    "accuracyNone": "No finished work with time recorded yet",
+    "clientEmails": "Client emails within deadline"
+  },
+  "week": {
+    "title": "Their week",
+    "label": "{name}'s week",
+    "busy": "Busy",
+    "off": "Off",
+    "constant": "Constant · {minutes}",
+    "constantNamed": "{name} · {minutes}",
+    "legendAssigned": "Work you assigned",
+    "legendBusy": "Busy",
+    "legendConstant": "Known constant room",
+    "legendFree": "Free",
+    "legendOff": "Off",
+    "footer": "Work you assigned shows by name; the rest shows as busy. Constants appear the way {name} chose: named, unnamed, or as plain busy time, and never at a time of day. Known constants hold {room} this week.",
+    "dayLoad": "{percent}"
+  },
+  "moved": {
+    "title": "Moved past the window",
+    "none": "Nothing moved past its window."
+  },
+  "history": {
+    "title": "Load history",
+    "week": "W{n}",
+    "point": "Week {n}: {percent}"
+  },
+  "commitments": {
+    "title": "Commitments",
+    "none": "No commitments in this period.",
+    "due": "due {when}",
+    "state": {
+      "open": "Open",
+      "kept": "Kept",
+      "missed": "Missed",
+      "renegotiated": "Moved"
+    }
+  },
+  "fit": {
+    "title": "Does it fit?",
+    "hint": "A dry run of their week before you assign work: nothing is saved until you assign."
+  },
+  "error": "Couldn't load this person's week."
 }
