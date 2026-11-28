@@ -64,7 +64,8 @@ public sealed class TeamLoadService(KeptDbContext db, PlanningService planning, 
         var (start, end) = (new DateTimeOffset(from), new DateTimeOffset(to));
 
         var org = await db.Organisations.AsNoTracking().SingleAsync(o => o.Id == people.Select(p => p.OrgId).First(), ct);
-        var hours = await db.WorkingHours.AsNoTracking().Where(h => userIds.Contains(h.UserId)).ToDictionaryAsync(h => h.UserId, h => h.Periods, ct);
+        var hours = (await db.WorkingHours.AsNoTracking().Where(h => userIds.Contains(h.UserId)).Select(h => new { h.UserId, h.Periods }).ToListAsync(ct))
+            .ToDictionary(h => h.UserId, h => h.Periods);
         var membership = await db.TeamMembers.AsNoTracking().Where(m => userIds.Contains(m.UserId)).ToListAsync(ct);
         var teamIds = membership.Select(m => m.TeamId).Distinct().ToList();
         var constants = await db.Constants.AsNoTracking()
