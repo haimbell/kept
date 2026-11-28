@@ -1,0 +1,257 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Kept.Core.Calendar;
+using Kept.Core.Organisations;
+using Kept.Core.People;
+using Kept.Core.Planning;
+using Kept.Infrastructure.Identity;
+using Kept.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Kept.Api.Tests;
+
+/// <summary>The manager screens' API: who may see what (authorisation) and what a manager never sees (privacy).</summary>
+public sealed class ManagerTests(KeptApiFactory factory) : IClassFixture<KeptApiFactory>
+{
+    // Thursday 3 December 2026, 9:00 in Malta (UTC+1).
+    private static readonly DateTimeOffset NineLocal = new(2026, 12, 3, 8, 0, 0, TimeSpan.Zero);
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static DateTimeOffset Local(string hhmm, int day = 0) =>
+        new DateTimeOffset(2026, 12, 3, 0, 0, 0, TimeSpan.FromHours(1)).AddDays(day).Add(TimeSpan.Parse(hhmm)).ToUniversalTime();
+
+    /// <summary>A signed-in non-admin manager.</summary>
+    private async Task<(HttpClient Client, Guid Id)> ManagerOnlyAsync(string email)
+    {
+        await factory.ManagerAsync();
+        Guid id;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<KeptUser>>();
+            var org = await scope.ServiceProvider.GetRequiredService<KeptDbContext>().Organisations.FirstAsync(Ct);
+            var user = new KeptUser { OrgId = org.Id, UserName = email, Email = email, DisplayName = email, Language = "en", TimeZone = "Europe/Malta" };
+            Assert.True((await users.CreateAsync(user, TestPeople.Password)).Succeeded);
+            await users.AddToRolesAsync(user, [Roles.Manager, Roles.Member]);
+            id = user.Id;
+        }
+
+        var client = factory.CreateClient();
+        (await client.PostAsJsonAsync("/api/auth/login", new { email, password = TestPeople.Password }, Ct)).EnsureSuccessStatusCode();
+        return (client, id);
+    }
+
+    private static async Task<Guid> CreateTeamAsync(HttpClient admin, string name, Guid? managerId, params Guid[] members)
+    {
+        var created = await admin.PostAsJsonAsync("/api/teams", new { name, managerId }, Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        (await admin.PutAsJsonAsync($"/api/teams/{id}/members", new { userIds = members }, Ct)).EnsureSuccessStatusCode();
+        return id;
+    }
+
+    [Fact]
+    public async Task A_member_sees_no_team_no_targets_and_nobody_else()
+    {
+        factory.Clock.Set(NineLocal);
+        var dana = await factory.ManagerAsync();
+        var maya = await factory.MemberAsync("maya.auth@example.com");
+        var tom = await factory.MemberAsync("tom.auth@example.com");
+        var team = await CreateTeamAsync(dana, "Sales auth", null, maya.Id, tom.Id);
+
+        foreach (var path in new[] { "/api/teams", $"/api/teams/{team}/load", $"/api/people/{tom.Id}/week", $"/api/people/{tom.Id}/history", "/api/targets", "/api/people" })
+        {
+            Assert.True(HttpStatusCode.Forbidden == (await maya.Client.GetAsync(path, Ct)).StatusCode, path);
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await maya.Client.PostAsJsonAsync("/api/teams", new { name = "Mine" }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await maya.Client.PutAsJsonAsync($"/api/teams/{team}/members", new { userIds = new[] { maya.Id } }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await maya.Client.PostAsJsonAsync("/api/targets", new { scope = "person", userId = maya.Id, minPercent = 0, maxPercent = 10 }, Ct)).StatusCode);
+        // Their own week as their manager would see it is fine.
+        Assert.Equal(HttpStatusCode.OK, (await maya.Client.GetAsync($"/api/people/{maya.Id}/week?start=2026-12-03", Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_manager_sees_their_own_team_and_never_another()
+    {
+        factory.Clock.Set(NineLocal);
+        var dana = await factory.ManagerAsync();
+        var oren = await ManagerOnlyAsync("oren.auth@example.com");
+        var maya = await factory.MemberAsync("maya.other@example.com");
+        var lea = await factory.MemberAsync("lea.partners@example.com");
+        var sales = await CreateTeamAsync(dana, "Sales other", null, maya.Id);
+        var partners = await CreateTeamAsync(dana, "Partners", oren.Id, lea.Id);
+        var mission = await (await dana.PostAsJsonAsync("/api/tasks", new { title = "Signup · Lumen Labs", unassigned = true, effortSeconds = 1800 }, Ct))
+            .Content.ReadFromJsonAsync<JsonElement>(Ct);
+
+        var teams = await oren.Client.GetFromJsonAsync<JsonElement>("/api/teams", Ct);
+        Assert.Equal([partners], teams.EnumerateArray().Select(t => t.GetProperty("id").GetGuid()));
+        Assert.Equal(HttpStatusCode.OK, (await oren.Client.GetAsync($"/api/teams/{partners}/load?start=2026-12-03", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await oren.Client.GetAsync($"/api/people/{lea.Id}/week?start=2026-12-03", Ct)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await oren.Client.GetAsync($"/api/teams/{sales}/load", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await oren.Client.GetAsync($"/api/people/{maya.Id}/week", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await oren.Client.GetAsync($"/api/people/{maya.Id}/history", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await oren.Client.PostAsJsonAsync("/api/plan/fit", new { userId = maya.Id, effortSeconds = 3600 }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await oren.Client.GetAsync($"/api/teams/{sales}/missions/{mission.GetProperty("id").GetGuid()}/suggest", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await oren.Client.PutAsJsonAsync($"/api/teams/{sales}/members", new { userIds = new[] { lea.Id } }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await oren.Client.PostAsJsonAsync("/api/targets", new { scope = "person", userId = maya.Id, minPercent = 10, maxPercent = 50 }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await oren.Client.PostAsJsonAsync("/api/targets", new { scope = "organisation", minPercent = 10, maxPercent = 50 }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await oren.Client.PostAsJsonAsync("/api/teams", new { name = "Oren's own" }, Ct)).StatusCode);
+
+        // Within their own team they may set a person's range.
+        Assert.Equal(HttpStatusCode.Created, (await oren.Client.PostAsJsonAsync("/api/targets", new { scope = "person", userId = lea.Id, minPercent = 30, maxPercent = 70 }, Ct)).StatusCode);
+        var targets = await oren.Client.GetFromJsonAsync<JsonElement>("/api/targets", Ct);
+        Assert.DoesNotContain(targets.GetProperty("inheriting").EnumerateArray(), p => p.GetProperty("userId").GetGuid() == maya.Id);
+    }
+
+    [Fact]
+    public async Task A_manager_never_sees_a_constant_s_name_or_time_nor_the_titles_of_someone_s_own_work()
+    {
+        factory.Clock.Set(NineLocal);
+        var dana = await factory.ManagerAsync();
+        var maya = await factory.MemberAsync("maya.private@example.com");
+        await CreateTeamAsync(dana, "Sales private", null, maya.Id);
+        Guid therapyId = Guid.Empty, gymId = Guid.Empty;
+        await factory.AsOrgAsync((db, org) =>
+        {
+            var therapy = new Constant { OrgId = org, OwnerId = maya.Id, Name = "Therapy session", Days = [DayOfWeek.Thursday], DurationMinutes = 45, WindowStart = new(15, 30), WindowEnd = new(16, 15), ManagerSees = ConstantVisibility.Unnamed };
+            var gym = new Constant { OrgId = org, OwnerId = maya.Id, Name = "Gym class", Days = [DayOfWeek.Thursday], DurationMinutes = 60, WindowStart = new(12, 0), WindowEnd = new(13, 0), ManagerSees = ConstantVisibility.Busy };
+            db.Constants.AddRange(therapy, gym);
+            (therapyId, gymId) = (therapy.Id, gym.Id);
+            db.CalendarEvents.Add(new CalendarEvent { OrgId = org, UserId = maya.Id, Title = "Doctor appointment", Start = Local("10:00"), End = Local("11:00") });
+            db.CalendarEvents.Add(new CalendarEvent { OrgId = org, UserId = maya.Id, Title = "Fertility clinic", Start = Local("00:00", 1), End = Local("00:00", 2), AllDay = true, Kind = CalendarEventKind.Leave });
+            return Task.CompletedTask;
+        });
+        (await maya.Client.PostAsJsonAsync("/api/tasks", new { title = "Secret side project", effortSeconds = 3600 }, Ct)).EnsureSuccessStatusCode();
+        (await dana.PostAsJsonAsync("/api/tasks", new { title = "Renewal plan · Ostra", ownerId = maya.Id, effortSeconds = 3600 }, Ct)).EnsureSuccessStatusCode();
+        var team = (await dana.GetFromJsonAsync<JsonElement>("/api/teams", Ct)).EnumerateArray().Single(t => t.GetProperty("name").GetString() == "Sales private").GetProperty("id").GetGuid();
+
+        var week = await dana.GetStringAsync($"/api/people/{maya.Id}/week?start=2026-12-03", Ct);
+        var history = await dana.GetStringAsync($"/api/people/{maya.Id}/history", Ct);
+        var load = await dana.GetStringAsync($"/api/teams/{team}/load?start=2026-12-03", Ct);
+        var fit = await (await dana.PostAsJsonAsync("/api/plan/fit", new { userId = maya.Id, effortSeconds = 7 * 3600, date = "2026-12-03", horizon = "today", rank = 100 }, Ct)).Content.ReadAsStringAsync(Ct);
+
+        foreach (var (name, body) in new[] { ("week", week), ("history", history), ("load", load), ("fit", fit) })
+        {
+            foreach (var secret in new[] { "Therapy", "Gym", "Doctor", "Fertility", "Secret side project", therapyId.ToString(), gymId.ToString() })
+            {
+                Assert.False(body.Contains(secret, StringComparison.OrdinalIgnoreCase), $"{name} leaked {secret}");
+            }
+        }
+
+        var thursday = JsonDocument.Parse(week).RootElement.GetProperty("days").EnumerateArray().Single(d => d.GetProperty("date").GetString() == "2026-12-03");
+        // The unnamed constant is known room only: no name, no id, no time.
+        var room = Assert.Single(thursday.GetProperty("constants").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, room.GetProperty("name").ValueKind);
+        Assert.Equal(45, room.GetProperty("minutes").GetInt32());
+        Assert.Equal(["name", "minutes", "setByManager"], room.EnumerateObject().Select(p => p.Name));
+        // Nothing busy marks where it is: its slot reads as free time.
+        var items = thursday.GetProperty("items").EnumerateArray().ToList();
+        var therapy = (Start: Local("15:30"), End: Local("16:15"));
+        Assert.DoesNotContain(items, i => i.GetProperty("kind").GetString() != "free"
+            && i.GetProperty("start").GetDateTimeOffset() < therapy.End && i.GetProperty("end").GetDateTimeOffset() > therapy.Start);
+        Assert.Contains(items, i => i.GetProperty("kind").GetString() == "free"
+            && i.GetProperty("start").GetDateTimeOffset() <= therapy.Start && i.GetProperty("end").GetDateTimeOffset() >= therapy.End);
+        // Work the manager gave is by name; everything else is plain busy.
+        Assert.Contains(items, i => i.GetProperty("kind").GetString() == "assigned" && i.GetProperty("title").GetString() == "Renewal plan · Ostra");
+        Assert.All(items.Where(i => i.GetProperty("kind").GetString() != "assigned"), i => Assert.Equal(JsonValueKind.Null, i.GetProperty("title").ValueKind));
+        // Leave shows as off, without its reason.
+        var friday = JsonDocument.Parse(week).RootElement.GetProperty("days").EnumerateArray().Single(d => d.GetProperty("date").GetString() == "2026-12-04");
+        Assert.Contains(friday.GetProperty("items").EnumerateArray(), i => i.GetProperty("kind").GetString() == "off");
+    }
+
+    [Fact]
+    public async Task Team_load_counts_work_over_available_time_against_the_most_specific_range()
+    {
+        factory.Clock.Set(NineLocal);
+        var dana = await factory.ManagerAsync();
+        var maya = await factory.MemberAsync("maya.load@example.com");
+        var team = await CreateTeamAsync(dana, "Sales load", null, maya.Id);
+        await factory.AsOrgAsync((db, org) =>
+        {
+            // A 1-hour meeting each weekday and a 45-minute constant on Thursday: 5 h of 40 h less 45 min.
+            for (var d = -3; d <= 1; d++)
+            {
+                db.CalendarEvents.Add(new CalendarEvent { OrgId = org, UserId = maya.Id, Title = "Standup", Start = Local("09:00", d), End = Local("10:00", d) });
+            }
+
+            db.Constants.Add(new Constant { OrgId = org, OwnerId = maya.Id, Name = "Lunch", Days = [DayOfWeek.Thursday], DurationMinutes = 45, WindowStart = new(12, 0), WindowEnd = new(14, 0) });
+            db.LoadTargets.Add(new LoadTarget { OrgId = org, Scope = LoadTargetScope.Team, TeamId = team, MinPercent = 55, MaxPercent = 80 });
+            return Task.CompletedTask;
+        });
+
+        var load = await dana.GetFromJsonAsync<JsonElement>($"/api/teams/{team}/load?start=2026-12-03", Ct);
+
+        Assert.Equal("2026-11-30", load.GetProperty("weekStart").GetString());
+        Assert.Equal(5, load.GetProperty("days").GetArrayLength());
+        var row = Assert.Single(load.GetProperty("members").EnumerateArray());
+        var summary = row.GetProperty("load");
+        Assert.Equal(300, summary.GetProperty("workMinutes").GetInt32());
+        Assert.Equal(5 * 480 - 45, summary.GetProperty("availableMinutes").GetInt32());
+        Assert.Equal(13, summary.GetProperty("percent").GetInt32());
+        Assert.Equal("under", summary.GetProperty("status").GetString());
+        Assert.False(summary.GetProperty("flagged").GetBoolean());
+        Assert.Equal(("team", "Sales load", 55), (summary.GetProperty("range").GetProperty("from").GetString(), summary.GetProperty("range").GetProperty("fromLabel").GetString(), summary.GetProperty("range").GetProperty("minPercent").GetInt32()));
+        Assert.Equal((false, false), (row.GetProperty("connected").GetProperty("mailbox").GetBoolean(), row.GetProperty("connected").GetProperty("calendar").GetBoolean()));
+    }
+
+    [Fact]
+    public async Task Kept_suggests_the_least_loaded_who_can_fit_a_mission_and_the_manager_confirms()
+    {
+        factory.Clock.Set(NineLocal);
+        var dana = await factory.ManagerAsync();
+        var busy = await factory.MemberAsync("busy.mission@example.com");
+        var light = await factory.MemberAsync("light.mission@example.com");
+        var team = await CreateTeamAsync(dana, "Sales missions", null, busy.Id, light.Id);
+        await factory.AsOrgAsync((db, org) =>
+        {
+            db.CalendarEvents.Add(new CalendarEvent { OrgId = org, UserId = busy.Id, Title = "Workshop", Start = Local("09:00"), End = Local("17:00") });
+            return Task.CompletedTask;
+        });
+        var mission = (await (await dana.PostAsJsonAsync("/api/tasks", new { title = "Signup · Lumen Labs", unassigned = true, effortSeconds = 1800, targetAt = Local("16:00") }, Ct))
+            .Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+
+        var suggestion = await dana.GetFromJsonAsync<JsonElement>($"/api/teams/{team}/missions/{mission}/suggest", Ct);
+        Assert.Equal(light.Id, suggestion.GetProperty("suggested").GetGuid());
+        Assert.False(suggestion.GetProperty("candidates").EnumerateArray().Single(c => c.GetProperty("userId").GetGuid() == busy.Id).GetProperty("fits").GetBoolean());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await dana.PostAsJsonAsync($"/api/teams/{team}/missions/{mission}/assign", new { userId = light.Id }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await dana.PostAsJsonAsync($"/api/teams/{team}/missions/{mission}/assign", new { userId = busy.Id }, Ct)).StatusCode);
+        await factory.AsOrgAsync(async (db, _) =>
+        {
+            Assert.Equal(light.Id, (await db.WorkItems.SingleAsync(i => i.Id == mission, Ct)).OwnerId);
+            Assert.True(await db.PlanEvents.AnyAsync(e => e.WorkItemId == mission && e.Kind == PlanEventKind.Claimed, Ct));
+        });
+    }
+
+    [Fact]
+    public async Task Admins_manage_teams_people_and_targets()
+    {
+        factory.Clock.Set(NineLocal);
+        var dana = await factory.ManagerAsync();
+
+        var created = await dana.PostAsJsonAsync("/api/people", new { displayName = "Sam Ortiz", email = "sam.admin@example.com", jobRole = "Sales rep", access = "member" }, Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var sam = await created.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var samId = sam.GetProperty("person").GetProperty("id").GetGuid();
+        Assert.True((await factory.CreateClient().PostAsJsonAsync("/api/auth/login", new { email = "sam.admin@example.com", password = sam.GetProperty("temporaryPassword").GetString() }, Ct)).IsSuccessStatusCode);
+
+        var team = await CreateTeamAsync(dana, "Sales admin", samId, samId);
+        var people = await dana.GetFromJsonAsync<JsonElement>("/api/people", Ct);
+        Assert.Equal("manager", people.EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == samId).GetProperty("access").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await dana.PutAsJsonAsync($"/api/people/{samId}", new { jobRole = "Account owner" }, Ct)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Created, (await dana.PostAsJsonAsync("/api/targets", new { scope = "role", role = "Account owner", minPercent = 60, maxPercent = 85 }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await dana.PostAsJsonAsync("/api/targets", new { scope = "role", role = "account owner", minPercent = 10, maxPercent = 20 }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await dana.PostAsJsonAsync("/api/targets", new { scope = "team", teamId = team, minPercent = 90, maxPercent = 20 }, Ct)).StatusCode);
+        var targets = await dana.GetFromJsonAsync<JsonElement>("/api/targets", Ct);
+        var inherited = targets.GetProperty("inheriting").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == samId).GetProperty("range");
+        Assert.Equal(("role", 60), (inherited.GetProperty("from").GetString(), inherited.GetProperty("minPercent").GetInt32()));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await dana.DeleteAsync($"/api/teams/{team}", Ct)).StatusCode);
+        await factory.AsOrgAsync(async (db, _) => Assert.False(await db.Set<Team>().AnyAsync(t => t.Id == team, Ct)));
+    }
+}
