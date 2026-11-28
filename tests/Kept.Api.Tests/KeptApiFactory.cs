@@ -22,10 +22,18 @@ public sealed class KeptApiFactory : WebApplicationFactory<Program>, IAsyncLifet
     /// <summary>The app's clock. Real time unless a test sets it.</summary>
     public TestClock Clock { get; } = new();
 
+    /// <summary>Every AI call in tests goes here; nothing reaches a real provider.</summary>
+    public FakeAiClient Ai { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("ConnectionStrings:Postgres", _postgres.GetConnectionString());
-        builder.ConfigureServices(services => services.AddSingleton<TimeProvider>(Clock));
+        builder.UseSetting("Kept:Search:EmbedIntervalSeconds", "0");
+        builder.ConfigureServices(services =>
+        {
+            services.AddSingleton<TimeProvider>(Clock);
+            services.AddSingleton<Kept.Api.Ai.IAiClient>(Ai);
+        });
     }
 
     public override async ValueTask DisposeAsync()
