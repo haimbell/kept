@@ -1,5 +1,6 @@
 using Kept.Api.Auth;
 using Kept.Api.Setup;
+using Kept.Api.Tasks;
 using Kept.Infrastructure;
 using Kept.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -62,6 +63,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check 
 app.MapSetupEndpoints();
 app.MapAuthEndpoints();
 app.MapOidcEndpoints();
+app.MapTaskEndpoints();
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");
 

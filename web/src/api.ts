@@ -18,6 +18,33 @@ export interface SetupRequest {
   timeZone: string
 }
 
+export type TaskStatus = 'open' | 'done' | 'dropped'
+
+export interface Task {
+  id: string
+  title: string
+  notes: string | null
+  priority: number
+  effortSeconds: number
+  dueAt: string | null
+  status: TaskStatus
+  tags: string[]
+  sourceUrl: string | null
+  ownerId: string | null
+  createdAt: string
+  completedAt: string | null
+}
+
+export interface NewTask {
+  title: string
+  priority?: number
+  effortSeconds?: number
+  dueAt?: string | null
+  tags?: string[]
+  sourceUrl?: string | null
+  unassigned?: boolean
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -47,5 +74,9 @@ export const api = {
   login: (email: string, password: string) => request<CurrentUser>('POST', '/api/auth/login', { email, password }),
   logout: () => request<void>('POST', '/api/auth/logout'),
   me: () => request<CurrentUser>('GET', '/api/me'),
+  tasks: (scope: 'mine' | 'unassigned' = 'mine') => request<Task[]>('GET', `/api/tasks?scope=${scope}`),
+  createTask: (body: NewTask) => request<Task>('POST', '/api/tasks', body),
+  setTaskStatus: (id: string, status: TaskStatus, reason?: string) => request<Task>('POST', `/api/tasks/${id}/status`, { status, reason }),
+  claimTask: (id: string) => request<Task>('POST', `/api/tasks/${id}/claim`),
   providers: () => request<{ oidc: { name: string } | null }>('GET', '/api/auth/providers'),
 }
