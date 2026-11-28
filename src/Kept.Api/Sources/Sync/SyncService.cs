@@ -1,3 +1,4 @@
+using Kept.Api.Intake;
 using Kept.Api.Sources.Google;
 using Kept.Api.Sources.Policies;
 using Kept.Core.Integrations;
@@ -87,11 +88,12 @@ public sealed class SyncService(
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                error = e is GoogleAuthException ? "auth" : e.GetType().Name;
+                var auth = e is GoogleAuthException or Kept.Core.Intake.ConnectorAuthException;
+                error = auth ? "auth" : e.GetType().Name;
                 log.LogWarning(e, "Job {Key} failed", job.Key);
                 if (job.ConnectionId is { } failed)
                 {
-                    await MarkAsync(sp, failed, e is GoogleAuthException ? ConnectionStatus.NeedsAttention : null, ct);
+                    await MarkAsync(sp, failed, auth ? ConnectionStatus.NeedsAttention : null, ct);
                 }
             }
         }
@@ -134,7 +136,15 @@ public sealed class SyncService(
                 await sp.GetRequiredService<CrmSync>().SyncAsync(connection, sp.GetRequiredService<Twenty.TwentyConnector>(), session, ct);
                 break;
             default:
-                return;
+                // Any other provider: a signal connector (Slack, Confluence…) registered as ISignalConnector.
+                var connector = sp.GetServices<Kept.Core.Intake.ISignalConnector>().FirstOrDefault(c => c.Provider == connection.Provider);
+                if (connector is null)
+                {
+                    return;
+                }
+
+                await sp.GetRequiredService<SignalSync>().SyncAsync(connection, connector, session, ct);
+                break;
         }
 
         if (session.CredentialsChanged)

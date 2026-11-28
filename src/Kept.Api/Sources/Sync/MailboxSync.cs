@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Kept.Api.Sources.Policies;
-using Kept.Core.Alerts;
 using Kept.Core.Integrations;
+using Kept.Core.Intake;
 using Kept.Core.Policies;
 using Kept.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -11,9 +11,10 @@ namespace Kept.Api.Sources.Sync;
 /// <summary>
 /// A mailbox (a person's own, with their consent, or an org shared inbox) into response-policy triggers. Only
 /// threads from client senders or a policy's sender filters are fetched, as metadata. A thread waiting for our
-/// reply raises a trigger; a reply seen in a tracked thread makes Kept suggest done to the owner.
+/// reply is a signal (intake hands it to the response policies); a reply seen in a tracked thread is the same signal
+/// done in the source, so Kept suggests done to the owner.
 /// </summary>
-public sealed class MailboxSync(KeptDbContext db, ClientResolver clients, TriggerService triggers, PolicyPeople people, TimeProvider clock, Microsoft.Extensions.Options.IOptions<SourcesOptions> options)
+public sealed class MailboxSync(KeptDbContext db, ClientResolver clients, ISignalSink sink, TimeProvider clock, Microsoft.Extensions.Options.IOptions<SourcesOptions> options)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -48,7 +49,6 @@ public sealed class MailboxSync(KeptDbContext db, ClientResolver clients, Trigge
         }
 
         threadIds.AddRange(tracked.Select(t => t.ThreadId));
-        var orgUsers = await db.Users.AsNoTracking().Where(u => u.OrgId == db.CurrentOrgId && u.Email != null).ToDictionaryAsync(u => u.Email!.ToLowerInvariant(), u => u.Id, ct);
 
         bool IsTrigger(string email) => clients.Resolve(email).IsClient || filters.Any(f => PolicyMatch.SenderMatches(email, f));
 
@@ -62,41 +62,54 @@ public sealed class MailboxSync(KeptDbContext db, ClientResolver clients, Trigge
 
             var state = MailThreads.Evaluate(messages, mailbox, clients.OrgDomains, IsTrigger);
 
+            // A reply in a tracked thread: the signal is done in the source, so Kept suggests done to the owner.
             foreach (var link in tracked.Where(t => t.ThreadId == threadId && t.RepliedAt is null))
             {
-                var trigger = await db.TriggerEvents.SingleAsync(e => e.Id == link.TriggerEventId, ct);
+                var trigger = await db.TriggerEvents.AsNoTracking().SingleAsync(e => e.Id == link.TriggerEventId, ct);
                 if (state.LastReply is { } reply && reply.At > trigger.OccurredAt)
                 {
-                    link.RepliedAt = reply.At;
-                    link.RepliedByUserId = orgUsers.TryGetValue(reply.From.Email, out var id) ? id : connection.UserId;
-                    var task = await db.WorkItems.AsNoTracking().FirstOrDefaultAsync(w => w.TriggerEventId == trigger.Id, ct);
-                    foreach (var who in new[] { task?.OwnerId, link.RepliedByUserId }.OfType<Guid>().Distinct())
+                    await sink.UpsertAsync(new Signal
                     {
-                        await people.AlertAsync(who, AlertKind.ReplyDetected, AlertLevel.Digest, task?.Id, trigger.Id, task?.Title ?? trigger.Summary ?? "", ct: ct);
-                    }
+                        UserId = shared ? null : connection.UserId,
+                        Provider = connection.Provider,
+                        Kind = SignalKind.MessageAwaitingReply,
+                        ExternalId = trigger.ExternalId,
+                        ThreadId = threadId,
+                        ConnectionId = connection.Id,
+                        Url = trigger.Url,
+                        Title = link.Subject ?? trigger.Summary ?? "",
+                        Snippet = trigger.Summary,
+                        Actor = new SignalActor(link.SenderName, link.SenderEmail),
+                        OccurredAt = trigger.OccurredAt,
+                        ResolvedInSource = true,
+                        ResolvedAt = reply.At,
+                        ResolvedBy = new SignalActor(reply.From.Name, reply.From.Email),
+                    }, ct);
                 }
             }
-
-            await db.SaveChangesAsync(ct);
 
             if (state.Waiting && state.WaitingSince is { } first && policies.Count > 0)
             {
                 var latest = messages.OrderBy(m => m.At).Last();
                 var match = clients.Resolve(first.From.Email);
                 var company = match.Company ?? CompanyFromDomain(first.From.Domain);
-                await triggers.RaiseAsync(new TriggerInput
+                await sink.UpsertAsync(new Signal
                 {
-                    Source = sourceKind,
+                    UserId = shared ? null : connection.UserId,
+                    Provider = connection.Provider,
+                    Kind = SignalKind.MessageAwaitingReply,
                     ExternalId = first.MessageIdHeader ?? $"gmail:{connection.Id}:{threadId}:{first.Id}",
-                    OccurredAt = first.At,
-                    Title = $"Reply to {first.From.FirstName} · {company}",
-                    Summary = $"{first.From.Name ?? first.From.Email} ({company}) · {first.Subject}",
+                    ThreadId = threadId,
+                    ConnectionId = connection.Id,
                     Url = $"https://mail.google.com/mail/u/{Uri.EscapeDataString(mailbox)}/#all/{threadId}",
-                    SenderEmail = first.From.Email,
-                    RecipientUserId = shared ? null : connection.UserId,
-                    Tag = "client email",
-                    Thread = new MailThreadLink(connection.Id, shared ? null : connection.UserId, threadId, first.From.Email, first.From.Name, first.Subject, latest.At),
-                }, ct: ct);
+                    Title = first.Subject ?? "(no subject)",
+                    ActionTitle = $"Reply to {first.From.FirstName} · {company}",
+                    Snippet = $"{first.From.Name ?? first.From.Email} ({company}) · {first.Subject}",
+                    Actor = new SignalActor(first.From.Name, first.From.Email),
+                    OccurredAt = first.At,
+                    LastActivityAt = latest.At,
+                    Hints = new Dictionary<string, string> { [SignalHints.Tag] = "client email", [SignalHints.Company] = company },
+                }, ct);
             }
         }
 

@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Kept.Api.Platform;
-using Kept.Api.Sources.Policies;
+using Kept.Core.Intake;
 using Kept.Core.Organisations;
 using Kept.Core.Policies;
 using Kept.Core.Security;
@@ -28,7 +28,7 @@ public sealed class SignupHookModule : IEndpointModule
 
     public void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/api/hooks/signup/{policyKey}", async (string policyKey, HttpRequest request, KeptDbContext db, ICurrentOrg currentOrg,
-            ISecretProtector protector, TriggerService triggers, TimeProvider clock, CancellationToken ct) =>
+            ISecretProtector protector, ISignalSink sink, TimeProvider clock, CancellationToken ct) =>
         {
             if (request.ContentLength > MaxBodyBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
             using var buffer = new MemoryStream();
@@ -56,31 +56,29 @@ public sealed class SignupHookModule : IEndpointModule
             }
 
             using var _ = currentOrg.Use(policy.OrgId);
-            Guid? owner = null;
-            if (signup.OwnerEmail is { Length: > 0 } ownerEmail)
-            {
-                var normalized = ownerEmail.Trim().ToUpperInvariant();
-                owner = await db.Users.Where(u => u.OrgId == policy.OrgId && u.NormalizedEmail == normalized).Select(u => (Guid?)u.Id).SingleOrDefaultAsync(ct);
-            }
-
             var who = Clean(signup.Company) ?? Clean(signup.Name) ?? Clean(signup.Email) ?? id;
-            var outcome = await triggers.RaiseAsync(new TriggerInput
+            var hints = new Dictionary<string, string> { [SignalHints.PolicyId] = policy.Id.ToString(), [SignalHints.Tag] = "signup" };
+            if (Clean(signup.OwnerEmail) is { } ownerEmail) hints[SignalHints.OwnerEmail] = ownerEmail;
+            // Team-wide (no person): the policy picks the owner. Intake hands it to the policy, which owns the deadline.
+            var receipt = await sink.UpsertAsync(new Signal
             {
-                Source = TriggerSource.Webhook,
+                Provider = SignalProviders.Webhook,
+                Kind = SignalKind.Signup,
                 ExternalId = $"{policy.Key}:{id}",
-                OccurredAt = signup.OccurredAt is { } at && at <= clock.GetUtcNow() ? at : clock.GetUtcNow(),
                 Title = $"Signup · {who}",
-                Summary = string.Join(" · ", new[] { "New signup", Clean(signup.Name), Clean(signup.Company), Clean(signup.Email) }.OfType<string>()),
+                Snippet = string.Join(" · ", new[] { "New signup", Clean(signup.Name), Clean(signup.Company), Clean(signup.Email) }.OfType<string>()),
                 Url = Uri.TryCreate(signup.Url, UriKind.Absolute, out var link) && link.Scheme is "https" or "http" ? link.ToString() : null,
-                Policy = policy,
-                NamedOwnerId = owner,
-                Tag = "signup",
-            }, ct: ct);
-            if (outcome is null) return Results.Conflict(new { error = "policyOff" });
+                Actor = new SignalActor(Clean(signup.Name) ?? Clean(signup.Company), Clean(signup.Email)),
+                Channel = policy.Name,
+                OccurredAt = signup.OccurredAt is { } at && at <= clock.GetUtcNow() ? at : clock.GetUtcNow(),
+                Hints = hints,
+            }, ct);
+            if (receipt.TriggerEventId is not { } triggerId) return Results.Conflict(new { error = "policyOff" });
 
-            var task = outcome.Task;
-            var result = new SignupAccepted(outcome.Trigger.Id, task?.Id, task?.OwnerId, task?.TargetAt, task?.DeadlineAt, !outcome.Created);
-            return outcome.Created ? Results.Accepted(value: result) : Results.Ok(result);
+            var task = receipt.WorkItemId is { } taskId ? await db.WorkItems.AsNoTracking().SingleOrDefaultAsync(w => w.Id == taskId, ct) : null;
+            var duplicate = receipt.Duplicate || receipt.Outcome == IntakeOutcome.Linked;
+            var result = new SignupAccepted(triggerId, task?.Id, task?.OwnerId, task?.TargetAt, task?.DeadlineAt, duplicate);
+            return duplicate ? Results.Ok(result) : Results.Accepted(value: result);
         }).AllowAnonymous().DisableAntiforgery();
 
     private static bool Verify(HttpRequest request, byte[] body, string secret)
