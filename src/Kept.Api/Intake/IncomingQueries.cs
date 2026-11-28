@@ -10,7 +10,9 @@ namespace Kept.Api.Intake;
 public sealed record SourceChipDto(string Provider, string? Title, string? Url, bool External = true);
 
 /// <summary>The work intake created or linked, when the person may see it (their own, or an unassigned mission).</summary>
-public sealed record IncomingWorkDto(Guid Id, string Title, WorkStatus Status, Guid? OwnerId, DateTimeOffset? TargetAt, DateTimeOffset? DeadlineAt, bool FromPolicy);
+/// <param name="PlannedAt">When its next planned block starts (now or later), for "planned at 11:30"; null when not planned.</param>
+public sealed record IncomingWorkDto(Guid Id, string Title, WorkStatus Status, Guid? OwnerId, DateTimeOffset? TargetAt, DateTimeOffset? DeadlineAt, bool FromPolicy,
+    DateTimeOffset? PlannedAt = null);
 
 /// <summary>
 /// One incoming signal and what intake did with it. Title, snippet, actor and channel come from outside (External):
@@ -49,7 +51,7 @@ public sealed record IncomingPageDto(IReadOnlyList<IncomingItemDto> Items, int P
 /// Who sees which signals. A signal for a person is theirs alone: no manager or admin sees it. A team-wide signal (a
 /// shared inbox, a webhook) is seen by the owner of its work, by everyone while it is an unassigned mission, and by admins.
 /// </summary>
-public sealed class IncomingQueries(KeptDbContext db)
+public sealed class IncomingQueries(KeptDbContext db, TimeProvider clock)
 {
     public IQueryable<IncomingSignal> Visible(Actor me) =>
         db.IncomingSignals.Where(s => s.UserId == me.Id
@@ -63,6 +65,10 @@ public sealed class IncomingQueries(KeptDbContext db)
         var workIds = rows.Where(r => r.WorkItemId != null).Select(r => r.WorkItemId!.Value).Distinct().ToList();
         var work = await db.WorkItems.AsNoTracking().Where(w => workIds.Contains(w.Id)).ToDictionaryAsync(w => w.Id, ct);
         var sources = await SourcesAsync(workIds, ct);
+        var now = clock.GetUtcNow();
+        var planned = (await db.ScheduledBlocks.AsNoTracking().Where(b => b.WorkItemId != null && workIds.Contains(b.WorkItemId.Value) && b.End > now)
+                .GroupBy(b => b.WorkItemId!.Value).Select(g => new { Id = g.Key, Start = g.Min(b => b.Start) }).ToListAsync(ct))
+            .ToDictionary(x => x.Id, x => x.Start);
         return [.. rows.Select(r =>
         {
             var item = r.WorkItemId is { } id ? work.GetValueOrDefault(id) : null;
@@ -70,7 +76,8 @@ public sealed class IncomingQueries(KeptDbContext db)
             return new IncomingItemDto(
                 r.Id, r.Provider, r.Kind, r.Title, r.Snippet, r.Url, r.ActorName, r.Channel, r.OccurredAt, r.ReceivedAt, r.DueAt, r.Urgency,
                 r.ResolvedInSource, r.Outcome, r.DecidedBy, r.Reason, r.EffortMinutes, r.MinBlockMinutes, r.Context,
-                mine ? new IncomingWorkDto(item!.Id, item.Title, item.Status, item.OwnerId, item.TargetAt, item.DeadlineAt, item.TriggerEventId is not null) : null,
+                mine ? new IncomingWorkDto(item!.Id, item.Title, item.Status, item.OwnerId, item.TargetAt, item.DeadlineAt, item.TriggerEventId is not null,
+                    planned.TryGetValue(item.Id, out var at) ? at : null) : null,
                 item is not null && !mine,
                 mine ? sources.GetValueOrDefault(item!.Id, []) : Chip(r),
                 r.SuggestDone && mine && item!.Status == WorkStatus.Open,
