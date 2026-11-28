@@ -46,4 +46,7 @@ public enum AlertKind
     MissionUnclaimed = 5,
     Missed = 6,
     ReplyDetected = 7,
+
+    /// <summary>A source says it is done (the box ticked, the thread answered): Kept suggests done, the person confirms.</summary>
+    DoneInSource = 8,
 }
