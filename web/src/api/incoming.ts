@@ -42,6 +42,8 @@ export interface IncomingWork {
   deadlineAt: string | null
   /** A response policy owns its deadline and owner. */
   fromPolicy: boolean
+  /** When its next planned block starts, if it is planned. */
+  plannedAt: string | null
 }
 
 /** One signal and what intake did with it. title, snippet, actorName and channel come from outside (external). */

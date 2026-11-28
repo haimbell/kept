@@ -1,0 +1,58 @@
+import type { SourceStatus } from '../api/incoming'
+import type { ProviderInfo } from '../api/sources'
+
+/** What a source's card or strip item shows: one of four states, each with its chip. */
+export type ConnectionState = 'connected' | 'error' | 'needsAttention' | 'notConnected'
+
+export function connectionState(status: Pick<SourceStatus, 'connected' | 'status' | 'error'> | null | undefined): ConnectionState {
+  if (!status?.connected) return 'notConnected'
+  if (status.status === 'needsAttention') return 'needsAttention'
+  if (status.error) return 'error'
+  return 'connected'
+}
+
+/** The chip's style class (design: .chip.ok, .chip.warn, plain) and its label key under connections.state. */
+export function stateChip(state: ConnectionState): { cls: string; key: string } {
+  switch (state) {
+    case 'connected': return { cls: 'ok', key: 'connections.state.connected' }
+    case 'error': return { cls: 'warn', key: 'connections.state.error' }
+    case 'needsAttention': return { cls: 'warn', key: 'connections.state.needsAttention' }
+    default: return { cls: '', key: 'connections.state.notConnected' }
+  }
+}
+
+/** What the person can do next with a source they don't have yet. */
+export type ConnectAction = 'consent' | 'connect' | 'unavailable' | 'none'
+
+export function connectAction(info: Pick<ProviderInfo, 'connect' | 'needsConsent' | 'appConfigured'>): ConnectAction {
+  if (!info.connect) return 'none'
+  if (info.appConfigured === false) return 'unavailable'
+  return info.needsConsent ? 'consent' : 'connect'
+}
+
+export interface SourceRow {
+  info: ProviderInfo
+  status: SourceStatus | null
+  state: ConnectionState
+}
+
+/** The catalog joined with the person's status, for one scope, in the catalog's order. */
+export function sourceRows(providers: ProviderInfo[], statuses: SourceStatus[], scope: 'user' | 'org'): SourceRow[] {
+  return providers
+    .filter((p) => p.scope === scope)
+    .map((info) => {
+      const status = statuses.find((s) => s.provider === info.provider) ?? null
+      return { info, status, state: connectionState(status) }
+    })
+}
+
+/** "4 min ago", "yesterday": a past instant relative to now, in the UI language. */
+export function ago(instant: string, now: Date, locale: string): string {
+  const seconds = Math.round((Date.parse(instant) - now.getTime()) / 1000)
+  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' })
+  const abs = Math.abs(seconds)
+  if (abs < 60) return rtf.format(0, 'minute')
+  if (abs < 3600) return rtf.format(Math.round(seconds / 60), 'minute')
+  if (abs < 86400) return rtf.format(Math.round(seconds / 3600), 'hour')
+  return rtf.format(Math.round(seconds / 86400), 'day')
+}
