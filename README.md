@@ -53,3 +53,7 @@ cd web && npm ci && npm run dev                # web on http://localhost:5173, p
 Tests: `dotnet test --solution Kept.slnx` (needs Docker for Postgres) and `cd web && npm test`.
 
 New migration: `dotnet ef migrations add <Name> -p src/Kept.Infrastructure -s src/Kept.Infrastructure -o Migrations`.
+
+## License
+
+[MIT](LICENSE)
