@@ -1,4 +1,6 @@
 using System.Globalization;
+using Kept.Api.Attention;
+using Kept.Api.Member;
 using Kept.Api.Planning;
 using Kept.Api.Search;
 using Kept.Api.Tasks;
@@ -412,41 +414,40 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
             throw new McpException(t.T("notMission", item.Title));
         }
 
-        // First to claim wins, if they have room before its window.
-        var candidate = new SchedTask
+        // The shared rule (Needs attention, the tasks API, here): room in the window first, then first claim wins, then a replan.
+        var result = await MissionClaim.ClaimAsync(db, planning, c.Me, item.Id, clock, CancellationToken.None);
+        switch (result.Outcome)
         {
-            Id = item.Id,
-            TimeClass = item.TimeClass,
-            RemainingMinutes = (int)Math.Ceiling(item.EffectiveEffortSeconds / 60.0),
-            MinBlockMinutes = item.MinBlockMinutes,
-            Splittable = item.Splittable,
-            ContextId = item.ContextId,
-            Horizon = item.Horizon,
-            Rank = item.Rank,
-            TargetAt = item.TargetAt,
-            DeadlineAt = item.DeadlineAt,
-            NotBefore = item.NotBefore,
-            CreatedAt = item.CreatedAt,
-        };
-        var (_, fit) = await planning.FitAsync(c.Me.Id, t.Today, candidate);
-        var window = item.DeadlineAt ?? item.TargetAt;
-        if (!fit.Fits)
-        {
-            throw new McpException(t.T("noRoomToClaim", item.Title, window is { } w ? t.T("fitsBefore", t.When(w)) : "", t.Duration(fit.MissingMinutes)));
+            case ClaimOutcome.NotFound:
+            case ClaimOutcome.Taken when item.OwnerId is null && item.Status != WorkStatus.Open:
+                throw new McpException(t.T("notMission", item.Title));
+            case ClaimOutcome.Taken:
+                throw new McpException(t.T("claimedFirst", item.Title));
+            case ClaimOutcome.NoRoom:
+                var window = item.DeadlineAt ?? item.TargetAt;
+                throw new McpException(t.T("noRoomToClaim", item.Title, window is { } w ? t.T("fitsBefore", t.When(w)) : "", t.Duration(result.Fit?.MissingMinutes ?? 0)));
         }
 
         var now = clock.GetUtcNow();
-        var claimed = await db.WorkItems.Where(i => i.Id == item.Id && i.OwnerId == null && i.Status == WorkStatus.Open)
-            .ExecuteUpdateAsync(s => s.SetProperty(i => i.OwnerId, c.Me.Id).SetProperty(i => i.UpdatedAt, now));
-        if (claimed == 0)
-        {
-            throw new McpException(t.T("claimedFirst", item.Title));
-        }
+        var blocks = await db.ScheduledBlocks.AsNoTracking().Where(b => b.WorkItemId == item.Id && b.UserId == c.Me.Id && b.End > now).OrderBy(b => b.Start).ToListAsync();
+        var placement = blocks.Count == 0 ? t.T("notPlannedYet") : t.List(blocks.Select(b => t.Span(b.Start, b.End)));
+        return t.T("claimed", item.Title, placement) + " " + ClaimMovesText(t, result.Fit);
+    }
 
-        db.PlanEvents.Add(new PlanEvent { OrgId = c.Me.OrgId, WorkItemId = item.Id, ActorId = c.Me.Id, Kind = PlanEventKind.Claimed });
-        await db.SaveChangesAsync();
-        var outcome = await planning.PlanAsync(c.Me.Id, t.Today);
-        return t.T("claimed", item.Title, Placement(t, outcome, item.Id)) + " " + MovesText(c, outcome.Inputs, outcome.Plan.Report.Moves, item.Id, c.Me.Id);
+    /// <summary>What the claim moved in the claimer's own plan (all theirs, so titles are shown).</summary>
+    private static string ClaimMovesText(McpText t, FitSummaryDto? fit)
+    {
+        var lines = (fit?.Moves ?? []).Take(8).Select(m =>
+        {
+            var title = m.Title is { } x ? $"\"{x}\"" : t.T("someRecurring");
+            return m.Kind switch
+            {
+                MoveKind.Unscheduled => t.T("unscheduled", title),
+                MoveKind.Shrunk => t.T("shrunk", title),
+                _ => t.T("moves", title, m.After.Count > 0 ? t.When(m.After[0].Start) : t.T("notPlannedYet")),
+            };
+        }).ToList();
+        return lines.Count == 0 ? t.T("nothingMoves") : string.Join(" ", lines);
     }
 
     private static string Placement(McpText t, PlanOutcome outcome, Guid taskId)
