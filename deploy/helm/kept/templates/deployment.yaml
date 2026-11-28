@@ -35,6 +35,26 @@ spec:
               containerPort: 8080
           env:
             {{- toYaml $env | nindent 12 }}
+            # Pods are reached through the Service/Ingress, so trust X-Forwarded-Proto for https redirect URIs.
+            - { name: ASPNETCORE_FORWARDEDHEADERS_ENABLED, value: "true" }
+            {{- with .Values.oidc }}
+            {{- if .authority }}
+            - { name: Oidc__Authority, value: {{ .authority | quote }} }
+            - { name: Oidc__ClientId, value: {{ required "oidc.clientId is required with oidc.authority" .clientId | quote }} }
+            - { name: Oidc__DisplayName, value: {{ .displayName | quote }} }
+            - { name: Oidc__AutoProvision, value: {{ .autoProvision | quote }} }
+            {{- range $i, $d := .allowedDomains }}
+            - { name: Oidc__AllowedDomains__{{ $i }}, value: {{ $d | quote }} }
+            {{- end }}
+            {{- if or .existingSecret .clientSecret }}
+            - name: Oidc__ClientSecret
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret | default (printf "%s-db" (include "kept.fullname" $)) }}
+                  key: {{ ternary .key "oidc-client-secret" (not (empty .existingSecret)) }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
             {{- with .Values.env }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

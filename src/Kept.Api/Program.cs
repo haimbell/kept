@@ -22,7 +22,12 @@ builder.Services.AddKeptInfrastructure(builder.Configuration);
 builder.Services.AddHealthChecks().AddDbContextCheck<KeptDbContext>(tags: ["ready"]);
 builder.Services.AddProblemDetails();
 
-builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+var oidc = builder.Configuration.GetSection(OidcOptions.Section).Get<OidcOptions>() ?? new OidcOptions();
+builder.Services.Configure<OidcOptions>(builder.Configuration.GetSection(OidcOptions.Section));
+builder.Services.AddScoped<OidcAccounts>();
+var authentication = builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme);
+authentication.AddIdentityCookies();
+authentication.AddKeptOidc(oidc);
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.Cookie.Name = "kept.auth";
@@ -46,6 +51,7 @@ if (args.Contains("migrate"))
     return 0;
 }
 
+// Behind a TLS-terminating proxy, set ASPNETCORE_FORWARDEDHEADERS_ENABLED=true so redirect URIs use https.
 app.UseExceptionHandler();
 app.UseStaticFiles();
 app.UseAuthentication();
@@ -55,6 +61,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 app.MapSetupEndpoints();
 app.MapAuthEndpoints();
+app.MapOidcEndpoints();
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");
 

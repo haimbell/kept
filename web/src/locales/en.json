@@ -16,7 +16,7 @@
     "timeZone": "Time zone",
     "submit": "Create and continue"
   },
-  "login": { "title": "Sign in", "email": "Email", "password": "Password", "submit": "Sign in", "failed": "Email or password is wrong." },
+  "login": { "title": "Sign in", "email": "Email", "password": "Password", "submit": "Sign in", "failed": "Email or password is wrong.", "sso": "Sign in with {name}", "or": "or", "ssoFailed": "Single sign-on didn't give you access. Ask your admin to add you." },
   "today": { "title": "Today", "empty": "Nothing planned yet. Add a task here or ask your chatbot." },
   "errors": { "generic": "Something went wrong. Try again." }
 }
