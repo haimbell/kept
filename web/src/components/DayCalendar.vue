@@ -168,6 +168,12 @@ function due(item: CalendarItem): string | null {
             <span v-for="tag in p.item.source.block.task.tags" :key="tag" class="tg">{{ tag }}</span>
             <SourceChip v-for="(src, i) in p.item.source.block.task.sources" :key="i" :source="src" />
           </span>
+          <span v-else-if="!compact && p.item.source.type === 'block' && p.item.source.block.recurring" class="chips">
+            <SourceChip :source="{ kind: 'recurring', label: null, url: null }" />
+          </span>
+          <span v-else-if="!compact && !p.oneline && p.item.source.type === 'event' && p.item.source.event.kind === 'meeting' && p.item.source.event.url" class="chips">
+            <SourceChip :source="{ kind: 'calendar', label: null, url: p.item.source.event.url }" />
+          </span>
         </slot>
       </component>
 

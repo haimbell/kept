@@ -31,6 +31,12 @@ public sealed class MemberDemoSeeder : IDemoSeeder
             }
         }
 
+        // Client meetings link back to the calendar, as synced events do.
+        foreach (var meeting in await db.CalendarEvents.Where(e => e.Audience == Core.Calendar.MeetingAudience.Client).ToListAsync(ct))
+        {
+            meeting.Url ??= $"https://calendar.halden.example/event/{meeting.Id:N}";
+        }
+
         var reply = await db.WorkItems.SingleAsync(i => i.Title == "Reply to Lina · Brightpath", ct);
         reply.Tags = ["key account", "trial", "#onboarding"];
         reply.HintEffortSeconds = 15 * 60;
