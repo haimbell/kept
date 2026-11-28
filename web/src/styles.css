@@ -1,0 +1,74 @@
+/* Tokens follow the Kept – Screens designs. Logical properties only, so right-to-left mirrors for free. */
+:root {
+  --bg: #fafaf9;
+  --surface: #ffffff;
+  --ink: #18181b;
+  --ink-2: #3f3f46;
+  --muted: #52525b;
+  --line: #e4e4e7;
+  --line-soft: #f4f4f5;
+  --accent: #2563eb;
+  --risk: #c2410c;
+  --radius: 12px;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+:root[dir='rtl'] {
+  font-family: Rubik, Inter, system-ui, sans-serif;
+}
+
+body { margin: 0; }
+
+.app { display: flex; flex-wrap: wrap; min-block-size: 100vh; }
+.nav {
+  flex: 1 1 200px; max-inline-size: 240px; box-sizing: border-box; padding: 20px 12px;
+  border-inline-end: 1px solid var(--line); background: var(--surface);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.brand { font-weight: 700; font-size: 18px; padding: 4px 12px 20px; }
+.nav-link {
+  display: flex; align-items: center; block-size: 40px; padding-inline: 12px; border-radius: 8px;
+  color: var(--ink-2); text-decoration: none; font-weight: 500;
+}
+.nav-link:hover, .nav-link.router-link-active { background: var(--line-soft); color: var(--ink); }
+.who { margin-block-start: auto; padding: 12px; font-size: 13px; color: var(--muted); border-block-start: 1px solid var(--line-soft); }
+.who-name { font-weight: 600; color: var(--ink); }
+.main { flex: 999 1 560px; min-inline-size: 0; box-sizing: border-box; padding: 20px 32px 32px; }
+
+.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; margin-block-end: 20px; }
+.h1 { font-size: 22px; font-weight: 700; margin: 0; }
+.muted { color: var(--muted); }
+.error { color: #b91c1c; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.empty { color: var(--muted); padding: 32px; }
+
+.page { min-block-size: 100vh; display: flex; flex-direction: column; align-items: center; padding: 40px 16px; box-sizing: border-box; }
+.form { inline-size: 100%; max-inline-size: 560px; box-sizing: border-box; padding: 28px; display: flex; flex-direction: column; gap: 16px; }
+.form.narrow { max-inline-size: 400px; }
+.form p { margin: 4px 0 0; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--ink-2); border: 0; padding: 0; margin: 0; flex: 1 1 200px; min-inline-size: 0; }
+.field legend { margin-block-end: 6px; }
+.field input, .field select {
+  block-size: 40px; border: 1px solid #d4d4d8; border-radius: 8px; padding-inline: 12px;
+  font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); box-sizing: border-box;
+}
+.field small { font-weight: 400; }
+.row { display: flex; flex-wrap: wrap; gap: 16px; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill { display: inline-flex; align-items: center; gap: 8px; block-size: 40px; padding-inline: 14px; border: 1px solid #d4d4d8; border-radius: 999px; cursor: pointer; font-weight: 500; }
+.pill.on { border-color: var(--ink); background: var(--line-soft); }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; block-size: 40px; padding-inline: 16px;
+  border-radius: 8px; border: 1px solid #d4d4d8; background: var(--surface); color: var(--ink);
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+.btn.pri { background: var(--ink); color: #fff; border-color: var(--ink); }
+.btn:disabled { opacity: 0.6; cursor: default; }
+.link { background: none; border: 0; padding: 0; margin-block-start: 6px; color: var(--accent); font: inherit; cursor: pointer; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

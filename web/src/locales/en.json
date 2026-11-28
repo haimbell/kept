@@ -1,0 +1,22 @@
+{
+  "app": { "name": "Kept" },
+  "nav": { "today": "Today", "week": "Week", "attention": "Needs attention", "team": "Team", "settings": "Settings", "signOut": "Sign out" },
+  "setup": {
+    "title": "Set up Kept",
+    "lead": "One step to start. You can change all of this later.",
+    "orgName": "Organisation name",
+    "mode": "How will you use Kept?",
+    "modeOrganisation": "As a team or company",
+    "modeSolo": "Just me",
+    "displayName": "Your name",
+    "email": "Email",
+    "password": "Password",
+    "passwordHint": "At least 10 characters.",
+    "language": "Language",
+    "timeZone": "Time zone",
+    "submit": "Create and continue"
+  },
+  "login": { "title": "Sign in", "email": "Email", "password": "Password", "submit": "Sign in", "failed": "Email or password is wrong." },
+  "today": { "title": "Today", "empty": "Nothing planned yet. Add a task here or ask your chatbot." },
+  "errors": { "generic": "Something went wrong. Try again." }
+}

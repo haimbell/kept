@@ -1,0 +1,22 @@
+{
+  "app": { "name": "Kept" },
+  "nav": { "today": "היום", "week": "שבוע", "attention": "דורש תשומת לב", "team": "צוות", "settings": "הגדרות", "signOut": "התנתקות" },
+  "setup": {
+    "title": "הגדרת Kept",
+    "lead": "צעד אחד כדי להתחיל. אפשר לשנות הכול בהמשך.",
+    "orgName": "שם הארגון",
+    "mode": "איך תשתמשו ב־Kept?",
+    "modeOrganisation": "כצוות או כחברה",
+    "modeSolo": "רק אני",
+    "displayName": "השם שלך",
+    "email": "אימייל",
+    "password": "סיסמה",
+    "passwordHint": "לפחות 10 תווים.",
+    "language": "שפה",
+    "timeZone": "אזור זמן",
+    "submit": "יצירה והמשך"
+  },
+  "login": { "title": "כניסה", "email": "אימייל", "password": "סיסמה", "submit": "כניסה", "failed": "האימייל או הסיסמה שגויים." },
+  "today": { "title": "היום", "empty": "עדיין לא תוכנן כלום. אפשר להוסיף משימה כאן או לבקש מהצ׳טבוט." },
+  "errors": { "generic": "משהו השתבש. נסו שוב." }
+}
