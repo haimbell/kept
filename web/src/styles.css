@@ -50,7 +50,7 @@ body { margin: 0; }
 .form { inline-size: 100%; max-inline-size: 560px; box-sizing: border-box; padding: 28px; display: flex; flex-direction: column; gap: 16px; }
 .form.narrow { max-inline-size: 400px; }
 .form p { margin: 4px 0 0; }
-.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--ink-2); border: 0; padding: 0; margin: 0; flex: 1 1 200px; min-inline-size: 0; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--ink-2); border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .field legend { margin-block-end: 6px; }
 .field input, .field select {
   block-size: 40px; border: 1px solid #d4d4d8; border-radius: 8px; padding-inline: 12px;
@@ -58,6 +58,8 @@ body { margin: 0; }
 }
 .field small { font-weight: 400; }
 .row { display: flex; flex-wrap: wrap; gap: 16px; }
+/* Side-by-side fields share the row; outside a row the basis would become a 200px height. */
+.row > .field { flex: 1 1 200px; }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; }
 .pill { display: inline-flex; align-items: center; gap: 8px; block-size: 40px; padding-inline: 14px; border: 1px solid #d4d4d8; border-radius: 999px; cursor: pointer; font-weight: 500; }
 .pill.on { border-color: var(--ink); background: var(--line-soft); }
