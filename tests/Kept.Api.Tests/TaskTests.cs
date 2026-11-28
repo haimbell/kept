@@ -87,6 +87,8 @@ public sealed class TaskTests(KeptApiFactory factory) : IClassFixture<KeptApiFac
     [Fact]
     public async Task Unassigned_mission_goes_to_the_first_claimer_only()
     {
+        // Claiming needs room in the window (the same rule as Needs attention): a working week ahead.
+        factory.NextMondayMorning();
         var dana = await ManagerAsync();
         var omer = await MemberAsync("omer.claim@example.com");
         var noa = await MemberAsync("noa.claim@example.com");
