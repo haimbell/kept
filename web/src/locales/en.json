@@ -17,6 +17,6 @@
     "submit": "Create and continue"
   },
   "login": { "title": "Sign in", "email": "Email", "password": "Password", "submit": "Sign in", "failed": "Email or password is wrong.", "sso": "Sign in with {name}", "or": "or", "ssoFailed": "Single sign-on didn't give you access. Ask your admin to add you." },
-  "today": { "title": "Today", "empty": "Nothing planned yet. Add a task here or ask your chatbot." },
+"today": { "title": "Today", "empty": "Nothing planned yet. Add a task here or ask your chatbot.", "addPlaceholder": "Add a task…", "effort": "How long it takes", "add": "Add", "open": "{n} open", "markDone": "Mark \"{title}\" done", "source": "Source", "upForGrabs": "Up for grabs", "upForGrabsHint": "Nobody owns these yet. First to claim gets it.", "claim": "Claim" },
   "errors": { "generic": "Something went wrong. Try again." }
 }
