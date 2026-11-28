@@ -1,0 +1,56 @@
+using Kept.Core.Organisations;
+
+namespace Kept.Core.People;
+
+/// <summary>
+/// Time a person keeps for themselves (lunch, school pickup), or a known constant a manager sets for a team
+/// (Friday team lunch). Kept reserves room for it and plans around it.
+/// <para>
+/// Privacy by construction: there are deliberately no created/updated timestamps, the id is a random
+/// (not time-ordered) GUID, and no PlanEvent is written for constants, so nobody, managers included, can
+/// tell when one was set or changed. Only the owner sees <see cref="Name"/>; others see what
+/// <see cref="ManagerSees"/> allows.
+/// </para>
+/// </summary>
+public sealed class Constant : IOrgScoped
+{
+    public const int MaxDurationMinutes = 8 * 60;
+
+    // Random v4 on purpose: a v7 id would leak when the constant was created.
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public Guid OrgId { get; init; }
+
+    /// <summary>The person it belongs to; null for a team constant.</summary>
+    public Guid? OwnerId { get; init; }
+
+    /// <summary>The team a manager set it for; null for a personal constant.</summary>
+    public Guid? TeamId { get; init; }
+
+    public required string Name { get; set; }
+
+    /// <summary>The weekdays it applies to.</summary>
+    public List<DayOfWeek> Days { get; set; } = [];
+
+    /// <summary>How much room to keep ("about 45 min").</summary>
+    public int DurationMinutes { get; set; }
+
+    /// <summary>Optional window it must fall in ("somewhere between 12:00 and 14:00"). Both or neither.
+    /// A window as long as the duration is a fixed time (15:30–16:15).</summary>
+    public TimeOnly? WindowStart { get; set; }
+    public TimeOnly? WindowEnd { get; set; }
+
+    public ConstantVisibility ManagerSees { get; set; } = ConstantVisibility.Unnamed;
+}
+
+/// <summary>What a manager sees of someone's constant.</summary>
+public enum ConstantVisibility
+{
+    /// <summary>"Constant · Lunch".</summary>
+    Name = 0,
+
+    /// <summary>"Constant", without the name.</summary>
+    Unnamed = 1,
+
+    /// <summary>Plain busy time.</summary>
+    Busy = 2,
+}

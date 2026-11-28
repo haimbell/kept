@@ -1,0 +1,41 @@
+using Kept.Core.Organisations;
+
+namespace Kept.Core.Integrations;
+
+/// <summary>
+/// An integration: org-level (GitHub app, shared inbox) or a person's own (their calendar, their mailbox).
+/// Credentials are encrypted at rest with Data Protection (see <c>ISecretProtector</c>); never store plaintext.
+/// </summary>
+public sealed class Connection : IOrgScoped
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid OrgId { get; init; }
+
+    /// <summary>"google-calendar", "gmail", "github", "jira", "webhook", "twenty"…</summary>
+    public required string Provider { get; init; }
+    public ConnectionScope Scope { get; init; }
+
+    /// <summary>The person, for user-scoped connections.</summary>
+    public Guid? UserId { get; init; }
+
+    public Guid ConnectedById { get; init; }
+    public required string DisplayName { get; set; }
+    public string? CredentialsCiphertext { get; set; }
+    public string? SyncCursor { get; set; }
+    public ConnectionStatus Status { get; set; } = ConnectionStatus.Active;
+    public DateTimeOffset ConnectedAt { get; init; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? LastSyncedAt { get; set; }
+}
+
+public enum ConnectionScope
+{
+    Org = 0,
+    User = 1,
+}
+
+public enum ConnectionStatus
+{
+    Active = 0,
+    NeedsAttention = 1,
+    Disconnected = 2,
+}
