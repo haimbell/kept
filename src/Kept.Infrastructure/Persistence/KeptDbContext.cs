@@ -50,6 +50,7 @@ public sealed class KeptDbContext(DbContextOptions<KeptDbContext> options, ICurr
     public DbSet<Commitment> Commitments => Set<Commitment>();
     public DbSet<ScheduledBlock> ScheduledBlocks => Set<ScheduledBlock>();
     public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();
+    public DbSet<AttentionDismissal> AttentionDismissals => Set<AttentionDismissal>();
     public DbSet<CalendarEvent> CalendarEvents => Set<CalendarEvent>();
 
     public DbSet<ResponsePolicy> ResponsePolicies => Set<ResponsePolicy>();

@@ -17,7 +17,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261128154649_Foundation";
+    public override string LastMigrationId => "20261128162748_Member";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -879,6 +879,61 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("working_hours");
             });
 
+        modelBuilder.Entity("Kept.Core.Planning.AttentionDismissal", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("At")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("at");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<Guid?>("PlanEventId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("plan_event_id");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<Guid?>("WorkItemId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("work_item_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_attention_dismissals");
+
+                b.HasIndex("OrgId")
+                    .HasDatabaseName("ix_attention_dismissals_org_id");
+
+                b.HasIndex("PlanEventId")
+                    .HasDatabaseName("ix_attention_dismissals_plan_event_id");
+
+                b.HasIndex("WorkItemId")
+                    .HasDatabaseName("ix_attention_dismissals_work_item_id");
+
+                b.HasIndex("UserId", "PlanEventId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_attention_dismissals_user_id_plan_event_id")
+                    .HasFilter("plan_event_id IS NOT NULL");
+
+                b.HasIndex("UserId", "WorkItemId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_attention_dismissals_user_id_work_item_id")
+                    .HasFilter("work_item_id IS NOT NULL");
+
+                b.ToTable("attention_dismissals", t =>
+                    {
+                        t.HasCheckConstraint("ck_attention_dismissals_target", "(work_item_id IS NULL) <> (plan_event_id IS NULL)");
+                    });
+            });
+
         modelBuilder.Entity("Kept.Core.Planning.Commitment", b =>
             {
                 b.Property<Guid>("Id")
@@ -1105,6 +1160,11 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(1000)
                     .HasColumnType("character varying(1000)")
                     .HasColumnName("reason");
+
+                b.Property<string>("ReasonCode")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("reason_code");
 
                 b.Property<Guid?>("RecurringWorkId")
                     .HasColumnType("uuid")
@@ -2459,6 +2519,35 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     });
 
                 b.Navigation("Periods");
+            });
+
+        modelBuilder.Entity("Kept.Core.Planning.AttentionDismissal", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_attention_dismissals_organisations_org_id");
+
+                b.HasOne("Kept.Core.Planning.PlanEvent", null)
+                    .WithMany()
+                    .HasForeignKey("PlanEventId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("fk_attention_dismissals_plan_events_plan_event_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_attention_dismissals_asp_net_users_user_id");
+
+                b.HasOne("Kept.Core.Planning.WorkItem", null)
+                    .WithMany()
+                    .HasForeignKey("WorkItemId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("fk_attention_dismissals_work_items_work_item_id");
             });
 
         modelBuilder.Entity("Kept.Core.Planning.Commitment", b =>

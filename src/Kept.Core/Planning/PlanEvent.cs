@@ -26,6 +26,9 @@ public sealed class PlanEvent : IOrgScoped
 
     public string? Reason { get; init; }
 
+    /// <summary>The one-tap reason a person gave (see <see cref="MoveReasons"/>); <see cref="Reason"/> holds their note.</summary>
+    public string? ReasonCode { get; init; }
+
     /// <summary>The task that caused a move ("pushed by the higher-priority task X").</summary>
     public Guid? CauseWorkItemId { get; init; }
 
@@ -52,4 +55,8 @@ public enum PlanEventKind
     Unscheduled = 11,
     Missed = 12,
     Escalated = 13,
+    Started = 14,
+    NotDone = 15,
+    Committed = 16,
+    Declined = 17,
 }

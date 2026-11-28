@@ -40,6 +40,7 @@ internal sealed class PlanEventConfiguration : IEntityTypeConfiguration<PlanEven
     {
         e.OrgTable("plan_events");
         e.Property(x => x.Reason).HasMaxLength(1000);
+        e.Property(x => x.ReasonCode).HasMaxLength(32);
         e.Property(x => x.Before).HasColumnType("jsonb");
         e.Property(x => x.After).HasColumnType("jsonb");
         e.HasIndex(x => new { x.WorkItemId, x.At });
