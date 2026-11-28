@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { authApi } from '../api/auth'
 import { ApiError } from '../api/http'
 import { signedIn } from '../session'
+import { isServerPath, safeNext } from '../lib/next'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -25,7 +26,10 @@ async function submit() {
   error.value = null
   try {
     signedIn(await authApi.login(email.value, password.value))
-    await router.push({ name: 'today' })
+    // Back to where sign-in interrupted (the chatbot's OAuth consent, a page): local paths only.
+    const next = safeNext(route.query.next)
+    if (next && isServerPath(next)) window.location.assign(next)
+    else await router.push(next ?? { name: 'today' })
   } catch (e) {
     error.value = e instanceof ApiError && e.status === 401 ? t('login.failed') : t('errors.generic')
   } finally {

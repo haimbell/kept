@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { isAdmin, isManager } from './api/auth'
 import { currentUser, requiredStop } from './session'
+import { isServerPath, safeNext } from './lib/next'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -47,8 +48,17 @@ export const router = createRouter({ history: createWebHistory(), routes })
 
 router.beforeEach(async (to) => {
   const stop = await requiredStop()
-  if (stop && to.name !== stop) return { name: stop }
-  if (!stop && (to.name === 'setup' || to.name === 'login')) return { name: 'today' }
+  // Signed out: sign in, then come back here.
+  if (stop && to.name !== stop) return stop === 'login' && to.name !== 'today' ? { name: stop, query: { next: to.fullPath } } : { name: stop }
+  if (!stop && to.name === 'login') {
+    const next = safeNext(to.query.next)
+    if (next && isServerPath(next)) {
+      window.location.assign(next)
+      return false
+    }
+    return next ?? { name: 'today' }
+  }
+  if (!stop && to.name === 'setup') return { name: 'today' }
   const role = to.meta.role
   if (role === 'manager' && !isManager(currentUser.value)) return { name: 'today' }
   if (role === 'admin' && !isAdmin(currentUser.value)) return { name: 'today' }
