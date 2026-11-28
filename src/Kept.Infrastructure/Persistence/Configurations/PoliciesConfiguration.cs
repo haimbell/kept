@@ -14,7 +14,13 @@ internal sealed class ResponsePolicyConfiguration : IEntityTypeConfiguration<Res
         policy.Property(p => p.ClientTier).HasMaxLength(100);
         policy.Property(p => p.EligibleRole).HasMaxLength(100);
         policy.Property(p => p.WebhookSecretCiphertext).HasMaxLength(4000);
+        policy.Property(p => p.Key).HasMaxLength(80);
+        policy.Property(p => p.SenderFilters).HasDefaultValueSql("'{}'");
         policy.HasIndex(p => new { p.OrgId, p.Name }).IsUnique();
+        // Global: the webhook URL finds its org by the key alone.
+        policy.HasIndex(p => p.Key).IsUnique();
+        policy.User(p => p.LastAssignedUserId, DeleteBehavior.SetNull);
+        policy.HasOne<Kept.Core.Integrations.Connection>().WithMany().HasForeignKey(p => p.SharedInboxConnectionId).OnDelete(DeleteBehavior.SetNull);
         policy.User(p => p.NamedUserId, DeleteBehavior.SetNull);
         policy.User(p => p.BackupUserId, DeleteBehavior.SetNull);
         policy.HasOne<Context>().WithMany().HasForeignKey(p => p.TaskContextId).OnDelete(DeleteBehavior.SetNull);

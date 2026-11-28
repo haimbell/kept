@@ -56,6 +56,10 @@ public sealed class KeptDbContext(DbContextOptions<KeptDbContext> options, ICurr
     public DbSet<ResponsePolicy> ResponsePolicies => Set<ResponsePolicy>();
     public DbSet<TriggerEvent> TriggerEvents => Set<TriggerEvent>();
     public DbSet<ClientTierRule> ClientTierRules => Set<ClientTierRule>();
+    public DbSet<TriggerThread> TriggerThreads => Set<TriggerThread>();
+    public DbSet<CrmRecord> CrmRecords => Set<CrmRecord>();
+    public DbSet<JobLease> JobLeases => Set<JobLease>();
+    public DbSet<Kept.Core.Alerts.Alert> Alerts => Set<Kept.Core.Alerts.Alert>();
 
     public DbSet<Connection> Connections => Set<Connection>();
     public DbSet<ExternalIdentity> ExternalIdentities => Set<ExternalIdentity>();
