@@ -71,6 +71,14 @@ slack:
   existingSecret: ""
   clientSecretKey: slack-client-secret
   signingSecretKey: slack-signing-secret
+# Confluence Cloud (Atlassian OAuth 2.0 3LO), connected by each person. Callback URL to register:
+# https://<host>/api/connections/confluence/callback
+atlassian:
+  clientId: ""
+  # Or put it in a Secret: existingSecret + key.
+  clientSecret: ""
+  existingSecret: ""
+  key: atlassian-client-secret
   redirectUri: ""
 
 env: []

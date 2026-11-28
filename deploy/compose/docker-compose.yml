@@ -49,6 +49,10 @@ services:
       Slack__ClientSecret: ${SLACK_CLIENT_SECRET:-}
       Slack__SigningSecret: ${SLACK_SIGNING_SECRET:-}
       Slack__RedirectUri: ${SLACK_REDIRECT_URI:-}
+      # Confluence Cloud (Atlassian OAuth 2.0 3LO), connected by each person (optional); see .env.example.
+      Atlassian__ClientId: ${ATLASSIAN_CLIENT_ID:-}
+      Atlassian__ClientSecret: ${ATLASSIAN_CLIENT_SECRET:-}
+      Atlassian__RedirectUri: ${ATLASSIAN_REDIRECT_URI:-}
       # Set true when a TLS-terminating reverse proxy sits in front (redirect URIs then use https).
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: ${KEPT_BEHIND_PROXY:-false}
     ports:

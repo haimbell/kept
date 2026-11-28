@@ -90,6 +90,18 @@ spec:
                   name: {{ .existingSecret | default (printf "%s-db" (include "kept.fullname" $)) }}
                   key: {{ ternary .signingSecretKey "slack-signing-secret" (not (empty .existingSecret)) }}
                   optional: true
+            {{- with .Values.atlassian }}
+            {{- if .clientId }}
+            - { name: Atlassian__ClientId, value: {{ .clientId | quote }} }
+            {{- if .redirectUri }}
+            - { name: Atlassian__RedirectUri, value: {{ .redirectUri | quote }} }
+            {{- end }}
+            {{- if or .existingSecret .clientSecret }}
+            - name: Atlassian__ClientSecret
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret | default (printf "%s-db" (include "kept.fullname" $)) }}
+                  key: {{ ternary .key "atlassian-client-secret" (not (empty .existingSecret)) }}
             {{- end }}
             {{- end }}
             {{- end }}
