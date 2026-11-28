@@ -1,3 +1,4 @@
+using Kept.Api.Platform;
 using Kept.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -63,4 +64,9 @@ public static class OidcEndpoints
             return Results.Redirect("/");
         });
     }
+}
+
+public sealed class OidcModule : IEndpointModule
+{
+    public void Map(IEndpointRouteBuilder app) => app.MapOidcEndpoints();
 }

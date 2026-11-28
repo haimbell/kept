@@ -2,7 +2,8 @@
 import { reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { api, ApiError, type SetupRequest } from '../api'
+import { ApiError } from '../api/http'
+import { setupApi, type SetupRequest } from '../api/setup'
 import { locales, setLocale, type Locale } from '../i18n'
 import { signedIn } from '../session'
 
@@ -30,7 +31,7 @@ async function submit() {
   errors.value = {}
   failed.value = false
   try {
-    signedIn(await api.setup(form))
+    signedIn(await setupApi.setup(form))
     await router.push({ name: 'today' })
   } catch (e) {
     if (e instanceof ApiError && e.status === 400) errors.value = e.fieldErrors

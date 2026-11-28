@@ -19,12 +19,28 @@ public sealed class KeptApiFactory : WebApplicationFactory<Program>, IAsyncLifet
         await scope.ServiceProvider.GetRequiredService<KeptDbContext>().Database.MigrateAsync();
     }
 
-    protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+    /// <summary>The app's clock. Real time unless a test sets it.</summary>
+    public TestClock Clock { get; } = new();
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
         builder.UseSetting("ConnectionStrings:Postgres", _postgres.GetConnectionString());
+        builder.ConfigureServices(services => services.AddSingleton<TimeProvider>(Clock));
+    }
 
     public override async ValueTask DisposeAsync()
     {
         await base.DisposeAsync();
         await _postgres.DisposeAsync();
     }
+}
+
+/// <summary>A clock tests can stop at a chosen instant.</summary>
+public sealed class TestClock : TimeProvider
+{
+    private DateTimeOffset? _now;
+
+    public void Set(DateTimeOffset now) => _now = now;
+
+    public override DateTimeOffset GetUtcNow() => _now ?? base.GetUtcNow();
 }

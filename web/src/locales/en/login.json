@@ -1,0 +1,10 @@
+{
+  "title": "Sign in",
+  "email": "Email",
+  "password": "Password",
+  "submit": "Sign in",
+  "failed": "Email or password is wrong.",
+  "sso": "Sign in with {name}",
+  "or": "or",
+  "ssoFailed": "Single sign-on didn't give you access. Ask your admin to add you."
+}

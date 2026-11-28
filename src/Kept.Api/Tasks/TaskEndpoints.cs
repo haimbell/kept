@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Kept.Api.Platform;
 using Kept.Core.Planning;
 using Kept.Infrastructure.Identity;
 using Kept.Infrastructure.Persistence;
@@ -11,32 +12,90 @@ public sealed record TaskDto(
     Guid Id,
     string Title,
     string? Notes,
-    int Priority,
-    int EffortSeconds,
-    DateTimeOffset? DueAt,
-    string Status,
+    TimeClass TimeClass,
+    Horizon Horizon,
+    int Rank,
+    bool RankPinned,
+    int? EffortSeconds,
+    int? ManagerEffortSeconds,
+    int? HintEffortSeconds,
+    int EffectiveEffortSeconds,
+    int MinBlockMinutes,
+    bool Splittable,
+    Guid? ContextId,
+    DateTimeOffset? TargetAt,
+    DateTimeOffset? DeadlineAt,
+    DateTimeOffset? NotBefore,
+    IReadOnlyList<Guid> DependsOn,
+    Guid? GoalId,
+    Guid? TriggerEventId,
+    Guid? ExternalItemId,
+    WorkStatus Status,
     IReadOnlyList<string> Tags,
     string? SourceUrl,
     Guid? OwnerId,
+    Guid CreatedById,
     DateTimeOffset CreatedAt,
     DateTimeOffset? CompletedAt)
 {
     public static TaskDto From(WorkItem i) => new(
-        i.Id, i.Title, i.Notes, i.Priority, i.EffortSeconds, i.DueAt, i.Status.ToString().ToLowerInvariant(),
-        i.Tags, i.SourceUrl, i.OwnerId, i.CreatedAt, i.CompletedAt);
+        i.Id, i.Title, i.Notes, i.TimeClass, i.Horizon, i.Rank, i.RankPinned, i.EffortSeconds, i.ManagerEffortSeconds, i.HintEffortSeconds,
+        i.EffectiveEffortSeconds, i.MinBlockMinutes, i.Splittable, i.ContextId, i.TargetAt, i.DeadlineAt, i.NotBefore, i.DependsOn,
+        i.GoalId, i.TriggerEventId, i.ExternalItemId, i.Status, i.Tags, i.SourceUrl, i.OwnerId, i.CreatedById, i.CreatedAt, i.CompletedAt);
 }
 
-/// <summary>The fields a person edits. Create and update both take the whole set.</summary>
-public sealed record TaskFields(string Title, string? Notes, int? Priority, int? EffortSeconds, DateTimeOffset? DueAt, string[]? Tags, string? SourceUrl);
+/// <summary>The fields a person edits. Create and update both take the whole set; omitted values fall back to defaults.</summary>
+public sealed record TaskFields(
+    string Title,
+    string? Notes = null,
+    TimeClass? TimeClass = null,
+    Horizon? Horizon = null,
+    int? Rank = null,
+    bool? RankPinned = null,
+    int? EffortSeconds = null,
+    int? ManagerEffortSeconds = null,
+    int? MinBlockMinutes = null,
+    bool? Splittable = null,
+    Guid? ContextId = null,
+    DateTimeOffset? TargetAt = null,
+    DateTimeOffset? DeadlineAt = null,
+    DateTimeOffset? NotBefore = null,
+    Guid[]? DependsOn = null,
+    Guid? GoalId = null,
+    Guid? ExternalItemId = null,
+    string[]? Tags = null,
+    string? SourceUrl = null);
 
-public sealed record CreateTaskRequest(string Title, string? Notes, int? Priority, int? EffortSeconds, DateTimeOffset? DueAt, string[]? Tags, string? SourceUrl, bool Unassigned)
+public sealed record CreateTaskRequest(
+    string Title,
+    string? Notes = null,
+    TimeClass? TimeClass = null,
+    Horizon? Horizon = null,
+    int? Rank = null,
+    bool? RankPinned = null,
+    int? EffortSeconds = null,
+    int? ManagerEffortSeconds = null,
+    int? MinBlockMinutes = null,
+    bool? Splittable = null,
+    Guid? ContextId = null,
+    DateTimeOffset? TargetAt = null,
+    DateTimeOffset? DeadlineAt = null,
+    DateTimeOffset? NotBefore = null,
+    Guid[]? DependsOn = null,
+    Guid? GoalId = null,
+    Guid? ExternalItemId = null,
+    string[]? Tags = null,
+    string? SourceUrl = null,
+    bool Unassigned = false,
+    Guid? OwnerId = null)
 {
-    public TaskFields Fields => new(Title, Notes, Priority, EffortSeconds, DueAt, Tags, SourceUrl);
+    public TaskFields Fields => new(Title, Notes, TimeClass, Horizon, Rank, RankPinned, EffortSeconds, ManagerEffortSeconds, MinBlockMinutes,
+        Splittable, ContextId, TargetAt, DeadlineAt, NotBefore, DependsOn, GoalId, ExternalItemId, Tags, SourceUrl);
 }
 
 public sealed record StatusRequest(string Status, string? Reason);
 
-public sealed record PlanEventDto(string Kind, Guid? ActorId, IReadOnlyList<string> Changed, string? Reason, DateTimeOffset At);
+public sealed record PlanEventDto(PlanEventKind Kind, Guid? ActorId, IReadOnlyList<string> Changed, string? Reason, Guid? CauseWorkItemId, DateTimeOffset At);
 
 public static class TaskEndpoints
 {
@@ -48,7 +107,7 @@ public static class TaskEndpoints
         tasks.MapGet("/", async (string? scope, string? status, ClaimsPrincipal principal, KeptDbContext db, UserManager<KeptUser> users) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
-            var query = db.WorkItems.Where(i => i.OrgId == me.OrgId);
+            var query = db.WorkItems.AsQueryable();
             switch (scope ?? "mine")
             {
                 case "mine": query = query.Where(i => i.OwnerId == me.Id); break;
@@ -68,10 +127,12 @@ public static class TaskEndpoints
                 query = query.Where(i => i.Status == wanted);
             }
 
+            // Enums are stored by name, so order the horizon explicitly rather than alphabetically.
             var items = await query
-                .OrderByDescending(i => i.Priority)
-                .ThenBy(i => i.DueAt == null)
-                .ThenBy(i => i.DueAt)
+                .OrderBy(i => i.Horizon == Horizon.Today ? 0 : i.Horizon == Horizon.ThisWeek ? 1 : 2)
+                .ThenByDescending(i => i.Rank)
+                .ThenBy(i => i.DeadlineAt == null)
+                .ThenBy(i => i.DeadlineAt)
                 .ThenBy(i => i.CreatedAt)
                 .Take(500)
                 .ToListAsync();
@@ -81,26 +142,34 @@ public static class TaskEndpoints
         tasks.MapGet("/{id:guid}", async (Guid id, ClaimsPrincipal principal, KeptDbContext db, UserManager<KeptUser> users) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
-            var item = await me.FindVisibleAsync(db, id);
+            var item = await me.FindVisibleTaskAsync(db, id);
             return item is null ? Results.NotFound() : Results.Ok(TaskDto.From(item));
         });
 
         tasks.MapPost("/", async (CreateTaskRequest request, ClaimsPrincipal principal, KeptDbContext db, UserManager<KeptUser> users) =>
         {
-            var errors = Validate(request.Fields);
+            var me = await Actor.LoadAsync(principal, users, db);
+            var errors = await ValidateAsync(request.Fields, db);
+            Guid? owner = request.Unassigned ? null : request.OwnerId ?? me.Id;
+            if (owner is { } o && o != me.Id)
+            {
+                if (!me.IsManager)
+                {
+                    return Results.Forbid();
+                }
+
+                if (!await db.Users.AnyAsync(u => u.Id == o && u.OrgId == me.OrgId))
+                {
+                    errors["ownerId"] = ["Pick someone in your organisation."];
+                }
+            }
+
             if (errors.Count > 0)
             {
                 return Results.ValidationProblem(errors);
             }
 
-            var me = await Actor.LoadAsync(principal, users, db);
-            var item = new WorkItem
-            {
-                OrgId = me.OrgId,
-                OwnerId = request.Unassigned ? null : me.Id,
-                CreatedById = me.Id,
-                Title = "",
-            };
+            var item = new WorkItem { OrgId = me.OrgId, OwnerId = owner, CreatedById = me.Id, Title = "" };
             Apply(item, request.Fields);
             db.WorkItems.Add(item);
             db.PlanEvents.Add(new PlanEvent { OrgId = me.OrgId, WorkItemId = item.Id, ActorId = me.Id, Kind = PlanEventKind.Created });
@@ -110,14 +179,14 @@ public static class TaskEndpoints
 
         tasks.MapPut("/{id:guid}", async (Guid id, TaskFields request, ClaimsPrincipal principal, KeptDbContext db, UserManager<KeptUser> users) =>
         {
-            var errors = Validate(request);
+            var errors = await ValidateAsync(request, db, id);
             if (errors.Count > 0)
             {
                 return Results.ValidationProblem(errors);
             }
 
             var me = await Actor.LoadAsync(principal, users, db);
-            var item = await me.FindVisibleAsync(db, id);
+            var item = await me.FindVisibleTaskAsync(db, id);
             if (item is null)
             {
                 return Results.NotFound();
@@ -148,7 +217,7 @@ public static class TaskEndpoints
             }
 
             var me = await Actor.LoadAsync(principal, users, db);
-            var item = await me.FindVisibleAsync(db, id);
+            var item = await me.FindVisibleTaskAsync(db, id);
             if (item is null)
             {
                 return Results.NotFound();
@@ -177,17 +246,17 @@ public static class TaskEndpoints
             return Results.Ok(TaskDto.From(item));
         });
 
-        // First to claim gets it. Capacity checks join when the scheduler lands.
+        // First to claim gets it. A capacity check before claiming is POST /api/plan/fit.
         tasks.MapPost("/{id:guid}/claim", async (Guid id, ClaimsPrincipal principal, KeptDbContext db, UserManager<KeptUser> users) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
             var now = DateTimeOffset.UtcNow;
             var claimed = await db.WorkItems
-                .Where(i => i.Id == id && i.OrgId == me.OrgId && i.OwnerId == null && i.Status == WorkStatus.Open)
+                .Where(i => i.Id == id && i.OwnerId == null && i.Status == WorkStatus.Open)
                 .ExecuteUpdateAsync(set => set.SetProperty(i => i.OwnerId, me.Id).SetProperty(i => i.UpdatedAt, now));
             if (claimed == 0)
             {
-                return await db.WorkItems.AnyAsync(i => i.Id == id && i.OrgId == me.OrgId) ? Results.Conflict() : Results.NotFound();
+                return await db.WorkItems.AnyAsync(i => i.Id == id) ? Results.Conflict() : Results.NotFound();
             }
 
             db.PlanEvents.Add(new PlanEvent { OrgId = me.OrgId, WorkItemId = id, ActorId = me.Id, Kind = PlanEventKind.Claimed });
@@ -198,17 +267,17 @@ public static class TaskEndpoints
         tasks.MapGet("/{id:guid}/history", async (Guid id, ClaimsPrincipal principal, KeptDbContext db, UserManager<KeptUser> users) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
-            if (await me.FindVisibleAsync(db, id) is null)
+            if (await me.FindVisibleTaskAsync(db, id) is null)
             {
                 return Results.NotFound();
             }
 
-            var events = await db.PlanEvents.Where(e => e.WorkItemId == id).OrderBy(e => e.At).ToListAsync();
-            return Results.Ok(events.Select(e => new PlanEventDto(e.Kind.ToString().ToLowerInvariant(), e.ActorId, e.Changed, e.Reason, e.At)));
+            var events = await db.PlanEvents.Where(e => e.WorkItemId == id).OrderBy(e => e.At).ThenBy(e => e.Id).ToListAsync();
+            return Results.Ok(events.Select(e => new PlanEventDto(e.Kind, e.ActorId, e.Changed, e.Reason, e.CauseWorkItemId, e.At)));
         });
     }
 
-    private static Dictionary<string, string[]> Validate(TaskFields f)
+    private static async Task<Dictionary<string, string[]>> ValidateAsync(TaskFields f, KeptDbContext db, Guid? self = null)
     {
         var errors = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(f.Title) || f.Title.Trim().Length > 300)
@@ -221,14 +290,34 @@ public static class TaskEndpoints
             errors["notes"] = ["Notes can be up to 10,000 characters."];
         }
 
-        if (f.Priority is < WorkItem.MinPriority or > WorkItem.MaxPriority)
+        if (f.Rank is < WorkItem.MinRank or > WorkItem.MaxRank)
         {
-            errors["priority"] = ["Priority runs from 1 (lowest) to 10 (highest)."];
+            errors["rank"] = ["Rank runs from 0 (lowest) to 100 (highest)."];
         }
 
         if (f.EffortSeconds is < 0 or > WorkItem.MaxEffortSeconds)
         {
             errors["effortSeconds"] = ["Effort runs from 0 seconds to 7 days."];
+        }
+
+        if (f.ManagerEffortSeconds is < 0 or > WorkItem.MaxEffortSeconds)
+        {
+            errors["managerEffortSeconds"] = ["Effort runs from 0 seconds to 7 days."];
+        }
+
+        if (f.MinBlockMinutes is < 1 or > 1440)
+        {
+            errors["minBlockMinutes"] = ["The minimum block runs from 1 minute to a day."];
+        }
+
+        if (f.TargetAt is { } target && f.DeadlineAt is { } deadline && target > deadline)
+        {
+            errors["targetAt"] = ["The target can't be after the deadline."];
+        }
+
+        if (f.TimeClass == TimeClass.DeadlineBound && f.TargetAt is null && f.DeadlineAt is null)
+        {
+            errors["timeClass"] = ["Deadline-bound work needs a target or a deadline."];
         }
 
         if (f.Tags is { } tags && (tags.Length > 20 || tags.Any(t => string.IsNullOrWhiteSpace(t) || t.Trim().Length > 40)))
@@ -240,6 +329,32 @@ public static class TaskEndpoints
             && (f.SourceUrl.Length > 2000 || !Uri.TryCreate(f.SourceUrl, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")))
         {
             errors["sourceUrl"] = ["Use an http or https link."];
+        }
+
+        // References must exist in the caller's organisation (the org query filter scopes these lookups).
+        if (f.ContextId is { } context && !await db.Contexts.AnyAsync(c => c.Id == context))
+        {
+            errors["contextId"] = ["Unknown context."];
+        }
+
+        if (f.GoalId is { } goal && !await db.Goals.AnyAsync(g => g.Id == goal))
+        {
+            errors["goalId"] = ["Unknown goal."];
+        }
+
+        if (f.ExternalItemId is { } external && !await db.ExternalItems.AnyAsync(x => x.Id == external))
+        {
+            errors["externalItemId"] = ["Unknown linked item."];
+        }
+
+        if (f.DependsOn is { Length: > 0 } deps)
+        {
+            var distinct = deps.Distinct().ToList();
+            if (distinct.Count > 20 || (self is { } me && distinct.Contains(me))
+                || await db.WorkItems.CountAsync(w => distinct.Contains(w.Id)) != distinct.Count)
+            {
+                errors["dependsOn"] = ["Up to 20 other tasks in your organisation."];
+            }
         }
 
         return errors;
@@ -258,12 +373,33 @@ public static class TaskEndpoints
             }
         }
 
+        var timeClass = f.TimeClass ?? (f.TargetAt is not null || f.DeadlineAt is not null ? TimeClass.DeadlineBound : TimeClass.Flexible);
         Set("title", item.Title, f.Title.Trim(), v => item.Title = v);
         Set("notes", item.Notes, string.IsNullOrWhiteSpace(f.Notes) ? null : f.Notes.Trim(), v => item.Notes = v);
-        Set("priority", item.Priority, f.Priority ?? 5, v => item.Priority = v);
-        Set("effortSeconds", item.EffortSeconds, f.EffortSeconds ?? 0, v => item.EffortSeconds = v);
-        Set("dueAt", item.DueAt, f.DueAt, v => item.DueAt = v);
+        Set("timeClass", item.TimeClass, timeClass, v => item.TimeClass = v);
+        Set("horizon", item.Horizon, f.Horizon ?? Horizon.ThisWeek, v => item.Horizon = v);
+        Set("rank", item.Rank, f.Rank ?? WorkItem.DefaultRank, v => item.Rank = v);
+        Set("rankPinned", item.RankPinned, f.RankPinned ?? false, v => item.RankPinned = v);
+        Set("effortSeconds", item.EffortSeconds, f.EffortSeconds, v => item.EffortSeconds = v);
+        Set("managerEffortSeconds", item.ManagerEffortSeconds, f.ManagerEffortSeconds, v => item.ManagerEffortSeconds = v);
+        Set("minBlockMinutes", item.MinBlockMinutes, f.MinBlockMinutes ?? WorkItem.DefaultMinBlockMinutes, v => item.MinBlockMinutes = v);
+        Set("splittable", item.Splittable, f.Splittable ?? false, v => item.Splittable = v);
+        Set("contextId", item.ContextId, f.ContextId, v => item.ContextId = v);
+        // Clients send local offsets; Postgres stores instants in UTC.
+        Set("targetAt", item.TargetAt, f.TargetAt?.ToUniversalTime(), v => item.TargetAt = v);
+        Set("deadlineAt", item.DeadlineAt, f.DeadlineAt?.ToUniversalTime(), v => item.DeadlineAt = v);
+        Set("notBefore", item.NotBefore, f.NotBefore?.ToUniversalTime(), v => item.NotBefore = v);
+        Set("goalId", item.GoalId, f.GoalId, v => item.GoalId = v);
+        Set("externalItemId", item.ExternalItemId, f.ExternalItemId, v => item.ExternalItemId = v);
         Set("sourceUrl", item.SourceUrl, string.IsNullOrWhiteSpace(f.SourceUrl) ? null : f.SourceUrl, v => item.SourceUrl = v);
+
+        var deps = (f.DependsOn ?? []).Distinct().ToList();
+        if (!deps.SequenceEqual(item.DependsOn))
+        {
+            item.DependsOn = deps;
+            changed.Add("dependsOn");
+        }
+
         var tags = (f.Tags ?? []).Select(t => t.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (!tags.SequenceEqual(item.Tags))
         {
@@ -275,20 +411,19 @@ public static class TaskEndpoints
     }
 }
 
-/// <summary>The signed-in person and what they may do with work items.</summary>
-internal sealed record Actor(Guid Id, Guid OrgId, bool IsManager)
+/// <summary>Who may see and change a task.</summary>
+public static class TaskAccess
 {
-    public static async Task<Actor> LoadAsync(ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db)
-    {
-        var id = Guid.Parse(users.GetUserId(principal)!);
-        var orgId = await db.Users.Where(u => u.Id == id).Select(u => u.OrgId).SingleAsync();
-        return new Actor(id, orgId, principal.IsInRole(Roles.Manager) || principal.IsInRole(Roles.Admin));
-    }
-
-    /// <summary>Your own items and unassigned ones; managers see everyone's in the org.</summary>
-    public Task<WorkItem?> FindVisibleAsync(KeptDbContext db, Guid id) => db.WorkItems
-        .Where(i => i.Id == id && i.OrgId == OrgId && (IsManager || i.OwnerId == Id || i.OwnerId == null))
+    /// <summary>Your own tasks and unassigned ones; managers see everyone's in the org.</summary>
+    public static Task<WorkItem?> FindVisibleTaskAsync(this Actor me, KeptDbContext db, Guid id) => db.WorkItems
+        .Where(i => i.Id == id && (me.IsManager || i.OwnerId == me.Id || i.OwnerId == null))
         .SingleOrDefaultAsync();
 
-    public bool CanEdit(WorkItem item) => IsManager || item.OwnerId == Id || (item.OwnerId == null && item.CreatedById == Id);
+    public static bool CanEdit(this Actor me, WorkItem item) =>
+        me.IsManager || item.OwnerId == me.Id || (item.OwnerId == null && item.CreatedById == me.Id);
+}
+
+public sealed class TaskModule : IEndpointModule
+{
+    public void Map(IEndpointRouteBuilder app) => app.MapTaskEndpoints();
 }

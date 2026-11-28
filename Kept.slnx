@@ -6,5 +6,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Kept.Api.Tests/Kept.Api.Tests.csproj" />
+    <Project Path="tests/Kept.Core.Tests/Kept.Core.Tests.csproj" />
   </Folder>
 </Solution>

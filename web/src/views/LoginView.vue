@@ -2,7 +2,8 @@
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { api, ApiError } from '../api'
+import { authApi } from '../api/auth'
+import { ApiError } from '../api/http'
 import { signedIn } from '../session'
 
 const { t } = useI18n()
@@ -15,7 +16,7 @@ const sso = ref<{ name: string } | null>(null)
 
 // The button only shows when an OIDC provider is configured; failure to ask just hides it.
 onMounted(async () => {
-  sso.value = (await api.providers().catch(() => null))?.oidc ?? null
+  sso.value = (await authApi.providers().catch(() => null))?.oidc ?? null
 })
 const busy = ref(false)
 
@@ -23,7 +24,7 @@ async function submit() {
   busy.value = true
   error.value = null
   try {
-    signedIn(await api.login(email.value, password.value))
+    signedIn(await authApi.login(email.value, password.value))
     await router.push({ name: 'today' })
   } catch (e) {
     error.value = e instanceof ApiError && e.status === 401 ? t('login.failed') : t('errors.generic')

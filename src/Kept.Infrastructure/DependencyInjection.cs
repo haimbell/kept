@@ -1,5 +1,9 @@
+using Kept.Core.Organisations;
+using Kept.Core.Scheduling;
+using Kept.Core.Security;
 using Kept.Infrastructure.Identity;
 using Kept.Infrastructure.Persistence;
+using Kept.Infrastructure.Security;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +19,8 @@ public static class DependencyInjection
         var connectionString = configuration.GetConnectionString("Postgres")
             ?? throw new InvalidOperationException("ConnectionStrings:Postgres is not set.");
 
+        services.AddScoped<CurrentOrg>();
+        services.AddScoped<ICurrentOrg>(sp => sp.GetRequiredService<CurrentOrg>());
         services.AddDbContext<KeptDbContext>(options => options
             .UseNpgsql(connectionString)
             .UseSnakeCaseNamingConvention());
@@ -22,6 +28,8 @@ public static class DependencyInjection
         services.AddDataProtection()
             .SetApplicationName("kept")
             .PersistKeysToDbContext<KeptDbContext>();
+        services.AddSingleton<ISecretProtector, DataProtectionSecretProtector>();
+        services.AddSingleton<IScheduler, RuleBasedScheduler>();
 
         services.AddIdentityCore<KeptUser>(options =>
             {
@@ -36,6 +44,7 @@ public static class DependencyInjection
             })
             .AddRoles<IdentityRole<Guid>>()
             .AddEntityFrameworkStores<KeptDbContext>()
+            .AddClaimsPrincipalFactory<KeptClaimsPrincipalFactory>()
             .AddSignInManager();
 
         return services;
