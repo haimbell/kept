@@ -4,4 +4,7 @@
     <Project Path="src/Kept.Core/Kept.Core.csproj" />
     <Project Path="src/Kept.Infrastructure/Kept.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Kept.Api.Tests/Kept.Api.Tests.csproj" />
+  </Folder>
 </Solution>
