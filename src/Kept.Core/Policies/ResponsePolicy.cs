@@ -11,6 +11,10 @@ public sealed class ResponsePolicy : IOrgScoped
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public Guid OrgId { get; init; }
     public required string Name { get; set; }
+
+    /// <summary>The URL key of a webhook policy: <c>POST /api/hooks/signup/{Key}</c>. Unique across the install.</summary>
+    public string? Key { get; set; }
+
     public PolicyStatus Status { get; set; } = PolicyStatus.Draft;
 
     public TriggerSource Source { get; set; }
@@ -20,6 +24,12 @@ public sealed class ResponsePolicy : IOrgScoped
 
     /// <summary>Also run the AI wording check for senders the CRM doesn't know (metered).</summary>
     public bool CheckWording { get; set; }
+
+    /// <summary>Extra senders that trigger this policy even when they are not a known client: domains or emails.</summary>
+    public List<string> SenderFilters { get; set; } = [];
+
+    /// <summary>For shared-inbox policies: the org-level mailbox connection (support@) it watches; null means any.</summary>
+    public Guid? SharedInboxConnectionId { get; set; }
 
     public AssignmentStrategy Assignment { get; set; } = AssignmentStrategy.CrmOwner;
     public Guid? NamedUserId { get; set; }
@@ -31,6 +41,9 @@ public sealed class ResponsePolicy : IOrgScoped
     public List<Guid> EligibleUserIds { get; set; } = [];
 
     public Guid? BackupUserId { get; set; }
+
+    /// <summary>The round robin cursor: who got the previous task.</summary>
+    public Guid? LastAssignedUserId { get; set; }
 
     /// <summary>Working minutes from the event to the target and to the deadline.</summary>
     public int TargetMinutes { get; set; }
@@ -85,6 +98,9 @@ public enum AssignmentStrategy
     RoundRobin = 2,
     LeastLoaded = 3,
     ByRole = 4,
+
+    /// <summary>Always an unassigned mission: every eligible member and the manager are alerted; first claim wins.</summary>
+    Unassigned = 5,
 }
 
 public enum PolicyClock
