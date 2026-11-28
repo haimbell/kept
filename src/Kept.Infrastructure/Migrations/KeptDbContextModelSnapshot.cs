@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261128221558_Intake";
+    public override string LastMigrationId => "20261128224054_Slack";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1360,6 +1360,44 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_job_leases_org_id");
 
                 b.ToTable("job_leases");
+            });
+
+        modelBuilder.Entity("Kept.Core.Integrations.SlackSettings", b =>
+            {
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<bool>("CountBots")
+                    .HasColumnType("boolean")
+                    .HasColumnName("count_bots");
+
+                b.Property<List<string>>("IgnoredChannels")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("text[]")
+                    .HasColumnName("ignored_channels")
+                    .HasDefaultValueSql("'{}'");
+
+                b.Property<bool>("Reminders")
+                    .HasColumnType("boolean")
+                    .HasColumnName("reminders");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<Guid?>("UpdatedById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("updated_by_id");
+
+                b.HasKey("OrgId")
+                    .HasName("pk_slack_settings");
+
+                b.HasIndex("UpdatedById")
+                    .HasDatabaseName("ix_slack_settings_updated_by_id");
+
+                b.ToTable("slack_settings");
             });
 
         modelBuilder.Entity("Kept.Core.Organisations.Organisation", b =>
@@ -3540,6 +3578,22 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_job_leases_organisations_org_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Integrations.SlackSettings", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_slack_settings_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UpdatedById")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_slack_settings_asp_net_users_updated_by_id");
             });
 
         modelBuilder.Entity("Kept.Core.Organisations.Organisation", b =>
