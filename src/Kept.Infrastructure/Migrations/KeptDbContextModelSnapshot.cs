@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
+using NpgsqlTypes;
 
 #nullable disable
 
@@ -17,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261128162748_Member";
+    public override string LastMigrationId => "20261128164709_Probe";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -27,6 +28,65 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("Kept.Core.Access.McpCall", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("At")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("at");
+
+                b.Property<Guid?>("ClientId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("client_id");
+
+                b.Property<string>("ClientName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("client_name");
+
+                b.Property<bool>("Ok")
+                    .HasColumnType("boolean")
+                    .HasColumnName("ok");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<int>("ResponseTokens")
+                    .HasColumnType("integer")
+                    .HasColumnName("response_tokens");
+
+                b.Property<string>("Tool")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("tool");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<bool>("Write")
+                    .HasColumnType("boolean")
+                    .HasColumnName("write");
+
+                b.HasKey("Id")
+                    .HasName("pk_mcp_calls");
+
+                b.HasIndex("OrgId", "At")
+                    .HasDatabaseName("ix_mcp_calls_org_id_at");
+
+                b.HasIndex("UserId", "At")
+                    .HasDatabaseName("ix_mcp_calls_user_id_at");
+
+                b.ToTable("mcp_calls");
+            });
 
         modelBuilder.Entity("Kept.Core.Access.McpClient", b =>
             {
@@ -64,6 +124,12 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text[]")
                     .HasColumnName("redirect_uris");
 
+                b.Property<string>("RefreshTokenHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("character(64)")
+                    .HasColumnName("refresh_token_hash")
+                    .IsFixedLength();
+
                 b.Property<DateTimeOffset?>("RevokedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("revoked_at");
@@ -86,6 +152,10 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("OrgId")
                     .HasDatabaseName("ix_mcp_clients_org_id");
+
+                b.HasIndex("RefreshTokenHash")
+                    .IsUnique()
+                    .HasDatabaseName("ix_mcp_clients_refresh_token_hash");
 
                 b.HasIndex("UserId")
                     .HasDatabaseName("ix_mcp_clients_user_id");
@@ -164,6 +234,62 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("personal_access_tokens");
             });
 
+        modelBuilder.Entity("Kept.Core.Ai.AiBudgetAlert", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("At")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("at");
+
+                b.Property<decimal>("Budget")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("budget");
+
+                b.Property<DateTimeOffset?>("DismissedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("dismissed_at");
+
+                b.Property<DateOnly>("Month")
+                    .HasColumnType("date")
+                    .HasColumnName("month");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<int>("Percent")
+                    .HasColumnType("integer")
+                    .HasColumnName("percent");
+
+                b.Property<decimal>("Spent")
+                    .HasPrecision(14, 6)
+                    .HasColumnType("numeric(14,6)")
+                    .HasColumnName("spent");
+
+                b.Property<Guid?>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_ai_budget_alerts");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_ai_budget_alerts_user_id");
+
+                var index = b.HasIndex("OrgId", "Month", "UserId", "Percent")
+                    .IsUnique()
+                    .HasDatabaseName("ix_ai_budget_alerts_org_id_month_user_id_percent");
+
+                NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
+
+                b.ToTable("ai_budget_alerts");
+            });
+
         modelBuilder.Entity("Kept.Core.Ai.AiProvider", b =>
             {
                 b.Property<Guid>("Id")
@@ -222,6 +348,50 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_ai_providers_org_id");
 
                 b.ToTable("ai_providers");
+            });
+
+        modelBuilder.Entity("Kept.Core.Ai.AiSettings", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<int>("AlertPercent")
+                    .HasColumnType("integer")
+                    .HasColumnName("alert_percent");
+
+                b.Property<string>("AtLimit")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("at_limit");
+
+                b.Property<bool>("KeepTextOutOfPrompts")
+                    .HasColumnType("boolean")
+                    .HasColumnName("keep_text_out_of_prompts");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<decimal?>("PerUserMonthlyBudget")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)")
+                    .HasColumnName("per_user_monthly_budget");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("Id")
+                    .HasName("pk_ai_settings");
+
+                b.HasIndex("OrgId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_ai_settings_org_id");
+
+                b.ToTable("ai_settings");
             });
 
         modelBuilder.Entity("Kept.Core.Ai.AiUsage", b =>
@@ -1860,6 +2030,83 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("trigger_events");
             });
 
+        modelBuilder.Entity("Kept.Core.Search.SearchDocument", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Body")
+                    .IsRequired()
+                    .HasMaxLength(20000)
+                    .HasColumnType("character varying(20000)")
+                    .HasColumnName("body");
+
+                b.Property<bool>("EmbeddingStale")
+                    .HasColumnType("boolean")
+                    .HasColumnName("embedding_stale");
+
+                b.Property<Guid>("EntityId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("entity_id");
+
+                b.Property<string>("EntityType")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("entity_type");
+
+                b.Property<string>("Language")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("character varying(8)")
+                    .HasColumnName("language");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<string>("Terms")
+                    .IsRequired()
+                    .HasMaxLength(20000)
+                    .HasColumnType("character varying(20000)")
+                    .HasColumnName("terms");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("title");
+
+                b.Property<NpgsqlTsVector>("Tsv")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("tsvector")
+                    .HasColumnName("tsv")
+                    .HasComputedColumnSql("setweight(to_tsvector('simple'::regconfig, kept_unaccent(coalesce(title, ''))), 'A') || setweight(to_tsvector('simple'::regconfig, kept_unaccent(coalesce(body, ''))), 'B') || setweight(to_tsvector('simple'::regconfig, kept_unaccent(coalesce(terms, ''))), 'C')", true);
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("Id")
+                    .HasName("pk_search_documents");
+
+                var index = b.HasIndex("Tsv")
+                    .HasDatabaseName("ix_search_documents_tsv");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index, "GIN");
+
+                b.HasIndex("EntityType", "EntityId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_search_documents_entity_type_entity_id");
+
+                b.HasIndex("OrgId", "EntityType")
+                    .HasDatabaseName("ix_search_documents_org_id_entity_type");
+
+                b.ToTable("search_documents");
+            });
+
         modelBuilder.Entity("Kept.Infrastructure.Identity.KeptUser", b =>
             {
                 b.Property<Guid>("Id")
@@ -2167,6 +2414,23 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("AspNetUserTokens");
             });
 
+        modelBuilder.Entity("Kept.Core.Access.McpCall", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_mcp_calls_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_mcp_calls_asp_net_users_user_id");
+            });
+
         modelBuilder.Entity("Kept.Core.Access.McpClient", b =>
             {
                 b.HasOne("Kept.Core.Organisations.Organisation", null)
@@ -2198,6 +2462,22 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_personal_access_tokens_asp_net_users_user_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Ai.AiBudgetAlert", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_ai_budget_alerts_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("fk_ai_budget_alerts_asp_net_users_user_id");
             });
 
         modelBuilder.Entity("Kept.Core.Ai.AiProvider", b =>
@@ -2242,6 +2522,48 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     });
 
                 b.Navigation("Prices");
+            });
+
+        modelBuilder.Entity("Kept.Core.Ai.AiSettings", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_ai_settings_organisations_org_id");
+
+                b.OwnsMany("Kept.Core.Ai.FeatureModel", "FeatureModels", b1 =>
+                    {
+                        b1.Property<Guid>("AiSettingsId");
+
+                        b1.Property<int>("__synthesizedOrdinal")
+                            .ValueGeneratedOnAdd();
+
+                        b1.Property<string>("Feature")
+                            .IsRequired()
+                            .HasMaxLength(60);
+
+                        b1.Property<string>("Model")
+                            .IsRequired()
+                            .HasMaxLength(200);
+
+                        b1.Property<Guid?>("ProviderId");
+
+                        b1.HasKey("AiSettingsId", "__synthesizedOrdinal");
+
+                        b1.ToTable("ai_settings");
+
+                        b1
+                            .ToJson("feature_models")
+                            .HasColumnType("jsonb");
+
+                        b1.WithOwner()
+                            .HasForeignKey("AiSettingsId")
+                            .HasConstraintName("fk_ai_settings_ai_settings_ai_settings_id");
+                    });
+
+                b.Navigation("FeatureModels");
             });
 
         modelBuilder.Entity("Kept.Core.Ai.AiUsage", b =>
@@ -2891,6 +3213,16 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("PolicyId")
                     .OnDelete(DeleteBehavior.SetNull)
                     .HasConstraintName("fk_trigger_events_response_policies_policy_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Search.SearchDocument", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_search_documents_organisations_org_id");
             });
 
         modelBuilder.Entity("Kept.Infrastructure.Identity.KeptUser", b =>
