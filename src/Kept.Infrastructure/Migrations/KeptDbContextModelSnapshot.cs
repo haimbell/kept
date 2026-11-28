@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261128164709_Probe";
+    public override string LastMigrationId => "20261128164752_Probe";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -489,6 +489,96 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("ai_usage");
             });
 
+        modelBuilder.Entity("Kept.Core.Alerts.Alert", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset?>("DueAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("due_at");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("kind");
+
+                b.Property<string>("Level")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("level");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<DateTimeOffset?>("ReadAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("read_at");
+
+                b.Property<DateTimeOffset?>("SlotEnd")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("slot_end");
+
+                b.Property<DateTimeOffset?>("SlotStart")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("slot_start");
+
+                b.Property<string>("Step")
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)")
+                    .HasColumnName("step");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("text");
+
+                b.Property<Guid?>("TriggerEventId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("trigger_event_id");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<Guid?>("WorkItemId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("work_item_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_alerts");
+
+                b.HasIndex("OrgId")
+                    .HasDatabaseName("ix_alerts_org_id");
+
+                b.HasIndex("TriggerEventId")
+                    .HasDatabaseName("ix_alerts_trigger_event_id");
+
+                b.HasIndex("WorkItemId")
+                    .HasDatabaseName("ix_alerts_work_item_id");
+
+                b.HasIndex("UserId", "CreatedAt")
+                    .HasDatabaseName("ix_alerts_user_id_created_at");
+
+                var index = b.HasIndex("UserId", "WorkItemId", "Kind", "Step")
+                    .IsUnique()
+                    .HasDatabaseName("ix_alerts_user_id_work_item_id_kind_step");
+
+                NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
+
+                b.ToTable("alerts");
+            });
+
         modelBuilder.Entity("Kept.Core.Calendar.CalendarEvent", b =>
             {
                 b.Property<Guid>("Id")
@@ -657,6 +747,88 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Kept.Core.Integrations.CrmRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("CompanyExternalId")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("company_external_id");
+
+                b.Property<Guid>("ConnectionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("connection_id");
+
+                b.Property<string>("Domain")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("domain");
+
+                b.PrimitiveCollection<List<string>>("Emails")
+                    .IsRequired()
+                    .HasColumnType("text[]")
+                    .HasColumnName("emails");
+
+                b.Property<string>("ExternalId")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("external_id");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("kind");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("name");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<Guid?>("OwnerUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("owner_user_id");
+
+                b.Property<DateTimeOffset>("SyncedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("synced_at");
+
+                b.Property<string>("Tier")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("tier");
+
+                b.HasKey("Id")
+                    .HasName("pk_crm_records");
+
+                var index = b.HasIndex("Emails")
+                    .HasDatabaseName("ix_crm_records_emails");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index, "gin");
+
+                b.HasIndex("OwnerUserId")
+                    .HasDatabaseName("ix_crm_records_owner_user_id");
+
+                b.HasIndex("OrgId", "Domain")
+                    .HasDatabaseName("ix_crm_records_org_id_domain");
+
+                b.HasIndex("ConnectionId", "Kind", "ExternalId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_crm_records_connection_id_kind_external_id");
+
+                b.ToTable("crm_records");
+            });
+
         modelBuilder.Entity("Kept.Core.Integrations.ExternalIdentity", b =>
             {
                 b.Property<Guid>("Id")
@@ -764,6 +936,62 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_external_items_org_id_provider_external_id");
 
                 b.ToTable("external_items");
+            });
+
+        modelBuilder.Entity("Kept.Core.Integrations.JobLease", b =>
+            {
+                b.Property<string>("Key")
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)")
+                    .HasColumnName("key");
+
+                b.Property<Guid?>("ConnectionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("connection_id");
+
+                b.Property<int>("Failures")
+                    .HasColumnType("integer")
+                    .HasColumnName("failures");
+
+                b.Property<string>("LastError")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("last_error");
+
+                b.Property<DateTimeOffset?>("LastRunAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_run_at");
+
+                b.Property<string>("LeaseOwner")
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)")
+                    .HasColumnName("lease_owner");
+
+                b.Property<DateTimeOffset?>("LeaseUntil")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("lease_until");
+
+                b.Property<DateTimeOffset>("NextRunAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("next_run_at");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.HasKey("Key")
+                    .HasName("pk_job_leases");
+
+                b.HasIndex("ConnectionId")
+                    .HasDatabaseName("ix_job_leases_connection_id");
+
+                b.HasIndex("NextRunAt")
+                    .HasDatabaseName("ix_job_leases_next_run_at");
+
+                b.HasIndex("OrgId")
+                    .HasDatabaseName("ix_job_leases_org_id");
+
+                b.ToTable("job_leases");
             });
 
         modelBuilder.Entity("Kept.Core.Organisations.Organisation", b =>
@@ -1890,6 +2118,15 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid[]")
                     .HasColumnName("eligible_user_ids");
 
+                b.Property<string>("Key")
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)")
+                    .HasColumnName("key");
+
+                b.Property<Guid?>("LastAssignedUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("last_assigned_user_id");
+
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(200)
@@ -1903,6 +2140,17 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("OrgId")
                     .HasColumnType("uuid")
                     .HasColumnName("org_id");
+
+                b.Property<List<string>>("SenderFilters")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("text[]")
+                    .HasColumnName("sender_filters")
+                    .HasDefaultValueSql("'{}'");
+
+                b.Property<Guid?>("SharedInboxConnectionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("shared_inbox_connection_id");
 
                 b.Property<string>("Source")
                     .IsRequired()
@@ -1943,8 +2191,18 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("BackupUserId")
                     .HasDatabaseName("ix_response_policies_backup_user_id");
 
+                b.HasIndex("Key")
+                    .IsUnique()
+                    .HasDatabaseName("ix_response_policies_key");
+
+                b.HasIndex("LastAssignedUserId")
+                    .HasDatabaseName("ix_response_policies_last_assigned_user_id");
+
                 b.HasIndex("NamedUserId")
                     .HasDatabaseName("ix_response_policies_named_user_id");
+
+                b.HasIndex("SharedInboxConnectionId")
+                    .HasDatabaseName("ix_response_policies_shared_inbox_connection_id");
 
                 b.HasIndex("TaskContextId")
                     .HasDatabaseName("ix_response_policies_task_context_id");
@@ -2028,6 +2286,89 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_trigger_events_org_id_source_external_id");
 
                 b.ToTable("trigger_events");
+            });
+
+        modelBuilder.Entity("Kept.Core.Policies.TriggerThread", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("ConnectionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("connection_id");
+
+                b.Property<DateTimeOffset>("LastInboundAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_inbound_at");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<DateTimeOffset?>("RepliedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("replied_at");
+
+                b.Property<Guid?>("RepliedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("replied_by_user_id");
+
+                b.Property<string>("SenderEmail")
+                    .IsRequired()
+                    .HasMaxLength(320)
+                    .HasColumnType("character varying(320)")
+                    .HasColumnName("sender_email");
+
+                b.Property<string>("SenderName")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("sender_name");
+
+                b.Property<string>("Subject")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("subject");
+
+                b.Property<bool>("SuggestionDismissed")
+                    .HasColumnType("boolean")
+                    .HasColumnName("suggestion_dismissed");
+
+                b.Property<string>("ThreadId")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("thread_id");
+
+                b.Property<Guid>("TriggerEventId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("trigger_event_id");
+
+                b.Property<Guid?>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_trigger_threads");
+
+                b.HasIndex("OrgId")
+                    .HasDatabaseName("ix_trigger_threads_org_id");
+
+                b.HasIndex("RepliedByUserId")
+                    .HasDatabaseName("ix_trigger_threads_replied_by_user_id");
+
+                b.HasIndex("TriggerEventId")
+                    .HasDatabaseName("ix_trigger_threads_trigger_event_id");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_trigger_threads_user_id");
+
+                b.HasIndex("ConnectionId", "ThreadId", "TriggerEventId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_trigger_threads_connection_id_thread_id_trigger_event_id");
+
+                b.ToTable("trigger_threads");
             });
 
         modelBuilder.Entity("Kept.Core.Search.SearchDocument", b =>
@@ -2600,6 +2941,35 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_ai_usage_work_items_work_item_id");
             });
 
+        modelBuilder.Entity("Kept.Core.Alerts.Alert", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_alerts_organisations_org_id");
+
+                b.HasOne("Kept.Core.Policies.TriggerEvent", null)
+                    .WithMany()
+                    .HasForeignKey("TriggerEventId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_alerts_trigger_events_trigger_event_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_alerts_asp_net_users_user_id");
+
+                b.HasOne("Kept.Core.Planning.WorkItem", null)
+                    .WithMany()
+                    .HasForeignKey("WorkItemId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("fk_alerts_work_items_work_item_id");
+            });
+
         modelBuilder.Entity("Kept.Core.Calendar.CalendarEvent", b =>
             {
                 b.HasOne("Kept.Core.Integrations.Connection", null)
@@ -2646,6 +3016,29 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_connections_asp_net_users_user_id");
             });
 
+        modelBuilder.Entity("Kept.Core.Integrations.CrmRecord", b =>
+            {
+                b.HasOne("Kept.Core.Integrations.Connection", null)
+                    .WithMany()
+                    .HasForeignKey("ConnectionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_crm_records_connections_connection_id");
+
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_crm_records_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("OwnerUserId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_crm_records_asp_net_users_owner_user_id");
+            });
+
         modelBuilder.Entity("Kept.Core.Integrations.ExternalIdentity", b =>
             {
                 b.HasOne("Kept.Core.Organisations.Organisation", null)
@@ -2677,6 +3070,22 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_external_items_organisations_org_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Integrations.JobLease", b =>
+            {
+                b.HasOne("Kept.Core.Integrations.Connection", null)
+                    .WithMany()
+                    .HasForeignKey("ConnectionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("fk_job_leases_connections_connection_id");
+
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_job_leases_organisations_org_id");
             });
 
         modelBuilder.Entity("Kept.Core.Organisations.Organisation", b =>
@@ -3153,6 +3562,12 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
 
                 b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
                     .WithMany()
+                    .HasForeignKey("LastAssignedUserId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_response_policies_asp_net_users_last_assigned_user_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
                     .HasForeignKey("NamedUserId")
                     .OnDelete(DeleteBehavior.SetNull)
                     .HasConstraintName("fk_response_policies_asp_net_users_named_user_id");
@@ -3163,6 +3578,12 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_response_policies_organisations_org_id");
+
+                b.HasOne("Kept.Core.Integrations.Connection", null)
+                    .WithMany()
+                    .HasForeignKey("SharedInboxConnectionId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_response_policies_connections_shared_inbox_connection_id");
 
                 b.HasOne("Kept.Core.Planning.Context", null)
                     .WithMany()
@@ -3213,6 +3634,42 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("PolicyId")
                     .OnDelete(DeleteBehavior.SetNull)
                     .HasConstraintName("fk_trigger_events_response_policies_policy_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Policies.TriggerThread", b =>
+            {
+                b.HasOne("Kept.Core.Integrations.Connection", null)
+                    .WithMany()
+                    .HasForeignKey("ConnectionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_trigger_threads_connections_connection_id");
+
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_trigger_threads_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("RepliedByUserId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_trigger_threads_asp_net_users_replied_by_user_id");
+
+                b.HasOne("Kept.Core.Policies.TriggerEvent", null)
+                    .WithMany()
+                    .HasForeignKey("TriggerEventId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_trigger_threads_trigger_events_trigger_event_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("fk_trigger_threads_asp_net_users_user_id");
             });
 
         modelBuilder.Entity("Kept.Core.Search.SearchDocument", b =>
