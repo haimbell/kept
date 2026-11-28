@@ -1,0 +1,15 @@
+{
+  "title": "הגדרת Kept",
+  "lead": "צעד אחד כדי להתחיל. אפשר לשנות הכול בהמשך.",
+  "orgName": "שם הארגון",
+  "mode": "איך תשתמשו ב־Kept?",
+  "modeOrganisation": "כצוות או כחברה",
+  "modeSolo": "רק אני",
+  "displayName": "השם שלך",
+  "email": "אימייל",
+  "password": "סיסמה",
+  "passwordHint": "לפחות 10 תווים.",
+  "language": "שפה",
+  "timeZone": "אזור זמן",
+  "submit": "יצירה והמשך"
+}

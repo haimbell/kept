@@ -1,0 +1,15 @@
+{
+  "title": "Set up Kept",
+  "lead": "One step to start. You can change all of this later.",
+  "orgName": "Organisation name",
+  "mode": "How will you use Kept?",
+  "modeOrganisation": "As a team or company",
+  "modeSolo": "Just me",
+  "displayName": "Your name",
+  "email": "Email",
+  "password": "Password",
+  "passwordHint": "At least 10 characters.",
+  "language": "Language",
+  "timeZone": "Time zone",
+  "submit": "Create and continue"
+}
