@@ -90,6 +90,9 @@ spec:
                   name: {{ .existingSecret | default (printf "%s-db" (include "kept.fullname" $)) }}
                   key: {{ ternary .signingSecretKey "slack-signing-secret" (not (empty .existingSecret)) }}
                   optional: true
+            {{- end }}
+            {{- end }}
+            {{- end }}
             {{- with .Values.atlassian }}
             {{- if .clientId }}
             - { name: Atlassian__ClientId, value: {{ .clientId | quote }} }
