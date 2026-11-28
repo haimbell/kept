@@ -1,3 +1,44 @@
 {
-  "title": "Search"
+  "title": "Search",
+  "label": "Search Kept",
+  "placeholder": "Search goals, tasks, history, tickets, people",
+  "esc": "Esc",
+  "filter": "Show",
+  "filters": {
+    "all": "All",
+    "goals": "Goals",
+    "tasks": "Tasks",
+    "history": "Plan history",
+    "tickets": "Linked tickets",
+    "people": "People",
+    "policies": "Policies"
+  },
+  "hint": "Type to search. Hebrew and English both work, and partial words match.",
+  "failed": "Search didn't work. Try again.",
+  "none": "Nothing found for “{q}”.",
+  "groups": {
+    "goal": "Goals",
+    "task": "Tasks",
+    "history": "Plan history",
+    "ticket": "Linked tickets",
+    "person": "People",
+    "policy": "Policies"
+  },
+  "move": "↑ ↓ to move",
+  "enter": "Enter to open",
+  "allowed": "Only items you're allowed to see",
+  "semantic": "Matched by meaning too",
+  "reason": "reason: {reason}",
+  "status": {
+    "open": "open",
+    "done": "done",
+    "dropped": "dropped",
+    "committed": "committed",
+    "active": "active",
+    "draft": "draft",
+    "on": "on",
+    "off": "off",
+    "proposed": "proposed",
+    "missed": "missed"
+  }
 }
