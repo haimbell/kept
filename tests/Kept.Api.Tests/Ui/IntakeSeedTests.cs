@@ -27,7 +27,9 @@ public sealed partial class IntakeSeedTests(KeptApiFactory factory) : IClassFixt
         (await maya.PostAsJsonAsync("/api/auth/login", new { email = "maya@halden.example", password = PasswordLine().Match(output.ToString()).Groups[1].Value }, Ct))
             .EnsureSuccessStatusCode();
 
-        var items = (await maya.GetFromJsonAsync<JsonElement>("/api/incoming?today=true", Ct)).GetProperty("items").EnumerateArray().ToList();
+        // Slack and Confluence seed their own signals; this test covers Gmail and Calendar.
+        var items = (await maya.GetFromJsonAsync<JsonElement>("/api/incoming?today=true", Ct)).GetProperty("items").EnumerateArray()
+            .Where(i => i.GetProperty("provider").GetString() is "gmail" or "google-calendar").ToList();
         Assert.Equal(5, items.Count);
         Assert.Equal(["calendar", "created", "ignored", "linked", "linked"], items.Select(i => i.GetProperty("outcome").GetString()).Order());
         Assert.All(items, i => Assert.False(string.IsNullOrEmpty(i.GetProperty("reason").GetString())));

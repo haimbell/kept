@@ -48,9 +48,10 @@ public sealed class UiApiTests(KeptApiFactory factory) : IClassFixture<KeptApiFa
         Assert.Equal(0, chat.GetProperty("reads").GetArrayLength());
         Assert.Equal(JsonValueKind.Null, chat.GetProperty("connect").ValueKind);
 
-        // Slack's defaults exist but only show once its connector registers a descriptor.
-        Assert.DoesNotContain(catalog.GetProperty("providers").EnumerateArray(), p => p.GetProperty("provider").GetString() == "slack");
-        Assert.Equal(0, catalog.GetProperty("apps").GetArrayLength());
+        // Slack and Confluence register their own descriptors, so they appear with their defaults; neither app is set up here.
+        Assert.Equal("chat", Provider(catalog, "slack").GetProperty("icon").GetString());
+        Assert.Equal("docs", Provider(catalog, "confluence").GetProperty("icon").GetString());
+        Assert.All(catalog.GetProperty("apps").EnumerateArray(), a => Assert.False(a.GetProperty("configured").GetBoolean()));
     }
 
     [Fact]
@@ -83,7 +84,7 @@ public sealed class UiApiTests(KeptApiFactory factory) : IClassFixture<KeptApiFa
         Assert.True(apps["slack"].GetProperty("configured").GetBoolean());
         Assert.Equal(["slack"], apps["slack"].GetProperty("providers").EnumerateArray().Select(p => p.GetString()));
         Assert.False(apps["google"].GetProperty("configured").GetBoolean());
-        Assert.False(apps.ContainsKey("atlassian"));
+        Assert.False(apps["atlassian"].GetProperty("configured").GetBoolean());
     }
 
     [Fact]
