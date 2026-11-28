@@ -1,0 +1,12 @@
+{
+  "main": "ראשי",
+  "today": "היום",
+  "week": "שבוע",
+  "attention": "דורש תשומת לב",
+  "attentionCount": "{n} דורשים תשומת לב",
+  "team": "צוות",
+  "settings": "הגדרות",
+  "signOut": "התנתקות",
+  "admin": "מנהל מערכת",
+  "settingsNav": "אזורי ההגדרות"
+}

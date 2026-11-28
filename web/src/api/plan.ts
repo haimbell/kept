@@ -1,0 +1,183 @@
+import { request, query } from './http'
+import type { Horizon, TimeClass } from './tasks'
+
+export interface Span {
+  start: string
+  end: string
+}
+
+export type EventKind = 'meeting' | 'leave' | 'holiday'
+export type Audience = 'none' | 'internal' | 'client'
+
+export interface CalendarEventView extends Span {
+  id: string
+  title: string
+  allDay: boolean
+  kind: EventKind
+  fixed: boolean
+  audience: Audience
+  lateness: 'lateIsOk' | 'beOnTime'
+  url: string | null
+}
+
+/** Where a task came from: jira/github (label = key), email, webhook, person (label = name), recurring, link. */
+export interface Source {
+  kind: string
+  label: string | null
+  url: string | null
+}
+
+export interface BlockTask {
+  id: string
+  title: string
+  timeClass: TimeClass
+  horizon: Horizon
+  rank: number
+  tags: string[]
+  sources: Source[]
+  targetAt: string | null
+  deadlineAt: string | null
+  context: string | null
+  effortSeconds: number
+  goalId: string | null
+}
+
+export interface BlockRecurring {
+  id: string
+  title: string
+  minMinutes: number
+  targetMinutes: number
+  maxMinutes: number
+  plannedMinutes: number
+  tags: string[]
+}
+
+export type BlockType = 'deadline' | 'focus' | 'recurring'
+
+export interface Block extends Span {
+  id: string | null
+  blockType: BlockType
+  pinned: boolean
+  part: number
+  partCount: number
+  task: BlockTask | null
+  recurring: BlockRecurring | null
+}
+
+export type ShoulderKind = 'switch' | 'prep' | 'wrapUp'
+
+export interface Shoulder extends Span {
+  kind: ShoulderKind
+  minutes: number
+  context: string | null
+}
+
+export interface ConstantRoom extends Span {
+  id: string
+  /** Only ever sent to the owner. */
+  name: string | null
+  minutes: number
+  fullRoom: boolean
+  setByManager: boolean
+}
+
+export interface DaySummary {
+  workingMinutes: number
+  availableMinutes: number
+  meetingMinutes: number
+  taskMinutes: number
+  plannedMinutes: number
+  shoulderMinutes: number
+  switchCount: number
+  switchMinutes: number
+  prepMinutes: number
+  wrapUpMinutes: number
+  actualMinutes: number
+  freeMinutes: number
+  constantMinutes: number
+}
+
+export interface NowView extends Span {
+  kind: 'block' | 'meeting' | 'constant' | 'free'
+  id: string | null
+  title: string | null
+}
+
+export type MoveKind = 'added' | 'moved' | 'split' | 'shrunk' | 'unscheduled'
+export type MoveCause = 'higherPriority' | 'deadlineWork' | 'calendarEvent' | 'constant' | 'effortChanged' | 'noRoom' | 'new' | 'reshuffled'
+
+export interface Move {
+  taskId: string | null
+  recurringId: string | null
+  title: string
+  kind: MoveKind
+  cause: MoveCause
+  causeTaskId: string | null
+  causeTitle: string | null
+  before: Span[]
+  after: Span[]
+}
+
+export interface PlanReport {
+  notFitted: { taskId: string | null; recurringId: string | null; title: string; missingMinutes: number; reason: 'noRoom' | 'waitingOnDependency' | 'roomKeptForRecurring' }[]
+  atRisk: { taskId: string; title: string; kind: 'pastTarget' | 'pastDeadline' | 'notPlaced'; plannedEnd: string | null; targetAt: string | null; deadlineAt: string | null }[]
+  switchCount: number
+  moves: Move[]
+  recurringBelowMinimum: string[]
+}
+
+export interface DayView {
+  date: string
+  timeZone: string
+  dayStart: string
+  dayEnd: string
+  workingHours: Span[]
+  events: CalendarEventView[]
+  blocks: Block[]
+  shoulders: Shoulder[]
+  constants: ConstantRoom[]
+  free: Span[]
+  summary: DaySummary
+  now: NowView | null
+  /** Present on /api/day and replan; null on each day of /api/week (the week has one report). */
+  report: PlanReport | null
+}
+
+export interface WeekView {
+  start: string
+  timeZone: string
+  days: DayView[]
+  report: PlanReport
+}
+
+export interface FitRequest {
+  title?: string
+  effortSeconds: number
+  userId?: string
+  date?: string
+  timeClass?: TimeClass
+  horizon?: Horizon
+  rank?: number
+  minBlockMinutes?: number
+  splittable?: boolean
+  contextId?: string
+  targetAt?: string
+  deadlineAt?: string
+  notBefore?: string
+}
+
+export interface FitView {
+  fits: boolean
+  placement: Span[]
+  missingMinutes: number
+  risk: 'pastTarget' | 'pastDeadline' | 'notPlaced' | null
+  /** title is null for someone else's task the caller may not see by name. */
+  moves: { taskId: string | null; title: string | null; kind: MoveKind; cause: MoveCause; before: Span[]; after: Span[] }[]
+}
+
+export const planApi = {
+  day: (date?: string) => request<DayView>('GET', `/api/day${query({ date })}`),
+  week: (start?: string) => request<WeekView>('GET', `/api/week${query({ start })}`),
+  replan: (body: { date?: string; interrupt?: boolean } = {}) => request<DayView>('POST', '/api/plan/replan', body),
+  fit: (body: FitRequest) => request<FitView>('POST', '/api/plan/fit', body),
+}

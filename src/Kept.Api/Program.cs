@@ -1,6 +1,8 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Kept.Api.Auth;
-using Kept.Api.Setup;
-using Kept.Api.Tasks;
+using Kept.Api.Demo;
+using Kept.Api.Platform;
 using Kept.Infrastructure;
 using Kept.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -41,6 +43,11 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Events.OnRedirectToAccessDenied = context => { context.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
 });
 builder.Services.AddAuthorization();
+builder.Services.AddSingleton(TimeProvider.System);
+// Enums travel as camelCase strings ("thisWeek", "deadlineBound").
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
+// Each feature registers its own services in an IServiceModule (see Platform/IEndpointModule.cs).
+builder.Services.AddServiceModules(builder.Configuration);
 
 var app = builder.Build();
 
@@ -52,18 +59,24 @@ if (args.Contains("migrate"))
     return 0;
 }
 
+// `seed-demo` fills an empty install with a realistic sample org for dogfooding. Opt-in only, never automatic.
+if (args.Contains("seed-demo"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    return await DemoSeed.RunAsync(scope.ServiceProvider, Console.Out);
+}
+
 // Behind a TLS-terminating proxy, set ASPNETCORE_FORWARDEDHEADERS_ENABLED=true so redirect URIs use https.
 app.UseExceptionHandler();
 app.UseStaticFiles();
 app.UseAuthentication();
+app.UseMiddleware<CurrentOrgMiddleware>();
 app.UseAuthorization();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
-app.MapSetupEndpoints();
-app.MapAuthEndpoints();
-app.MapOidcEndpoints();
-app.MapTaskEndpoints();
+// Every IEndpointModule in the Kept assemblies; add a module file instead of editing this list.
+app.MapEndpointModules();
 app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");
 

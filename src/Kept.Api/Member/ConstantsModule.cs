@@ -1,0 +1,148 @@
+using System.Security.Claims;
+using Kept.Api.Platform;
+using Kept.Core.People;
+using Kept.Infrastructure.Identity;
+using Kept.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace Kept.Api.Member;
+
+/// <summary>One of your own constants. Deliberately no timestamps: nobody can tell when it was set or changed.</summary>
+public sealed record ConstantDto(Guid Id, string Name, IReadOnlyList<DayOfWeek> Days, int DurationMinutes, TimeOnly? WindowStart, TimeOnly? WindowEnd, ConstantVisibility ManagerSees);
+
+/// <summary>A known constant a manager set for one of your teams.</summary>
+public sealed record TeamConstantDto(Guid Id, string Name, IReadOnlyList<DayOfWeek> Days, int DurationMinutes, TimeOnly? WindowStart, TimeOnly? WindowEnd, string Team, string? SetBy);
+
+public sealed record ConstantsDto(IReadOnlyList<ConstantDto> Mine, IReadOnlyList<TeamConstantDto> Team);
+
+public sealed record ConstantFields(string Name, DayOfWeek[] Days, int DurationMinutes, TimeOnly? WindowStart = null, TimeOnly? WindowEnd = null, ConstantVisibility ManagerSees = ConstantVisibility.Unnamed);
+
+/// <summary>
+/// /api/constants: the signed-in person's own constants (owner only, for everyone including managers and admins)
+/// plus the known constants set for their teams. There is no way to read someone else's constants here; manager
+/// views get only "constant" or busy room from the plan, as <see cref="Constant.ManagerSees"/> allows.
+/// Changing a constant writes no PlanEvent and does not replan on the spot, so nothing records the moment.
+/// </summary>
+public sealed class ConstantsModule : IEndpointModule
+{
+    public void Map(IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/constants").RequireAuthorization();
+
+        group.MapGet("/", async (ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
+        {
+            var me = await Actor.LoadAsync(principal, users, db);
+            var mine = await db.Constants.AsNoTracking().Where(c => c.OwnerId == me.Id).OrderBy(c => c.Name).ToListAsync(ct);
+            var teams = await db.TeamMembers.Where(m => m.UserId == me.Id)
+                .Join(db.Teams, m => m.TeamId, t => t.Id, (m, t) => new { t.Id, t.Name, t.ManagerId })
+                .ToListAsync(ct);
+            var teamIds = teams.Select(t => t.Id).ToList();
+            var teamConstants = await db.Constants.AsNoTracking().Where(c => c.TeamId != null && teamIds.Contains(c.TeamId.Value)).OrderBy(c => c.Name).ToListAsync(ct);
+            var managerIds = teams.Where(t => t.ManagerId != null).Select(t => t.ManagerId!.Value).ToList();
+            var managers = await db.Users.Where(u => managerIds.Contains(u.Id) && u.OrgId == me.OrgId).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+            return Results.Ok(new ConstantsDto(
+                [.. mine.Select(Dto)],
+                [.. teamConstants.Select(c =>
+                {
+                    var team = teams.First(t => t.Id == c.TeamId);
+                    return new TeamConstantDto(c.Id, c.Name, c.Days, c.DurationMinutes, c.WindowStart, c.WindowEnd, team.Name,
+                        team.ManagerId is { } m ? managers.GetValueOrDefault(m) : null);
+                })]));
+        });
+
+        group.MapPost("/", async (ConstantFields request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
+        {
+            if (Validate(request) is { Count: > 0 } errors)
+            {
+                return Results.ValidationProblem(errors);
+            }
+
+            var me = await Actor.LoadAsync(principal, users, db);
+            if (await db.Constants.CountAsync(c => c.OwnerId == me.Id, ct) >= 30)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["name"] = ["Up to 30 constants."] });
+            }
+
+            var constant = new Constant { OrgId = me.OrgId, OwnerId = me.Id, Name = "" };
+            Apply(constant, request);
+            db.Constants.Add(constant);
+            await db.SaveChangesAsync(ct);
+            return Results.Created($"/api/constants/{constant.Id}", Dto(constant));
+        });
+
+        group.MapPut("/{id:guid}", async (Guid id, ConstantFields request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
+        {
+            if (Validate(request) is { Count: > 0 } errors)
+            {
+                return Results.ValidationProblem(errors);
+            }
+
+            var me = await Actor.LoadAsync(principal, users, db);
+            // Owner only: someone else's constant is simply not found, managers and admins included.
+            var constant = await db.Constants.SingleOrDefaultAsync(c => c.Id == id && c.OwnerId == me.Id, ct);
+            if (constant is null)
+            {
+                return Results.NotFound();
+            }
+
+            Apply(constant, request);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(Dto(constant));
+        });
+
+        group.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
+        {
+            var me = await Actor.LoadAsync(principal, users, db);
+            var deleted = await db.Constants.Where(c => c.Id == id && c.OwnerId == me.Id).ExecuteDeleteAsync(ct);
+            return deleted == 0 ? Results.NotFound() : Results.NoContent();
+        });
+    }
+
+    private static ConstantDto Dto(Constant c) => new(c.Id, c.Name, c.Days, c.DurationMinutes, c.WindowStart, c.WindowEnd, c.ManagerSees);
+
+    private static void Apply(Constant c, ConstantFields f)
+    {
+        c.Name = f.Name.Trim();
+        c.Days = [.. f.Days.Distinct().Order()];
+        c.DurationMinutes = f.DurationMinutes;
+        c.WindowStart = f.WindowStart;
+        c.WindowEnd = f.WindowEnd;
+        c.ManagerSees = f.ManagerSees;
+    }
+
+    internal static Dictionary<string, string[]> Validate(ConstantFields f)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (string.IsNullOrWhiteSpace(f.Name) || f.Name.Trim().Length > 80)
+        {
+            errors["name"] = ["Give it a name of up to 80 characters."];
+        }
+
+        if (f.Days is not { Length: > 0 } || f.Days.Any(d => !Enum.IsDefined(d)))
+        {
+            errors["days"] = ["Pick at least one day."];
+        }
+
+        if (f.DurationMinutes is < 5 or > Constant.MaxDurationMinutes)
+        {
+            errors["durationMinutes"] = ["Keep between 5 minutes and 8 hours."];
+        }
+
+        if ((f.WindowStart is null) != (f.WindowEnd is null))
+        {
+            errors["windowStart"] = ["Give both ends of the window, or neither."];
+        }
+        else if (f.WindowStart is { } start && f.WindowEnd is { } end && (end <= start || (end - start).TotalMinutes < f.DurationMinutes))
+        {
+            errors["windowEnd"] = ["The window must end after it starts and be at least as long as the room kept."];
+        }
+
+        if (!Enum.IsDefined(f.ManagerSees))
+        {
+            errors["managerSees"] = ["Pick what your manager sees."];
+        }
+
+        return errors;
+    }
+}

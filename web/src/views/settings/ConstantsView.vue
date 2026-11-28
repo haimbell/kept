@@ -1,0 +1,180 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { ApiError } from '../../api/http'
+import ConstantEditor, { type ConstantForm } from '../../components/member/ConstantEditor.vue'
+import { memberApi, weekdays, type ConstantFields, type ConstantView, type ConstantVisibility, type TeamConstantView, type Weekday } from '../../api/member'
+
+/**
+ * Constants (design: Constants): time you keep for yourself. Kept keeps room and plans around it, never says when
+ * or how long to take it, and records nothing about when one was set or changed. You choose what your manager
+ * sees; known constants set for your team are listed read-only.
+ */
+const { t, locale } = useI18n()
+const mine = ref<ConstantView[]>([])
+const team = ref<TeamConstantView[]>([])
+const failed = ref(false)
+const loaded = ref(false)
+const error = ref<string | null>(null)
+
+async function load() {
+  try {
+    const result = await memberApi.constants()
+    mine.value = result.mine
+    team.value = result.team
+    failed.value = false
+  } catch {
+    failed.value = true
+  } finally {
+    loaded.value = true
+  }
+}
+onMounted(load)
+
+const workingWeek: Weekday[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday']
+const dayIndex: Record<Weekday, number> = { sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 }
+// 2026-11-29 is a Sunday: format weekday names from it.
+const dayName = (d: Weekday, style: 'short' | 'long' = 'short') =>
+  new Intl.DateTimeFormat(locale.value, { weekday: style, timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 10, 29 + dayIndex[d])))
+const hhmm = (s: string) => s.slice(0, 5)
+const minutesOf = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5))
+
+function daysText(days: Weekday[]) {
+  if (days.length === 5 && workingWeek.every((d) => days.includes(d))) return t('constants.everyWorkingDay')
+  if (days.length === 7) return t('constants.everyDay')
+  if (days.length === 1) return t('constants.weekly', { day: dayName(days[0]!, 'long') })
+  return new Intl.ListFormat(locale.value, { style: 'long', type: 'conjunction' }).format(days.map((d) => dayName(d)))
+}
+function roomText(c: { durationMinutes: number; windowStart: string | null; windowEnd: string | null }) {
+  const about = t('constants.about', { duration: duration(c.durationMinutes) })
+  if (!c.windowStart || !c.windowEnd) return about
+  if (minutesOf(c.windowEnd) - minutesOf(c.windowStart) === c.durationMinutes) return `${hhmm(c.windowStart)}–${hhmm(c.windowEnd)}`
+  return t('constants.between', { about, from: hhmm(c.windowStart), to: hhmm(c.windowEnd) })
+}
+function duration(m: number) {
+  const unit = (v: number, u: 'hour' | 'minute') => new Intl.NumberFormat(locale.value, { style: 'unit', unit: u, unitDisplay: 'short' }).format(v)
+  return m < 60 ? unit(m, 'minute') : m % 60 === 0 ? unit(m / 60, 'hour') : `${unit(Math.floor(m / 60), 'hour')} ${unit(m % 60, 'minute')}`
+}
+
+// What the manager sees, in the design's order: the name first only when that's the current choice.
+const visibilities: ConstantVisibility[] = ['name', 'unnamed', 'busy']
+const seesLabel = (v: ConstantVisibility, name: string) => (v === 'name' ? t('calendar.constant', { name }) : t(`constants.sees.${v}`))
+async function setSees(c: ConstantView, managerSees: ConstantVisibility) {
+  await save(c.id, { ...c, managerSees })
+}
+
+// ---- Add or edit ----
+const editing = ref<string | null>(null)
+const form = reactive<ConstantForm>({
+  name: '', days: [...workingWeek], durationMinutes: 45, windowed: true, windowStart: '12:00', windowEnd: '14:00', managerSees: 'unnamed',
+})
+function startAdd() {
+  Object.assign(form, { name: '', days: [...workingWeek], durationMinutes: 45, windowed: true, windowStart: '12:00', windowEnd: '14:00', managerSees: 'unnamed' })
+  editing.value = 'new'
+  error.value = null
+}
+function startEdit(c: ConstantView) {
+  Object.assign(form, {
+    name: c.name, days: [...c.days], durationMinutes: c.durationMinutes, windowed: !!c.windowStart,
+    windowStart: c.windowStart ? hhmm(c.windowStart) : '12:00', windowEnd: c.windowEnd ? hhmm(c.windowEnd) : '14:00', managerSees: c.managerSees,
+  })
+  editing.value = c.id
+  error.value = null
+}
+const fields = computed<ConstantFields>(() => ({
+  name: form.name.trim(),
+  days: weekdays.filter((d) => form.days.includes(d)),
+  durationMinutes: Number(form.durationMinutes),
+  windowStart: form.windowed ? `${form.windowStart}:00` : null,
+  windowEnd: form.windowed ? `${form.windowEnd}:00` : null,
+  managerSees: form.managerSees,
+}))
+async function save(id: string | null, body: ConstantFields) {
+  error.value = null
+  try {
+    if (id) await memberApi.updateConstant(id, body)
+    else await memberApi.addConstant(body)
+    editing.value = null
+    await load()
+  } catch (e) {
+    error.value = e instanceof ApiError && e.status === 400 ? Object.values(e.fieldErrors)[0]?.[0] ?? t('constants.failed') : t('constants.failed')
+  }
+}
+async function remove(c: ConstantView) {
+  await memberApi.removeConstant(c.id).catch(() => (error.value = t('constants.failed')))
+  editing.value = null
+  await load()
+}
+</script>
+
+<template>
+  <div class="wrap">
+    <div class="priv" role="note">
+      <div>
+        <b>{{ t('constants.privTitle') }}</b> {{ t('constants.privLead') }}
+        <ul>
+          <li>{{ t('constants.privNever') }}</li>
+          <li>{{ t('constants.privNoRecord') }}</li>
+          <li>{{ t('constants.privManager') }}</li>
+        </ul>
+      </div>
+    </div>
+
+    <p v-if="failed" class="card error" role="alert">{{ t('constants.loadFailed') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
+    <p v-else-if="!loaded" class="muted">{{ t('common.loading') }}</p>
+    <template v-else>
+      <p class="sec">{{ t('constants.yours') }}</p>
+      <div class="card list">
+        <template v-for="c in mine" :key="c.id">
+          <div v-if="editing !== c.id" class="cr">
+            <span class="dot" aria-hidden="true"></span>
+            <div class="nm"><span class="t">{{ c.name }}</span><span class="s">{{ daysText(c.days) }} · {{ roomText(c) }}</span></div>
+            <label class="fld">
+              {{ t('constants.managerSees') }}
+              <select :value="c.managerSees" @change="setSees(c, ($event.target as HTMLSelectElement).value as ConstantVisibility)">
+                <option v-for="v in visibilities" :key="v" :value="v">{{ seesLabel(v, c.name) }}</option>
+              </select>
+            </label>
+            <button class="btn sm" type="button" @click="startEdit(c)">{{ t('constants.edit') }}</button>
+          </div>
+          <ConstantEditor v-else :form="form" :error="error" removable @save="save(c.id, fields)" @cancel="editing = null" @remove="remove(c)" />
+        </template>
+        <ConstantEditor v-if="editing === 'new'" :form="form" :error="error" @save="save(null, fields)" @cancel="editing = null" />
+        <div v-else class="cr">
+          <button class="btn" type="button" @click="startAdd">{{ t('constants.add') }}</button>
+          <span class="s">{{ t('constants.chatbotHint') }}</span>
+        </div>
+      </div>
+
+      <template v-if="team.length">
+        <p class="sec">{{ t('constants.setByManager') }}</p>
+        <div class="card list">
+          <div v-for="c in team" :key="c.id" class="cr">
+            <span class="dot" aria-hidden="true"></span>
+            <div class="nm">
+              <span class="t">{{ c.name }}</span>
+              <span class="s">{{ daysText(c.days) }} · {{ roomText(c) }} · {{ c.setBy ? t('constants.setBy', { name: c.setBy, team: c.team }) : t('constants.forTeam', { team: c.team }) }}</span>
+            </div>
+            <span class="chip">{{ t('calendar.constantTeam') }}</span>
+          </div>
+        </div>
+      </template>
+    </template>
+  </div>
+</template>
+
+
+<style scoped>
+.wrap { max-inline-size: 900px; }
+.priv { display: flex; gap: 12px; padding: 16px; border-radius: var(--radius); background: var(--constant-bg); border: 1px solid #a7f3d0; color: #064e3b; font-size: 13px; }
+.priv ul { margin: 6px 0 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 4px; }
+.sec { font-size: 13px; font-weight: 600; color: var(--muted); margin: 24px 0 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+.list { padding: 0; }
+.cr { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px 20px; border-block-start: 1px solid var(--line-soft); }
+.cr:first-child { border-block-start: 0; }
+.dot { inline-size: 10px; block-size: 10px; border-radius: 3px; background: var(--constant-bg); border: 1px dashed var(--constant-line); flex: none; }
+.nm { flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px; }
+.nm .s { font-size: 12.5px; }
+.fld { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.fld select { block-size: 34px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding-inline: 10px; font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); min-inline-size: 220px; }
+</style>

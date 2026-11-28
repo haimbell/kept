@@ -1,5 +1,6 @@
 using System.Data;
 using Kept.Api.Auth;
+using Kept.Api.Platform;
 using Kept.Core.Localisation;
 using Kept.Core.Organisations;
 using Kept.Infrastructure.Identity;
@@ -134,4 +135,9 @@ public static class SetupEndpoints
 
         return errors;
     }
+}
+
+public sealed class SetupModule : IEndpointModule
+{
+    public void Map(IEndpointRouteBuilder app) => app.MapSetupEndpoints();
 }

@@ -1,5 +1,12 @@
+using System.Linq.Expressions;
+using Kept.Core.Access;
+using Kept.Core.Ai;
+using Kept.Core.Calendar;
+using Kept.Core.Integrations;
 using Kept.Core.Organisations;
+using Kept.Core.People;
 using Kept.Core.Planning;
+using Kept.Core.Policies;
 using Kept.Infrastructure.Identity;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
@@ -8,57 +15,118 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kept.Infrastructure.Persistence;
 
-public sealed class KeptDbContext(DbContextOptions<KeptDbContext> options)
+/// <summary>
+/// The one DbContext. Every <see cref="IOrgScoped"/> entity has the named query filter <see cref="OrgFilter"/>:
+/// a query sees only rows of <see cref="ICurrentOrg"/>, and nothing at all while no org is set (fail closed).
+/// <list type="bullet">
+/// <item>Web requests: <c>CurrentOrgMiddleware</c> sets the org from the signed-in user.</item>
+/// <item>Background jobs, commands and seeding: <c>using (currentOrg.Use(orgId)) { ... }</c> before querying.</item>
+/// <item>Genuinely cross-org code (rare, e.g. a nightly job listing orgs' rows): <c>.IgnoreQueryFilters([KeptDbContext.OrgFilter])</c>.</item>
+/// </list>
+/// Writes are checked too: an added row without an org gets the current org, and a row for another org throws.
+/// Identity tables and <see cref="Organisation"/> itself are not filtered (sign-in runs before the org is known).
+/// </summary>
+public sealed class KeptDbContext(DbContextOptions<KeptDbContext> options, ICurrentOrg currentOrg)
     : IdentityDbContext<KeptUser, IdentityRole<Guid>, Guid>(options), IDataProtectionKeyContext
 {
+    public const string OrgFilter = "org";
+
+    /// <summary>Read by the query filter on every query (EF parameterises it per context instance).</summary>
+    public Guid? CurrentOrgId => currentOrg.OrgId;
+
     public DbSet<Organisation> Organisations => Set<Organisation>();
+    public DbSet<Team> Teams => Set<Team>();
+    public DbSet<TeamMember> TeamMembers => Set<TeamMember>();
+    public DbSet<WorkingHours> WorkingHours => Set<WorkingHours>();
+    public DbSet<Constant> Constants => Set<Constant>();
+    public DbSet<LoadTarget> LoadTargets => Set<LoadTarget>();
+
     public DbSet<WorkItem> WorkItems => Set<WorkItem>();
     public DbSet<PlanEvent> PlanEvents => Set<PlanEvent>();
+    public DbSet<Goal> Goals => Set<Goal>();
+    public DbSet<Context> Contexts => Set<Context>();
+    public DbSet<UserContextSetting> UserContextSettings => Set<UserContextSetting>();
+    public DbSet<RecurringWork> RecurringWork => Set<RecurringWork>();
+    public DbSet<Commitment> Commitments => Set<Commitment>();
+    public DbSet<ScheduledBlock> ScheduledBlocks => Set<ScheduledBlock>();
+    public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();
+    public DbSet<AttentionDismissal> AttentionDismissals => Set<AttentionDismissal>();
+    public DbSet<CalendarEvent> CalendarEvents => Set<CalendarEvent>();
+
+    public DbSet<ResponsePolicy> ResponsePolicies => Set<ResponsePolicy>();
+    public DbSet<TriggerEvent> TriggerEvents => Set<TriggerEvent>();
+    public DbSet<ClientTierRule> ClientTierRules => Set<ClientTierRule>();
+    public DbSet<TriggerThread> TriggerThreads => Set<TriggerThread>();
+    public DbSet<CrmRecord> CrmRecords => Set<CrmRecord>();
+    public DbSet<JobLease> JobLeases => Set<JobLease>();
+    public DbSet<Kept.Core.Alerts.Alert> Alerts => Set<Kept.Core.Alerts.Alert>();
+
+    public DbSet<Connection> Connections => Set<Connection>();
+    public DbSet<ExternalIdentity> ExternalIdentities => Set<ExternalIdentity>();
+    public DbSet<ExternalItem> ExternalItems => Set<ExternalItem>();
+
+    public DbSet<McpClient> McpClients => Set<McpClient>();
+    public DbSet<PersonalAccessToken> PersonalAccessTokens => Set<PersonalAccessToken>();
+    public DbSet<AiProvider> AiProviders => Set<AiProvider>();
+    public DbSet<AiUsage> AiUsage => Set<AiUsage>();
+    public DbSet<AiSettings> AiSettings => Set<AiSettings>();
+    public DbSet<AiBudgetAlert> AiBudgetAlerts => Set<AiBudgetAlert>();
+    public DbSet<McpCall> McpCalls => Set<McpCall>();
+    public DbSet<Kept.Core.Search.SearchDocument> SearchDocuments => Set<Kept.Core.Search.SearchDocument>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configuration)
+    {
+        // Enums are stored by name so the database stays readable and reordering an enum is safe.
+        configuration.Properties<Enum>().HaveConversion<string>().HaveMaxLength(32);
+    }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.ApplyConfigurationsFromAssembly(typeof(KeptDbContext).Assembly);
 
-        builder.Entity<Organisation>(org =>
+        foreach (var type in builder.Model.GetEntityTypes().Where(t => typeof(IOrgScoped).IsAssignableFrom(t.ClrType) && !t.IsOwned()).ToList())
         {
-            org.ToTable("organisations");
-            org.Property(o => o.Name).HasMaxLength(200);
-            org.Property(o => o.Mode).HasConversion<string>().HasMaxLength(20);
-            org.Property(o => o.TimeZone).HasMaxLength(64);
-            org.Property(o => o.DefaultLanguage).HasMaxLength(8);
-        });
+            var e = Expression.Parameter(type.ClrType, "e");
+            var orgId = Expression.Convert(Expression.Property(e, nameof(IOrgScoped.OrgId)), typeof(Guid?));
+            var current = Expression.Property(Expression.Constant(this), nameof(CurrentOrgId));
+            builder.Entity(type.ClrType).HasQueryFilter(OrgFilter, Expression.Lambda(Expression.Equal(orgId, current), e));
+        }
+    }
 
-        builder.Entity<KeptUser>(user =>
-        {
-            user.Property(u => u.DisplayName).HasMaxLength(200);
-            user.Property(u => u.Language).HasMaxLength(8);
-            user.Property(u => u.TimeZone).HasMaxLength(64);
-            user.HasIndex(u => u.OrgId);
-            user.HasOne<Organisation>().WithMany().HasForeignKey(u => u.OrgId).OnDelete(DeleteBehavior.Restrict);
-        });
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        GuardOrg();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
 
-        builder.Entity<WorkItem>(item =>
-        {
-            item.ToTable("work_items", t => t.HasCheckConstraint("ck_work_items_priority", "priority BETWEEN 1 AND 10"));
-            item.Property(i => i.Title).HasMaxLength(300);
-            item.Property(i => i.Notes).HasMaxLength(10_000);
-            item.Property(i => i.Status).HasConversion<string>().HasMaxLength(20);
-            item.Property(i => i.SourceUrl).HasMaxLength(2000);
-            item.HasIndex(i => new { i.OrgId, i.OwnerId, i.Status });
-            item.HasOne<Organisation>().WithMany().HasForeignKey(i => i.OrgId).OnDelete(DeleteBehavior.Restrict);
-            item.HasOne<KeptUser>().WithMany().HasForeignKey(i => i.OwnerId).OnDelete(DeleteBehavior.SetNull);
-            item.HasOne<KeptUser>().WithMany().HasForeignKey(i => i.CreatedById).OnDelete(DeleteBehavior.Restrict);
-        });
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        GuardOrg();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
 
-        builder.Entity<PlanEvent>(e =>
+    private void GuardOrg()
+    {
+        foreach (var entry in ChangeTracker.Entries<IOrgScoped>())
         {
-            e.ToTable("plan_events");
-            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
-            e.Property(x => x.Reason).HasMaxLength(1000);
-            e.HasIndex(x => new { x.WorkItemId, x.At });
-            e.HasOne<WorkItem>().WithMany().HasForeignKey(x => x.WorkItemId).OnDelete(DeleteBehavior.Cascade);
-            e.HasOne<KeptUser>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.SetNull);
-        });
+            if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))
+            {
+                continue;
+            }
+
+            var org = entry.Property(nameof(IOrgScoped.OrgId));
+            if (entry.State == EntityState.Added && (Guid)org.CurrentValue! == Guid.Empty)
+            {
+                org.CurrentValue = CurrentOrgId
+                    ?? throw new InvalidOperationException($"{entry.Metadata.ClrType.Name} has no org and no current org is set.");
+            }
+            else if (CurrentOrgId is { } current && (Guid)org.CurrentValue! != current)
+            {
+                throw new InvalidOperationException($"Refusing to write a {entry.Metadata.ClrType.Name} of another organisation.");
+            }
+        }
     }
 }

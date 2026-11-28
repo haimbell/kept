@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Kept.Api.Platform;
 using Kept.Infrastructure.Identity;
 using Kept.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
@@ -47,6 +48,17 @@ public static class AuthEndpoints
     internal static async Task<CurrentUserDto> LoadCurrentUser(KeptUser user, UserManager<KeptUser> users, KeptDbContext db)
     {
         var org = await db.Organisations.SingleAsync(o => o.Id == user.OrgId);
-        return CurrentUserDto.From(user, await users.GetRolesAsync(user), org);
+        // Login runs before the org is known for the request, so this query scopes itself explicitly.
+        var teams = await db.Teams.IgnoreQueryFilters([KeptDbContext.OrgFilter])
+            .Where(t => t.OrgId == user.OrgId && (t.ManagerId == user.Id || t.Members.Any(m => m.UserId == user.Id)))
+            .OrderBy(t => t.Name)
+            .Select(t => new TeamRefDto(t.Id, t.Name, t.ManagerId == user.Id))
+            .ToListAsync();
+        return CurrentUserDto.From(user, await users.GetRolesAsync(user), org, teams);
     }
+}
+
+public sealed class AuthModule : IEndpointModule
+{
+    public void Map(IEndpointRouteBuilder app) => app.MapAuthEndpoints();
 }

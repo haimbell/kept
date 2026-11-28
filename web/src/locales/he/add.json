@@ -1,0 +1,20 @@
+{
+  "title": "הוספת משימה",
+  "hint": "Kept משבץ אותה בתוכנית שלך; לא צריך לבחור זמן.",
+  "what": "מה",
+  "whatPlaceholder": "למשל: לשלוח את ההצעה לרבעון הראשון ל־Brightpath",
+  "effort": "בערך כמה זמן",
+  "effortPlaceholder": "למשל: 30 דק׳, 2 ש׳",
+  "horizon": "מתי זה חשוב",
+  "horizons": {
+    "today": "היום",
+    "thisWeek": "השבוע",
+    "whenThereIsRoom": "כשיש מקום"
+  },
+  "deadline": "מועד אחרון (לא חובה)",
+  "tags": "תגיות (לא חובה)",
+  "tagsPlaceholder": "למשל: #תמחור, לקוח מפתח",
+  "submit": "הוספה",
+  "failed": "לא הצלחנו להוסיף. כדאי לנסות שוב.",
+  "effortUnclear": "כמה זמן? למשל “30 דק׳” או “2 ש׳”."
+}

@@ -1,0 +1,117 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Anthropic;
+using Anthropic.Models.Messages;
+using Kept.Core.Ai;
+
+namespace Kept.Api.Ai;
+
+/// <summary>
+/// The real vendors: Anthropic through the official SDK, OpenAI and any OpenAI-compatible endpoint (Ollama, vLLM,
+/// LM Studio) through their chat-completions and embeddings HTTP API.
+/// </summary>
+public sealed class AiClient(IHttpClientFactory http) : IAiClient
+{
+    public const string OpenAiBase = "https://api.openai.com/v1";
+
+    public Task<AiChatResult> ChatAsync(AiTarget target, AiChatRequest request, CancellationToken ct) =>
+        target.Kind == AiProviderKind.Anthropic ? AnthropicChatAsync(target, request, ct) : OpenAiChatAsync(target, request, ct);
+
+    public Task<AiEmbedResult> EmbedAsync(AiTarget target, IReadOnlyList<string> inputs, CancellationToken ct) =>
+        target.Kind == AiProviderKind.Anthropic
+            ? throw new NotSupportedException("Anthropic has no embeddings API; use an OpenAI-compatible provider for search embeddings.")
+            : OpenAiEmbedAsync(target, inputs, ct);
+
+    private static async Task<AiChatResult> AnthropicChatAsync(AiTarget target, AiChatRequest request, CancellationToken ct)
+    {
+        var client = new AnthropicClient { ApiKey = target.ApiKey };
+        if (!string.IsNullOrWhiteSpace(target.Endpoint))
+        {
+            client = new AnthropicClient { ApiKey = target.ApiKey, BaseUrl = target.Endpoint };
+        }
+
+        var create = new MessageCreateParams
+        {
+            Model = target.Model,
+            MaxTokens = request.MaxTokens,
+            System = request.System,
+            Messages = [.. request.Messages.Select(m => m.Role == "assistant"
+                ? (MessageParam)new AssistantMessageParam { Content = m.Text }
+                : new UserMessageParam { Content = m.Text })],
+        };
+        if (request.Effort is { } effort)
+        {
+            create = create with { OutputConfig = new OutputConfig { Effort = effort switch { "low" => Effort.Low, "high" => Effort.High, _ => Effort.Medium } } };
+        }
+
+        var message = await client.Messages.Create(create, cancellationToken: ct);
+
+        var text = string.Concat(message.Content.Select(b => b.Value).OfType<TextBlock>().Select(t => t.Text));
+        return new AiChatResult(
+            text,
+            (int)message.Usage.InputTokens,
+            (int)message.Usage.OutputTokens,
+            (int)(message.Usage.CacheReadInputTokens ?? 0),
+            message.StopReason == StopReason.Refusal);
+    }
+
+    private HttpClient Client(AiTarget target)
+    {
+        var client = http.CreateClient("ai");
+        if (!string.IsNullOrEmpty(target.ApiKey))
+        {
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", target.ApiKey);
+        }
+
+        return client;
+    }
+
+    private static string Base(AiTarget target) => (string.IsNullOrWhiteSpace(target.Endpoint) ? OpenAiBase : target.Endpoint).TrimEnd('/');
+
+    private async Task<AiChatResult> OpenAiChatAsync(AiTarget target, AiChatRequest request, CancellationToken ct)
+    {
+        var messages = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = request.System } };
+        foreach (var m in request.Messages)
+        {
+            messages.Add(new JsonObject { ["role"] = m.Role == "assistant" ? "assistant" : "user", ["content"] = m.Text });
+        }
+
+        var body = new JsonObject { ["model"] = target.Model, ["messages"] = messages, ["max_completion_tokens"] = request.MaxTokens };
+        using var response = await Client(target).PostAsJsonAsync($"{Base(target)}/chat/completions", body, ct);
+        response.EnsureSuccessStatusCode();
+        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+        var root = json.RootElement;
+        var choice = root.GetProperty("choices")[0];
+        var text = choice.GetProperty("message").TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString()! : "";
+        var refused = choice.GetProperty("message").TryGetProperty("refusal", out var r) && r.ValueKind == JsonValueKind.String;
+        var (input, output, cached) = Usage(root);
+        return new AiChatResult(text, input - cached, output, cached, refused);
+    }
+
+    private async Task<AiEmbedResult> OpenAiEmbedAsync(AiTarget target, IReadOnlyList<string> inputs, CancellationToken ct)
+    {
+        var body = new JsonObject { ["model"] = target.Model, ["input"] = new JsonArray([.. inputs.Select(i => (JsonNode)i)]) };
+        using var response = await Client(target).PostAsJsonAsync($"{Base(target)}/embeddings", body, ct);
+        response.EnsureSuccessStatusCode();
+        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+        var vectors = json.RootElement.GetProperty("data").EnumerateArray()
+            .OrderBy(d => d.TryGetProperty("index", out var i) ? i.GetInt32() : 0)
+            .Select(d => d.GetProperty("embedding").EnumerateArray().Select(v => v.GetSingle()).ToArray())
+            .ToList();
+        return new AiEmbedResult(vectors, Usage(json.RootElement).Input);
+    }
+
+    private static (int Input, int Output, int Cached) Usage(JsonElement root)
+    {
+        if (!root.TryGetProperty("usage", out var usage) || usage.ValueKind != JsonValueKind.Object)
+        {
+            return (0, 0, 0);
+        }
+
+        int Int(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : 0;
+        var cached = usage.TryGetProperty("prompt_tokens_details", out var d) && d.ValueKind == JsonValueKind.Object ? Int(d, "cached_tokens") : 0;
+        return (Int(usage, "prompt_tokens"), Int(usage, "completion_tokens"), cached);
+    }
+}

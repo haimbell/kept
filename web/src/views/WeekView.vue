@@ -1,0 +1,209 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { directionOf } from '../i18n'
+import { memberApi } from '../api/member'
+import { planApi, type DayView, type WeekView } from '../api/plan'
+import DayCalendar from '../components/DayCalendar.vue'
+import Icon from '../components/Icon.vue'
+import { dayItems, hourRange, type CalendarItem } from '../lib/planCalendar'
+import { addDays, formatMinutes, formatTime, todayIn } from '../lib/time'
+import { currentUser } from '../session'
+
+/**
+ * Week (design: Week): the working days side by side on the shared calendar, each with its load against the time
+ * available, then the week's totals and recurring budgets. Clicking a block opens it on that day's Today.
+ */
+const { t, locale } = useI18n()
+const route = useRoute()
+const router = useRouter()
+const zone = computed(() => currentUser.value?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
+const start = computed(() => (typeof route.query.start === 'string' ? route.query.start : todayIn(zone.value)))
+const week = ref<WeekView | null>(null)
+const summary = ref<{ kept: number; due: number; pastWindowTaskIds: string[] } | null>(null)
+const failed = ref(false)
+const replanning = ref(false)
+const rtl = computed(() => directionOf(locale.value) === 'rtl')
+const fmt = (m: number) => formatMinutes(m, locale.value)
+
+async function load() {
+  try {
+    const [w, s] = await Promise.all([planApi.week(start.value), memberApi.commitmentSummary(start.value).catch(() => null)])
+    week.value = w
+    summary.value = s
+    failed.value = false
+  } catch {
+    failed.value = true
+  }
+}
+watch(start, load, { immediate: true })
+
+async function replan() {
+  replanning.value = true
+  try {
+    await planApi.replan({ date: week.value?.start })
+    await load()
+  } finally {
+    replanning.value = false
+  }
+}
+
+const today = computed(() => todayIn(zone.value))
+// Working days, plus any other day with something on it.
+const days = computed(() => (week.value?.days ?? []).filter((d) => d.summary.workingMinutes > 0 || d.events.length > 0 || d.blocks.length > 0))
+const range = computed<[number, number]>(() => {
+  const spans = days.value.flatMap((d) => [...d.workingHours, ...d.events.filter((e) => !e.allDay), ...d.blocks].map((s) => ({ start: shift(d, s.start), end: shift(d, s.end) })))
+  return hourRange(days.value[0]?.dayStart ?? '', spans)
+})
+// Spans of every day measured from the first day's midnight, so one hour range fits all columns.
+function shift(d: DayView, instant: string) {
+  const first = days.value[0]
+  return first ? new Date(Date.parse(instant) - (Date.parse(d.dayStart) - Date.parse(first.dayStart))).toISOString() : instant
+}
+const hourHeight = 48
+const hours = computed(() => Array.from({ length: range.value[1] - range.value[0] + 1 }, (_, i) => range.value[0] + i))
+
+const items = (d: DayView) => dayItems(d, { free: false })
+
+function isoWeek(date: string) {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7))
+  const yearStart = Date.UTC(d.getUTCFullYear(), 0, 1)
+  return Math.ceil(((d.getTime() - yearStart) / 86_400_000 + 1) / 7)
+}
+const dayLabel = (date: string) => new Intl.DateTimeFormat(locale.value, { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
+const rangeLabel = computed(() => {
+  const d = days.value
+  if (!d.length) return ''
+  const f = new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  return f.formatRange(new Date(`${d[0]!.date}T00:00:00Z`), new Date(`${d[d.length - 1]!.date}T00:00:00Z`))
+})
+
+function load01(d: DayView) {
+  return d.summary.availableMinutes > 0 ? d.summary.plannedMinutes / d.summary.availableMinutes : 0
+}
+function dayLine(d: DayView) {
+  const out = d.events.find((e) => e.kind === 'leave' && !e.allDay)
+  const parts = [t('week.ofAvailable', { planned: fmt(d.summary.plannedMinutes), available: fmt(d.summary.workingMinutes) })]
+  if (out) parts.push(t('week.outFrom', { time: formatTime(out.start, d.timeZone, locale.value) }))
+  else if (load01(d) >= 0.85) parts.push(t('week.tight'))
+  return parts.join(' · ')
+}
+
+function blockSub(item: CalendarItem): string | null {
+  const s = item.source
+  if (s.type === 'event') return s.event.kind === 'meeting' ? t('week.fixed') : t('week.nothingPlanned')
+  if (s.type !== 'block') return null
+  const b = s.block
+  if (b.recurring) return t('calendar.legend.recurring')
+  if (b.partCount > 1) return t('calendar.part', { part: b.part, count: b.partCount })
+  if (b.task?.horizon === 'whenThereIsRoom') return t('week.whenThereIsRoom')
+  if (b.blockType === 'deadline') return null
+  return t('week.flexible', { duration: fmt((Date.parse(b.end) - Date.parse(b.start)) / 60_000) })
+}
+const pastWindow = (item: CalendarItem) => item.source.type === 'block' && !!item.source.block.task && !!summary.value?.pastWindowTaskIds.includes(item.source.block.task.id)
+function itemTitle(item: CalendarItem) {
+  const s = item.source
+  if (s.type === 'event') return s.event.title
+  if (s.type === 'block') return s.block.task?.title ?? s.block.recurring?.title ?? t('calendar.focus')
+  if (s.type === 'constant') return s.constant.name ? t('calendar.constant', { name: s.constant.name }) : t('calendar.constantUnnamed')
+  return ''
+}
+
+function open(d: DayView, item: CalendarItem) {
+  if (item.source.type === 'block' && item.source.block.task) void router.push({ name: 'today', query: { date: d.date, task: item.source.block.task.id } })
+}
+
+const totals = computed(() => {
+  const d = week.value?.days ?? []
+  const sum = (f: (x: DayView) => number) => d.reduce((a, x) => a + f(x), 0)
+  return {
+    planned: sum((x) => x.summary.plannedMinutes),
+    available: sum((x) => x.summary.availableMinutes),
+    switches: sum((x) => x.summary.switchCount),
+    switchMinutes: sum((x) => x.summary.switchMinutes),
+  }
+})
+const budgets = computed(() => {
+  const seen = new Map<string, { title: string; planned: number; min: number; max: number }>()
+  for (const b of (week.value?.days ?? []).flatMap((d) => d.blocks)) {
+    if (b.recurring && !seen.has(b.recurring.id)) seen.set(b.recurring.id, { title: b.recurring.title, planned: b.recurring.plannedMinutes, min: b.recurring.minMinutes, max: b.recurring.maxMinutes })
+  }
+  return [...seen.values()]
+})
+</script>
+
+<template>
+  <div class="top">
+    <h1 class="h1">{{ week ? t('week.number', { n: isoWeek(week.start) }) : t('week.title') }}</h1>
+    <span class="muted">{{ rangeLabel }}</span>
+    <div class="chips">
+      <RouterLink class="btn sm" :to="{ query: { start: addDays(week?.start ?? start, -7) } }" :aria-label="t('week.previous')">{{ rtl ? '›' : '‹' }}</RouterLink>
+      <RouterLink class="btn sm" :to="{ query: { start: addDays(week?.start ?? start, 7) } }" :aria-label="t('week.next')">{{ rtl ? '‹' : '›' }}</RouterLink>
+    </div>
+    <div class="spacer"></div>
+    <RouterLink class="search" :to="{ name: 'search' }"><Icon name="search" />{{ t('common.search') }}<span class="kbd">{{ t('common.searchKey') }}</span></RouterLink>
+    <button class="btn" type="button" :disabled="replanning" @click="replan">{{ t('week.replan') }}</button>
+  </div>
+
+  <p v-if="failed" class="card error" role="alert">{{ t('week.failed') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
+  <template v-else-if="week">
+    <section class="card scroll" :aria-label="t('week.label')">
+      <div class="wk" :style="{ gridTemplateColumns: `48px repeat(${days.length}, minmax(150px, 1fr))` }">
+        <div></div>
+        <div v-for="d in days" :key="`h${d.date}`" class="dh" :class="{ today: d.date === today }">
+          <span class="d">{{ d.date === today ? t('week.today', { day: dayLabel(d.date) }) : dayLabel(d.date) }}</span>
+          <div class="bar" role="img" :aria-label="dayLine(d)"><span :class="{ tight: load01(d) >= 0.85 }" :style="{ inlineSize: `${Math.min(100, Math.round(load01(d) * 100))}%` }"></span></div>
+          <span class="s">{{ dayLine(d) }}</span>
+        </div>
+        <div class="hrs" :style="{ blockSize: `${(range[1] - range[0]) * hourHeight}px` }">
+          <div v-for="h in hours" :key="h" class="hl" :style="{ insetBlockStart: `${(h - range[0]) * hourHeight}px` }">{{ h }}:00</div>
+        </div>
+        <div v-for="d in days" :key="d.date" class="col" :class="{ today: d.date === today }">
+          <DayCalendar :day-start="d.dayStart" :time-zone="d.timeZone" :items="items(d)" :now="d.date === today ? new Date().toISOString() : null" :hour-height="hourHeight"
+            :range="range" compact :legend="false" selectable :label="dayLabel(d.date)" @select="open(d, $event)">
+            <template #block="{ item, oneline }">
+              <span class="t">{{ itemTitle(item) }}</span>
+              <span v-if="pastWindow(item)" class="s"><span class="chip warn mini">{{ t('week.pastWindow') }}</span></span>
+              <span v-else-if="!oneline && blockSub(item)" class="s">{{ blockSub(item) }}</span>
+            </template>
+          </DayCalendar>
+        </div>
+      </div>
+    </section>
+    <div class="cards">
+      <div class="card">
+        <p class="ch">{{ t('week.thisWeek') }}</p>
+        <div class="kv"><span class="muted">{{ t('week.planned') }}</span><span>{{ t('week.plannedOf', { planned: fmt(totals.planned), available: fmt(totals.available) }) }}</span></div>
+        <div v-if="summary && summary.due > 0" class="kv"><span class="muted">{{ t('week.commitmentsKept') }}</span><span>{{ t('week.keptOf', { kept: summary.kept, due: summary.due }) }}</span></div>
+        <div class="kv"><span class="muted">{{ t('today.contextSwitches') }}</span><span>{{ t('today.switchesValue', { count: totals.switches, duration: fmt(totals.switchMinutes) }) }}</span></div>
+      </div>
+      <div v-if="budgets.length" class="card">
+        <p class="ch">{{ t('week.recurringBudgets') }}</p>
+        <div v-for="b in budgets" :key="b.title" class="kv"><span class="muted">{{ b.title }}</span><span>{{ t('week.budget', { planned: fmt(b.planned), min: fmt(b.min), max: fmt(b.max) }) }}</span></div>
+      </div>
+    </div>
+  </template>
+  <p v-else class="muted">{{ t('common.loading') }}</p>
+</template>
+
+<style scoped>
+.scroll { overflow-x: auto; padding: 20px 16px; }
+.wk { display: grid; column-gap: 8px; min-inline-size: 820px; }
+.dh { padding: 0 4px 12px; display: flex; flex-direction: column; gap: 6px; }
+.dh .d { font-weight: 600; }
+.dh.today .d { color: var(--link); }
+.bar { block-size: 6px; border-radius: 3px; background: var(--line-soft); overflow: hidden; }
+.bar span { display: block; block-size: 100%; background: var(--muted); border-radius: 3px; }
+.bar span.tight { background: var(--risk); }
+.hrs { position: relative; }
+.hrs .hl { inset-inline-start: auto; inset-inline-end: 4px; inline-size: auto; margin-block-start: -8px; }
+.col { position: relative; border-inline-start: 1px solid var(--grid); }
+.col.today { background: #f8faff; }
+.col :deep(.cal) { margin-block: 0; }
+.chip.mini { block-size: 18px; padding-inline: 6px; font-size: 11px; }
+.cards { display: flex; flex-wrap: wrap; gap: 16px; margin-block-start: 16px; }
+.cards .card { flex: 1 1 260px; }
+.cards .kv + .kv, .cards .kv { border-block-start: 1px solid var(--line-soft); }
+</style>

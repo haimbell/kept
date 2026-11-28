@@ -1,3 +1,5 @@
+using Kept.Core.People;
+
 namespace Kept.Core.Organisations;
 
 /// <summary>
@@ -10,6 +12,16 @@ public sealed class Organisation
     public OrgMode Mode { get; set; }
     public required string TimeZone { get; set; }
     public required string DefaultLanguage { get; set; }
+
+    /// <summary>Company hours: the clock for unassigned work and the default for new people.</summary>
+    public List<WorkingPeriod> BusinessHours { get; set; } = WorkingPeriod.DefaultWeek();
+
+    /// <summary>Default context switch cost, in minutes, when a context has none of its own.</summary>
+    public int DefaultSwitchCostMinutes { get; set; } = 10;
+
+    /// <summary>Monthly AI budget for the whole org, in the price table's currency. Null means no cap.</summary>
+    public decimal? MonthlyAiBudget { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 }
 

@@ -55,6 +55,21 @@ spec:
             {{- end }}
             {{- end }}
             {{- end }}
+            {{- with .Values.google }}
+            {{- if .clientId }}
+            - { name: Google__ClientId, value: {{ .clientId | quote }} }
+            {{- if .redirectUri }}
+            - { name: Google__RedirectUri, value: {{ .redirectUri | quote }} }
+            {{- end }}
+            {{- if or .existingSecret .clientSecret }}
+            - name: Google__ClientSecret
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret | default (printf "%s-db" (include "kept.fullname" $)) }}
+                  key: {{ ternary .key "google-client-secret" (not (empty .existingSecret)) }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
             {{- with .Values.env }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

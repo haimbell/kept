@@ -1,3 +1,4 @@
+using Kept.Core.Organisations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
@@ -12,6 +13,6 @@ internal sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<K
             .UseNpgsql("Host=localhost;Database=kept_design")
             .UseSnakeCaseNamingConvention()
             .Options;
-        return new KeptDbContext(options);
+        return new KeptDbContext(options, new CurrentOrg());
     }
 }
