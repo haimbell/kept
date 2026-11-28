@@ -30,6 +30,8 @@ const props = withDefaults(
     legendItems?: CalendarVariant[]
     /** Blocks and events become buttons that emit select. */
     selectable?: boolean
+    /** The key of the item to highlight (the block whose panel is open). */
+    selectedKey?: string | null
     label?: string
   }>(),
   {
@@ -41,6 +43,7 @@ const props = withDefaults(
     legend: true,
     legendItems: () => ['client', 'internal', 'deadline', 'focus', 'constant', 'free'],
     selectable: false,
+    selectedKey: null,
     label: undefined,
   },
 )
@@ -145,7 +148,8 @@ function due(item: CalendarItem): string | null {
         :type="isSelectable(p.item) ? 'button' : undefined"
         role="listitem"
         class="blk"
-        :class="[p.item.variant, { oneline: p.oneline || p.item.variant === 'shoulder' || p.item.variant === 'free' }]"
+        :class="[p.item.variant, { oneline: p.oneline || p.item.variant === 'shoulder' || p.item.variant === 'free', selected: p.item.key === selectedKey }]"
+        :aria-pressed="isSelectable(p.item) ? p.item.key === selectedKey : undefined"
         :style="{ insetBlockStart: `${p.top}px`, blockSize: `${p.height}px` }"
         :title="`${time(p.item.start)}–${time(p.item.end)}`"
         @click="isSelectable(p.item) && emit('select', p.item)"

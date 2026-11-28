@@ -4,22 +4,28 @@ import { useI18n } from 'vue-i18n'
 import DayCalendar from '../components/DayCalendar.vue'
 import { useDay } from '../composables/useDay'
 import { dayItems } from '../lib/planCalendar'
-import { formatDay, formatMinutes } from '../lib/time'
+import { directionOf } from '../i18n'
+import { addDays, formatDay, formatMinutes } from '../lib/time'
 
-/** Today · actual time (design: MainActual): the same day with its shoulders drawn. Slice A owns the finish. */
+/** Today · actual time (design: MainActual): the same day with its shoulders drawn, the summary and "Shoulders today". */
 const { t, locale } = useI18n()
 const { date, day, failed, load, now } = useDay()
 const items = computed(() => (day.value ? dayItems(day.value, { shoulders: true }) : []))
 const fmt = (m: number) => formatMinutes(m, locale.value)
+const rtl = computed(() => directionOf(locale.value) === 'rtl')
 </script>
 
 <template>
   <div class="top">
     <h1 class="h1">{{ t('today.title') }}</h1>
     <span class="muted">{{ formatDay(date, locale) }}</span>
+    <div class="chips">
+      <RouterLink class="btn sm" :to="{ query: { date: addDays(date, -1) } }" :aria-label="t('today.previousDay')">{{ rtl ? '›' : '‹' }}</RouterLink>
+      <RouterLink class="btn sm" :to="{ query: { date: addDays(date, 1) } }" :aria-label="t('today.nextDay')">{{ rtl ? '‹' : '›' }}</RouterLink>
+    </div>
     <div class="seg" role="group" :aria-label="t('today.view')">
-      <RouterLink :to="{ name: 'today', query: $route.query }">{{ t('today.planned') }}</RouterLink>
-      <RouterLink :to="{ name: 'today-actual', query: $route.query }">{{ t('today.actual') }}</RouterLink>
+      <RouterLink :to="{ name: 'today', query: { date: $route.query.date } }">{{ t('today.planned') }}</RouterLink>
+      <RouterLink :to="{ name: 'today-actual', query: { date: $route.query.date } }" class="on" aria-current="page">{{ t('today.actual') }}</RouterLink>
     </div>
   </div>
 

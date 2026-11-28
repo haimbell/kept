@@ -1,0 +1,213 @@
+import { query, request } from './http'
+import type { Horizon, Task, TimeClass, TaskStatus } from './tasks'
+import type { MoveKind, Source, Span } from './plan'
+
+/** The member screens' API: the task panel and its actions, commitments, Needs attention, constants, hours, contexts. */
+
+export type PlanEventKind =
+  | 'created' | 'updated' | 'claimed' | 'completed' | 'reopened' | 'dropped' | 'scheduled' | 'moved' | 'movedPastWindow'
+  | 'split' | 'shrunk' | 'unscheduled' | 'missed' | 'escalated' | 'started' | 'notDone' | 'committed' | 'declined'
+
+export type MoveReasonCode = 'outOfOffice' | 'waitingOnSomeone' | 'agreedWithManager' | 'other'
+export const moveReasonCodes: MoveReasonCode[] = ['outOfOffice', 'waitingOnSomeone', 'agreedWithManager', 'other']
+
+export interface PolicyRef {
+  id: string
+  name: string
+  targetMinutes: number
+  deadlineMinutes: number
+}
+
+export interface TriggerRef {
+  source: 'mailbox' | 'sharedInbox' | 'webhook' | string
+  summary: string | null
+  url: string | null
+  clientTier: string | null
+  occurredAt: string
+  detectedAt: string
+}
+
+export interface CommitmentRef {
+  id: string
+  dueAt: string
+  estimateSeconds: number
+  state: 'open' | 'kept' | 'missed' | 'renegotiated'
+}
+
+export interface HistoryEntry {
+  kind: PlanEventKind
+  at: string
+  /** Null when Kept did it. */
+  actor: string | null
+  byMe: boolean
+  changed: string[]
+  reasonCode: MoveReasonCode | null
+  reason: string | null
+  causeTitle: string | null
+  after: Span[]
+}
+
+export interface Why {
+  rule: 'deadline' | 'pinned' | 'notBefore' | 'rank'
+  lastKind: PlanEventKind | null
+  causeTitle: string | null
+  pushed: { taskId: string; title: string; kind: PlanEventKind; after: Span[] }[]
+}
+
+export interface TaskPanel {
+  id: string
+  title: string
+  notes: string | null
+  status: TaskStatus
+  timeClass: TimeClass
+  horizon: Horizon
+  rank: number
+  tags: string[]
+  sources: Source[]
+  trigger: TriggerRef | null
+  policy: PolicyRef | null
+  targetAt: string | null
+  deadlineAt: string | null
+  /** Where the company's window ends: moving past it needs a reason. Null: no window. */
+  windowEnd: string | null
+  commitment: CommitmentRef | null
+  effortSeconds: number | null
+  managerEffortSeconds: number | null
+  hintEffortSeconds: number | null
+  effectiveEffortSeconds: number
+  remainingMinutes: number
+  minBlockMinutes: number
+  splittable: boolean
+  context: string | null
+  planned: Span[]
+  why: Why | null
+  history: HistoryEntry[]
+  startedAt: string | null
+  mine: boolean
+  canEdit: boolean
+  /** An AI provider is set up, so a recap can be built on request. */
+  recapAvailable: boolean
+}
+
+export interface MoveRequest {
+  start: string
+  minutes?: number
+  reasonCode?: MoveReasonCode
+  note?: string
+}
+
+export interface FitSummary {
+  fits: boolean
+  placement: Span[]
+  missingMinutes: number
+  risk: 'pastTarget' | 'pastDeadline' | 'notPlaced' | null
+  moves: { taskId: string | null; title: string | null; kind: MoveKind; before: Span[]; after: Span[] }[]
+}
+
+export interface AttentionTask {
+  id: string
+  title: string
+  horizon: Horizon
+  rank: number
+  tags: string[]
+  effectiveEffortSeconds: number
+  managerEffortSeconds: number | null
+  targetAt: string | null
+  deadlineAt: string | null
+  trigger: TriggerRef | null
+  policy: PolicyRef | null
+}
+
+export interface AttentionList {
+  unassigned: { task: AttentionTask; fit: FitSummary | null }[]
+  toAccept: { task: AttentionTask; from: string | null; fit: FitSummary | null }[]
+  missed: { commitmentId: string; task: AttentionTask; dueAt: string; fit: FitSummary | null }[]
+  team: {
+    planEventId: string
+    kind: 'movedPastWindow' | 'missed'
+    taskId: string
+    taskTitle: string
+    userId: string
+    person: string
+    reasonCode: MoveReasonCode | null
+    reason: string | null
+    after: Span[]
+    at: string
+  }[]
+  handledToday: { taskId: string; title: string; kind: PlanEventKind; at: string }[]
+}
+
+export type Weekday = 'sunday' | 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday'
+export const weekdays: Weekday[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+export type ConstantVisibility = 'name' | 'unnamed' | 'busy'
+
+/** Your own constant. No timestamps, by design. Times are "HH:mm:ss". */
+export interface ConstantView {
+  id: string
+  name: string
+  days: Weekday[]
+  durationMinutes: number
+  windowStart: string | null
+  windowEnd: string | null
+  managerSees: ConstantVisibility
+}
+
+export interface TeamConstantView {
+  id: string
+  name: string
+  days: Weekday[]
+  durationMinutes: number
+  windowStart: string | null
+  windowEnd: string | null
+  team: string
+  setBy: string | null
+}
+
+export type ConstantFields = Omit<ConstantView, 'id'>
+
+export interface WorkingPeriod {
+  day: Weekday
+  start: string
+  end: string
+}
+
+export interface ContextView {
+  id: string
+  name: string
+  switchCostMinutes: number
+  mySwitchCostMinutes: number | null
+}
+
+export const memberApi = {
+  panel: (id: string) => request<TaskPanel>('GET', `/api/tasks/${id}/panel`),
+  start: (id: string) => request<{ startedAt: string }>('POST', `/api/tasks/${id}/start`),
+  done: (id: string) => request<Task>('POST', `/api/tasks/${id}/done`),
+  notDone: (id: string) => request<Task>('POST', `/api/tasks/${id}/not-done`),
+  move: (id: string, body: MoveRequest) => request<{ pastWindow: boolean; windowEnd: string | null; placed: Span }>('POST', `/api/tasks/${id}/move`, body),
+  setTags: (id: string, tags: string[]) => request<{ tags: string[] }>('PUT', `/api/tasks/${id}/tags`, { tags }),
+
+  commit: (id: string, dueAt: string, estimateSeconds?: number) => request<CommitmentRef>('POST', `/api/tasks/${id}/commit`, { dueAt, estimateSeconds }),
+  decline: (id: string, note?: string) => request<void>('POST', `/api/tasks/${id}/decline`, { note }),
+  reschedule: (commitmentId: string, dueAt: string, note?: string) => request<CommitmentRef>('POST', `/api/commitments/${commitmentId}/reschedule`, { dueAt, note }),
+  commitmentSummary: (start?: string) => request<{ kept: number; due: number; pastWindowTaskIds: string[] }>('GET', `/api/commitments/summary${query({ start })}`),
+
+  attention: () => request<AttentionList>('GET', '/api/attention'),
+  claim: (id: string) => request<FitSummary>('POST', `/api/attention/missions/${id}/claim`),
+  dismiss: (target: { workItemId?: string; planEventId?: string }) => request<void>('POST', '/api/attention/dismiss', target),
+
+  constants: () => request<{ mine: ConstantView[]; team: TeamConstantView[] }>('GET', '/api/constants'),
+  addConstant: (body: ConstantFields) => request<ConstantView>('POST', '/api/constants', body),
+  updateConstant: (id: string, body: ConstantFields) => request<ConstantView>('PUT', `/api/constants/${id}`, body),
+  removeConstant: (id: string) => request<void>('DELETE', `/api/constants/${id}`),
+
+  workingHours: () => request<{ periods: WorkingPeriod[]; isDefault: boolean }>('GET', '/api/working-hours'),
+  setWorkingHours: (periods: WorkingPeriod[]) => request<{ periods: WorkingPeriod[]; isDefault: boolean }>('PUT', '/api/working-hours', { periods }),
+  contexts: () => request<ContextView[]>('GET', '/api/contexts'),
+  setMySwitchCost: (id: string, switchCostMinutes: number | null) => request<ContextView>('PUT', `/api/contexts/${id}/mine`, { switchCostMinutes }),
+
+  /**
+   * Seam for the AI slice: builds a fresh recap of one task on request. Agent D owns the endpoint; the panel
+   * only offers it when recapAvailable is true.
+   */
+  recap: (id: string) => request<{ builtAt: string; points: { text: string; kind?: 'promised' | 'open' | null; sourceUrl?: string | null }[]; sources: { label: string; url: string | null }[] }>('POST', `/api/tasks/${id}/recap`),
+}

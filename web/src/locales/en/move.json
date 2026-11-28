@@ -1,0 +1,22 @@
+{
+  "title": "Move “{title}”",
+  "noWindow": "No window on this one: move it anywhere.",
+  "yourCommitment": "Your commitment",
+  "windowEnds": "window ends {when}",
+  "newTime": "New time",
+  "insideWindow": "(inside the window)",
+  "pickTime": "Pick a time…",
+  "window": "Window",
+  "now": "Now",
+  "windowEndsShort": "Window ends {time}",
+  "pastWarning": "This is past the window. It will still move; add a short reason, and your manager will see it with the new time.",
+  "reason": "Reason",
+  "note": "Note (optional)",
+  "noteRequired": "Note",
+  "notePlaceholder": "e.g. back Monday morning",
+  "cancel": "Cancel",
+  "moveWithReason": "Move with reason",
+  "move": "Move",
+  "insideHint": "Inside the window you can move it anywhere, no reason asked.",
+  "failed": "Couldn't move it. Try again."
+}

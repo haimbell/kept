@@ -27,5 +27,20 @@
   "wrapUpAfter": "Wrap-up after meetings",
   "learned": "Shoulder lengths are learned from your actuals. Client meetings get prep by default; internal ones don't.",
   "whyTitle": "Why this view",
-  "why": "A day can look back to back and still not fit. This view shows the time between blocks that the plan already counts for you."
+  "why": "A day can look back to back and still not fit. This view shows the time between blocks that the plan already counts for you.",
+  "notDone": "Not done",
+  "freeNow": "Free",
+  "readAloud": "Read aloud",
+  "readAloudLabel": "Read today aloud",
+  "add": "Add",
+  "untilShort": "Until {time}",
+  "speech": {
+    "empty": "Nothing is planned for the rest of today.",
+    "intro": "You have one thing planned. | You have {count} things planned.",
+    "meeting": "At {time}, {title}.",
+    "clientMeeting": "At {time}, {title}, a client meeting. Be on time.",
+    "deadline": "At {time}, {title}. It's due at {due}.",
+    "block": "At {time}, {title}, for {duration}.",
+    "free": "You have {duration} free."
+  }
 }

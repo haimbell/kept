@@ -1,0 +1,20 @@
+{
+  "title": "Add a task",
+  "hint": "Kept places it in your plan; you don't pick a slot.",
+  "what": "What",
+  "whatPlaceholder": "e.g. Send the Q1 proposal to Brightpath",
+  "effort": "About how long",
+  "effortPlaceholder": "e.g. 30 min, 2 h",
+  "horizon": "When it matters",
+  "horizons": {
+    "today": "Today",
+    "thisWeek": "This week",
+    "whenThereIsRoom": "When there's room"
+  },
+  "deadline": "Deadline (optional)",
+  "tags": "Tags (optional)",
+  "tagsPlaceholder": "e.g. #pricing, key account",
+  "submit": "Add",
+  "failed": "Couldn't add it. Try again.",
+  "effortUnclear": "Say how long, like “30 min” or “2 h”."
+}

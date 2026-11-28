@@ -164,6 +164,7 @@ a.sr:hover { color: var(--link); border-color: #93c5fd; }
 .blk.oneline { flex-direction: row; align-items: center; gap: 8px; padding-block: 0; }
 a.blk:hover, button.blk:hover { color: var(--ink); box-shadow: 0 0 0 3px var(--focus); }
 button.blk { cursor: pointer; }
+.blk.selected { box-shadow: 0 0 0 4px var(--focus); z-index: 1; }
 .blk.internal { background: var(--internal-bg); border: 1px solid var(--internal-line); }
 .blk.client { background: var(--client-bg); border: 1.5px solid var(--client-line); }
 .blk.focus, .blk.recurring { background: var(--focus-bg); border: 1px solid var(--focus-line); }

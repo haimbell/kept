@@ -1,3 +1,25 @@
 {
-  "title": "שבוע"
+  "title": "שבוע",
+  "number": "שבוע {n}",
+  "previous": "השבוע הקודם",
+  "next": "השבוע הבא",
+  "replan": "תכנון מחדש של השבוע",
+  "failed": "לא הצלחנו לטעון את השבוע שלך.",
+  "label": "לוח שבועי",
+  "today": "{day} · היום",
+  "ofAvailable": "{planned} מתוך {available} מתוכננים",
+  "outFrom": "לא בעבודה מ־{time}",
+  "tight": "צפוף",
+  "fixed": "קבוע",
+  "nothingPlanned": "לא מתוכנן דבר · אין צורך בסיבה",
+  "whenThereIsRoom": "כשיש מקום",
+  "flexible": "גמיש · {duration}",
+  "pastWindow": "מעבר לחלון · ניתנה סיבה",
+  "thisWeek": "השבוע",
+  "planned": "מתוכנן",
+  "plannedOf": "{planned} מתוך {available} זמינים",
+  "commitmentsKept": "התחייבויות שעמדת בהן",
+  "keptOf": "{kept} מתוך {due}",
+  "recurringBudgets": "תקציבי עבודה שוטפת",
+  "budget": "{planned} מתוך {min}–{max}"
 }

@@ -1,3 +1,37 @@
 {
-  "title": "Constants"
+  "title": "Constants",
+  "everyWorkingDay": "Every working day",
+  "everyDay": "Every day",
+  "weekly": "{day}s",
+  "about": "about {duration}",
+  "between": "{about}, somewhere between {from} and {to}",
+  "sees": {
+    "name": "Constant, with its name",
+    "unnamed": "Constant, no name",
+    "busy": "Busy"
+  },
+  "failed": "Couldn't save it. Try again.",
+  "loadFailed": "Couldn't load your constants.",
+  "privTitle": "Constants are time you keep for yourself.",
+  "privLead": "Kept leaves room for them and plans around them.",
+  "privNever": "Kept never tells you when or how long to take them.",
+  "privNoRecord": "Kept doesn't record when you actually take them, or when you set or change one.",
+  "privManager": "Your manager sees only what you choose below: the name, or just busy time.",
+  "yours": "Yours",
+  "managerSees": "Your manager sees",
+  "edit": "Change",
+  "add": "Add a constant",
+  "chatbotHint": "Or tell your chatbot: “keep an hour for lunch around midday”.",
+  "setByManager": "Set by your manager",
+  "setBy": "set by {name} for the {team} team",
+  "forTeam": "for the {team} team",
+  "name": "Name",
+  "namePlaceholder": "e.g. Lunch, school pickup",
+  "room": "Room to keep (minutes)",
+  "days": "Days",
+  "windowed": "Somewhere within a window",
+  "from": "From",
+  "to": "To",
+  "remove": "Remove",
+  "save": "Save"
 }
