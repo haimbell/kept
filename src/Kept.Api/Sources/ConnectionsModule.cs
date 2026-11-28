@@ -90,7 +90,8 @@ public sealed class ConnectionsModule : IEndpointModule
             return Results.Ok(new ConnectionsDto(google.Value.Enabled, mailboxPolicies, all.Any(c => c.Provider == Providers.Twenty), mine, org, webhooks, people));
         });
 
-        group.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
+        group.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, ISecretProtector protector,
+            IEnumerable<IConnectionRevoker> revokers, ILogger<ConnectionsModule> log, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(p, users, db);
             var connection = await db.Connections.SingleOrDefaultAsync(c => c.Id == id, ct);
@@ -98,6 +99,19 @@ public sealed class ConnectionsModule : IEndpointModule
             // A person disconnects their own; an admin the org's. Nobody removes someone else's personal connection.
             var allowed = connection.Scope == ConnectionScope.User ? connection.UserId == me.Id : me.IsAdmin;
             if (!allowed) return Results.Forbid();
+            // Revoke the grant at the provider first (Slack's auth.revoke), best effort: the connection goes either way.
+            foreach (var revoker in revokers.Where(r => r.Provider == connection.Provider))
+            {
+                try
+                {
+                    if (connection.CredentialsCiphertext is { } cipher) await revoker.RevokeAsync(connection, protector.Unprotect(cipher), ct);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    log.LogWarning(e, "Revoking {Provider} for connection {Id} failed; disconnecting anyway", connection.Provider, connection.Id);
+                }
+            }
+
             // Cascades: cached calendar events, CRM records, thread links and the sync job go with it.
             db.Connections.Remove(connection);
             await db.SaveChangesAsync(ct);
