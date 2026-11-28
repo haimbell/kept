@@ -113,37 +113,14 @@ public sealed class AttentionModule : IEndpointModule
             PlanningService planning, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
-            var now = clock.GetUtcNow();
-            var item = await db.WorkItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id, ct);
-            if (item is null)
+            var result = await MissionClaim.ClaimAsync(db, planning, me, id, clock, ct);
+            return result.Outcome switch
             {
-                return Results.NotFound();
-            }
-
-            if (item.OwnerId is not null || item.Status != WorkStatus.Open)
-            {
-                return Results.Conflict(new { code = "taken" });
-            }
-
-            // Capacity first: only someone with room in the window may take it.
-            var fit = await MemberWork.FitAsync(planning, me.Id, me.Today(clock), MemberWork.Candidate(item, now), ct);
-            if (!fit.Fits)
-            {
-                return Results.Conflict(new { code = "noRoom", fit });
-            }
-
-            // First claim wins: the update only lands while nobody owns it.
-            var claimed = await db.WorkItems.Where(i => i.Id == id && i.OwnerId == null && i.Status == WorkStatus.Open)
-                .ExecuteUpdateAsync(set => set.SetProperty(i => i.OwnerId, me.Id).SetProperty(i => i.UpdatedAt, now), ct);
-            if (claimed == 0)
-            {
-                return Results.Conflict(new { code = "taken" });
-            }
-
-            db.PlanEvents.Add(new PlanEvent { OrgId = me.OrgId, WorkItemId = id, UserId = me.Id, ActorId = me.Id, Kind = PlanEventKind.Claimed, At = now });
-            await db.SaveChangesAsync(ct);
-            await MemberWork.ReplanAsync(planning, me.Id, ct, me.Today(clock));
-            return Results.Ok(fit);
+                ClaimOutcome.NotFound => Results.NotFound(),
+                ClaimOutcome.Taken => Results.Conflict(new { code = "taken" }),
+                ClaimOutcome.NoRoom => Results.Conflict(new { code = "noRoom", fit = result.Fit }),
+                _ => Results.Ok(result.Fit),
+            };
         }).RequireAuthorization();
 
         app.MapPost("/api/attention/dismiss", async (DismissRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
