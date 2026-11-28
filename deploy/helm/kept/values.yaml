@@ -1,0 +1,49 @@
+image:
+  repository: ghcr.io/haimbell/kept
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+replicaCount: 1
+
+# Connection to Postgres (pgvector is needed from M2 on).
+# Bundled Postgres is for trying Kept out; in production point at your own database:
+# set postgres.enabled=false and either externalDatabase.connectionString or externalDatabase.existingSecret.
+postgres:
+  enabled: true
+  image: pgvector/pgvector:pg17
+  database: kept
+  username: kept
+  # Required when postgres.enabled. Prefer --set or a values file outside git.
+  password: ""
+  storage: 10Gi
+  storageClassName: ""
+
+externalDatabase:
+  connectionString: ""
+  # A Secret with the full connection string under `key`.
+  existingSecret: ""
+  key: connection-string
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: kept.example.com
+  tls: []
+  #  - secretName: kept-tls
+  #    hosts: [kept.example.com]
+
+env: []
+#  - name: Logging__LogLevel__Default
+#    value: Information
+
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

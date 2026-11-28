@@ -20,6 +20,17 @@ docker compose up -d --build
 
 Open http://localhost:8080 and the first-run setup creates your organisation (or solo space) and its admin.
 
+### Kubernetes (Helm)
+
+```sh
+helm install kept deploy/helm/kept --set postgres.password=<password>
+kubectl port-forward svc/kept 8080:80
+```
+
+The bundled Postgres is for trying Kept out. In production, set `postgres.enabled=false` and `externalDatabase.existingSecret` (a Secret holding the connection string), and enable `ingress`. See [values.yaml](deploy/helm/kept/values.yaml).
+
+Images are published to `ghcr.io/haimbell/kept`: `:main` follows main, and release tags `v1.2.3` publish `:1.2.3` and `:latest`.
+
 ## Develop
 
 Requires the .NET 11 SDK, Node 26 and Docker.

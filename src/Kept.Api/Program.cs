@@ -6,6 +6,16 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
+// `healthcheck` probes the running app from inside its container (the runtime image has no curl).
+if (args.Contains("healthcheck"))
+{
+    var port = (Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS") ?? "8080").Split(';')[0];
+    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+    try { return (await http.GetAsync($"http://localhost:{port}/health/live")).IsSuccessStatusCode ? 0 : 1; }
+    catch (HttpRequestException) { return 1; }
+    catch (TaskCanceledException) { return 1; }
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddKeptInfrastructure(builder.Configuration);
@@ -33,7 +43,7 @@ if (args.Contains("migrate"))
 {
     await using var scope = app.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<KeptDbContext>().Database.MigrateAsync();
-    return;
+    return 0;
 }
 
 app.UseExceptionHandler();
@@ -49,5 +59,6 @@ app.Map("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");
 
 app.Run();
+return 0;
 
 public partial class Program;

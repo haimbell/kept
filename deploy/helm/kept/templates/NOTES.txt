@@ -1,0 +1,6 @@
+Kept is starting. Migrations run in the pod's init container.
+{{- if .Values.ingress.enabled }}
+Open https://{{ .Values.ingress.host }} and finish first-run setup.
+{{- else }}
+Try it: kubectl port-forward svc/{{ include "kept.fullname" . }} 8080:{{ .Values.service.port }}  then open http://localhost:8080
+{{- end }}

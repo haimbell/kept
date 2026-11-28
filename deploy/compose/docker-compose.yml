@@ -34,6 +34,12 @@ services:
     environment: *kept-env
     ports:
       - "${KEPT_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "dotnet", "Kept.Api.dll", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     depends_on:
       migrate:
         condition: service_completed_successfully
