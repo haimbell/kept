@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261128164752_Probe";
+    public override string LastMigrationId => "20261128221558_Intake";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -666,6 +666,374 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_calendar_events_times", "\"end\" > start");
                     });
+            });
+
+        modelBuilder.Entity("Kept.Core.Intake.IncomingSignal", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("ActionTitle")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("action_title");
+
+                b.Property<bool>("ActorBot")
+                    .HasColumnType("boolean")
+                    .HasColumnName("actor_bot");
+
+                b.Property<string>("ActorKey")
+                    .HasMaxLength(320)
+                    .HasColumnType("character varying(320)")
+                    .HasColumnName("actor_key");
+
+                b.Property<string>("ActorName")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("actor_name");
+
+                b.Property<string>("Channel")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("channel");
+
+                b.Property<Guid?>("ConnectionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("connection_id");
+
+                b.Property<string>("Context")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("context");
+
+                b.Property<DateTimeOffset?>("DecidedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("decided_at");
+
+                b.Property<string>("DecidedBy")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("decided_by");
+
+                b.Property<DateTimeOffset?>("DueAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("due_at");
+
+                b.Property<int?>("EffortMinutes")
+                    .HasColumnType("integer")
+                    .HasColumnName("effort_minutes");
+
+                b.Property<string>("ExternalId")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("external_id");
+
+                b.Property<string>("Feedback")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("feedback");
+
+                b.Property<DateTimeOffset?>("FeedbackAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("feedback_at");
+
+                b.Property<string>("FeedbackNote")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("feedback_note");
+
+                b.Property<string>("HintsJson")
+                    .HasMaxLength(4000)
+                    .HasColumnType("character varying(4000)")
+                    .HasColumnName("hints_json");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("kind");
+
+                b.Property<DateTimeOffset?>("LastActivityAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_activity_at");
+
+                b.Property<int?>("MinBlockMinutes")
+                    .HasColumnType("integer")
+                    .HasColumnName("min_block_minutes");
+
+                b.Property<string>("Model")
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)")
+                    .HasColumnName("model");
+
+                b.Property<DateTimeOffset>("OccurredAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("occurred_at");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<string>("Outcome")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("outcome");
+
+                b.Property<string>("Provider")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)")
+                    .HasColumnName("provider");
+
+                b.Property<string>("Reason")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("reason");
+
+                b.Property<DateTimeOffset>("ReceivedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("received_at");
+
+                b.PrimitiveCollection<List<string>>("RelatedUrls")
+                    .IsRequired()
+                    .HasColumnType("text[]")
+                    .HasColumnName("related_urls");
+
+                b.Property<DateTimeOffset?>("ResolvedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("resolved_at");
+
+                b.Property<Guid?>("ResolvedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("resolved_by_user_id");
+
+                b.Property<bool>("ResolvedInSource")
+                    .HasColumnType("boolean")
+                    .HasColumnName("resolved_in_source");
+
+                b.Property<string>("Rule")
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)")
+                    .HasColumnName("rule");
+
+                b.Property<string>("Snippet")
+                    .HasMaxLength(280)
+                    .HasColumnType("character varying(280)")
+                    .HasColumnName("snippet");
+
+                b.Property<bool>("SuggestDone")
+                    .HasColumnType("boolean")
+                    .HasColumnName("suggest_done");
+
+                b.Property<string>("ThreadId")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("thread_id");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("title");
+
+                b.Property<Guid?>("TriggerEventId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("trigger_event_id");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("Urgency")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("urgency");
+
+                b.Property<string>("Url")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("url");
+
+                b.Property<Guid?>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<Guid?>("WorkItemId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("work_item_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_incoming_signals");
+
+                b.HasIndex("ConnectionId")
+                    .HasDatabaseName("ix_incoming_signals_connection_id");
+
+                b.HasIndex("ResolvedByUserId")
+                    .HasDatabaseName("ix_incoming_signals_resolved_by_user_id");
+
+                b.HasIndex("TriggerEventId")
+                    .HasDatabaseName("ix_incoming_signals_trigger_event_id");
+
+                b.HasIndex("WorkItemId")
+                    .HasDatabaseName("ix_incoming_signals_work_item_id");
+
+                b.HasIndex("OrgId", "ReceivedAt")
+                    .HasDatabaseName("ix_incoming_signals_org_id_received_at");
+
+                b.HasIndex("UserId", "ReceivedAt")
+                    .HasDatabaseName("ix_incoming_signals_user_id_received_at");
+
+                var index = b.HasIndex("OrgId", "Provider", "ExternalId", "UserId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_incoming_signals_org_id_provider_external_id_user_id");
+
+                NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
+
+                b.ToTable("incoming_signals");
+            });
+
+        modelBuilder.Entity("Kept.Core.Intake.IntakeRule", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Action")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("action");
+
+                b.Property<string>("ActorKey")
+                    .HasMaxLength(320)
+                    .HasColumnType("character varying(320)")
+                    .HasColumnName("actor_key");
+
+                b.Property<string>("Channel")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("channel");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("description");
+
+                b.Property<Guid?>("FromSignalId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("from_signal_id");
+
+                b.Property<string>("Kind")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("kind");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<string>("Provider")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)")
+                    .HasColumnName("provider");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_intake_rules");
+
+                b.HasIndex("FromSignalId")
+                    .HasDatabaseName("ix_intake_rules_from_signal_id");
+
+                b.HasIndex("OrgId")
+                    .HasDatabaseName("ix_intake_rules_org_id");
+
+                b.HasIndex("UserId", "Provider")
+                    .HasDatabaseName("ix_intake_rules_user_id_provider");
+
+                b.ToTable("intake_rules");
+            });
+
+        modelBuilder.Entity("Kept.Core.Intake.WorkItemSource", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("AddedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("added_at");
+
+                b.Property<string>("ExternalId")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("external_id");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<string>("Provider")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)")
+                    .HasColumnName("provider");
+
+                b.Property<Guid?>("SignalId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("signal_id");
+
+                b.Property<string>("ThreadId")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("thread_id");
+
+                b.Property<string>("Title")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("title");
+
+                b.Property<string>("Url")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("url");
+
+                b.Property<Guid>("WorkItemId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("work_item_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_work_item_sources");
+
+                b.HasIndex("SignalId")
+                    .HasDatabaseName("ix_work_item_sources_signal_id");
+
+                b.HasIndex("OrgId", "Provider", "ThreadId")
+                    .HasDatabaseName("ix_work_item_sources_org_id_provider_thread_id");
+
+                b.HasIndex("WorkItemId", "Provider", "ExternalId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_work_item_sources_work_item_id_provider_external_id");
+
+                b.ToTable("work_item_sources");
             });
 
         modelBuilder.Entity("Kept.Core.Integrations.Connection", b =>
@@ -2991,6 +3359,92 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_calendar_events_asp_net_users_user_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Intake.IncomingSignal", b =>
+            {
+                b.HasOne("Kept.Core.Integrations.Connection", null)
+                    .WithMany()
+                    .HasForeignKey("ConnectionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("fk_incoming_signals_connections_connection_id");
+
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_incoming_signals_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("ResolvedByUserId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_incoming_signals_asp_net_users_resolved_by_user_id");
+
+                b.HasOne("Kept.Core.Policies.TriggerEvent", null)
+                    .WithMany()
+                    .HasForeignKey("TriggerEventId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_incoming_signals_trigger_events_trigger_event_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("fk_incoming_signals_asp_net_users_user_id");
+
+                b.HasOne("Kept.Core.Planning.WorkItem", null)
+                    .WithMany()
+                    .HasForeignKey("WorkItemId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_incoming_signals_work_items_work_item_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Intake.IntakeRule", b =>
+            {
+                b.HasOne("Kept.Core.Intake.IncomingSignal", null)
+                    .WithMany()
+                    .HasForeignKey("FromSignalId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_intake_rules_incoming_signals_from_signal_id");
+
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_intake_rules_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_intake_rules_asp_net_users_user_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Intake.WorkItemSource", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_work_item_sources_organisations_org_id");
+
+                b.HasOne("Kept.Core.Intake.IncomingSignal", null)
+                    .WithMany()
+                    .HasForeignKey("SignalId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_work_item_sources_incoming_signals_signal_id");
+
+                b.HasOne("Kept.Core.Planning.WorkItem", null)
+                    .WithMany()
+                    .HasForeignKey("WorkItemId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_work_item_sources_work_items_work_item_id");
             });
 
         modelBuilder.Entity("Kept.Core.Integrations.Connection", b =>

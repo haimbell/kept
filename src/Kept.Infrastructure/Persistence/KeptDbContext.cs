@@ -60,6 +60,9 @@ public sealed class KeptDbContext(DbContextOptions<KeptDbContext> options, ICurr
     public DbSet<CrmRecord> CrmRecords => Set<CrmRecord>();
     public DbSet<JobLease> JobLeases => Set<JobLease>();
     public DbSet<Kept.Core.Alerts.Alert> Alerts => Set<Kept.Core.Alerts.Alert>();
+    public DbSet<Kept.Core.Intake.IncomingSignal> IncomingSignals => Set<Kept.Core.Intake.IncomingSignal>();
+    public DbSet<Kept.Core.Intake.WorkItemSource> WorkItemSources => Set<Kept.Core.Intake.WorkItemSource>();
+    public DbSet<Kept.Core.Intake.IntakeRule> IntakeRules => Set<Kept.Core.Intake.IntakeRule>();
 
     public DbSet<Connection> Connections => Set<Connection>();
     public DbSet<ExternalIdentity> ExternalIdentities => Set<ExternalIdentity>();
