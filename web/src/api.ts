@@ -47,4 +47,5 @@ export const api = {
   login: (email: string, password: string) => request<CurrentUser>('POST', '/api/auth/login', { email, password }),
   logout: () => request<void>('POST', '/api/auth/logout'),
   me: () => request<CurrentUser>('GET', '/api/me'),
+  providers: () => request<{ oidc: { name: string } | null }>('GET', '/api/auth/providers'),
 }

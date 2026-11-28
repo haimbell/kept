@@ -39,6 +39,19 @@ ingress:
   #  - secretName: kept-tls
   #    hosts: [kept.example.com]
 
+# Single sign-on with any OpenID Connect provider. Redirect URI to register: https://<host>/signin-oidc
+oidc:
+  authority: ""
+  clientId: ""
+  # Or put it in a Secret: existingSecret + key.
+  clientSecret: ""
+  existingSecret: ""
+  key: client-secret
+  displayName: Single sign-on
+  # Create member accounts for unknown users with a verified email, optionally limited to these domains.
+  autoProvision: false
+  allowedDomains: []
+
 env: []
 #  - name: Logging__LogLevel__Default
 #    value: Information

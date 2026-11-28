@@ -20,6 +20,14 @@ docker compose up -d --build
 
 Open http://localhost:8080 and the first-run setup creates your organisation (or solo space) and its admin.
 
+### Single sign-on
+
+Any OpenID Connect provider works (Google, Microsoft Entra, Keycloak, Authentik, …). Register Kept as a web app with redirect URI `https://<your Kept host>/signin-oidc`, then set the `OIDC_*` values in `.env` (compose) or `oidc.*` in Helm values.
+
+- An existing user signs in when the provider reports the same, **verified** email; the login is then linked to that user.
+- Unknown users are refused unless auto-provisioning is on (`OIDC_AUTO_PROVISION` / `oidc.autoProvision`), which creates them as members, optionally only for one email domain.
+- Behind a TLS-terminating reverse proxy, set `KEPT_BEHIND_PROXY=true` (the Helm chart does this for you) so redirect URIs use https.
+
 ### Kubernetes (Helm)
 
 ```sh
