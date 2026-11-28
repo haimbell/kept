@@ -52,6 +52,15 @@ oidc:
   autoProvision: false
   allowedDomains: []
 
+# Google Calendar and Gmail, connected by each person. Redirect URI to register: https://<host>/api/connections/google/callback
+google:
+  clientId: ""
+  # Or put it in a Secret: existingSecret + key.
+  clientSecret: ""
+  existingSecret: ""
+  key: google-client-secret
+  redirectUri: ""
+
 env: []
 #  - name: Logging__LogLevel__Default
 #    value: Information

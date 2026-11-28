@@ -40,6 +40,10 @@ services:
       Oidc__DisplayName: ${OIDC_DISPLAY_NAME:-Single sign-on}
       Oidc__AutoProvision: ${OIDC_AUTO_PROVISION:-false}
       Oidc__AllowedDomains__0: ${OIDC_ALLOWED_DOMAIN:-}
+      # Google Calendar and Gmail, connected by each person (optional); see .env.example.
+      Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Google__RedirectUri: ${GOOGLE_REDIRECT_URI:-}
       # Set true when a TLS-terminating reverse proxy sits in front (redirect URIs then use https).
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: ${KEPT_BEHIND_PROXY:-false}
     ports:

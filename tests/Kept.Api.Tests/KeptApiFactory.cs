@@ -29,6 +29,8 @@ public sealed class KeptApiFactory : WebApplicationFactory<Program>, IAsyncLifet
     {
         builder.UseSetting("ConnectionStrings:Postgres", _postgres.GetConnectionString());
         builder.UseSetting("Kept:Search:EmbedIntervalSeconds", "0");
+        // Background sync and policy ticks run only when a test calls them.
+        builder.UseSetting("Sources:RunnerEnabled", "false");
         builder.ConfigureServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);

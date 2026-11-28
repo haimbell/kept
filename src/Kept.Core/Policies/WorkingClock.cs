@@ -22,7 +22,7 @@ public static class WorkingClock
         ArgumentOutOfRangeException.ThrowIfNegative(minutes);
         if (minutes == 0 || !HasWorkingTime(periods))
         {
-            return start.AddMinutes(minutes);
+            return start.AddMinutes(minutes).ToUniversalTime();
         }
 
         var left = TimeSpan.FromMinutes(minutes);
@@ -37,7 +37,7 @@ public static class WorkingClock
             var room = period.End - from;
             if (room >= left)
             {
-                return from + left;
+                return (from + left).ToUniversalTime();
             }
 
             left -= room;

@@ -1,0 +1,114 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Kept.Api.Sources.Google;
+using Kept.Api.Sources.Twenty;
+
+namespace Kept.Api.Tests.Sources;
+
+/// <summary>
+/// Google in memory: an account per email, access tokens "at-{email}". It records every mailbox read, so tests
+/// can prove what Kept never looked at. Gmail search honours the <c>from:(…)</c> list like Gmail does.
+/// </summary>
+internal sealed class FakeGoogle : IGoogleClient
+{
+    public ConcurrentDictionary<string, List<GoogleThread>> Threads { get; } = new();
+    public ConcurrentDictionary<string, List<GoogleEvent>> Events { get; } = new();
+
+    /// <summary>What an incremental (sync token) calendar read returns, per account.</summary>
+    public ConcurrentDictionary<string, List<GoogleEvent>> Changes { get; } = new();
+
+    /// <summary>Accounts whose consent screen had the permission unticked.</summary>
+    public HashSet<string> DeclinedScopes { get; } = [];
+
+    public ConcurrentQueue<string> Reads { get; } = new();
+    public ConcurrentQueue<string> Queries { get; } = new();
+    public ConcurrentQueue<string> TokensUsed { get; } = new();
+
+    public static string StateOf(string url)
+    {
+        var query = new Uri(url).Query.TrimStart('?').Split('&').Select(p => p.Split('=', 2)).ToDictionary(p => p[0], p => Uri.UnescapeDataString(p[1]));
+        return query["state"];
+    }
+
+    public string AuthorizeUrl(string state, IReadOnlyCollection<string> scopes, string redirectUri, string? loginHint) =>
+        $"https://accounts.example/auth?state={Uri.EscapeDataString(state)}&scope={Uri.EscapeDataString(string.Join(' ', scopes))}&redirect_uri={Uri.EscapeDataString(redirectUri)}";
+
+    public Task<GoogleToken> ExchangeCodeAsync(string code, string redirectUri, CancellationToken ct)
+    {
+        var email = code["code:".Length..];
+        var scopes = DeclinedScopes.Contains(email)
+            ? "openid email"
+            : $"openid email {GoogleScopes.CalendarEvents} {GoogleScopes.GmailRead}";
+        return Task.FromResult(new GoogleToken("at-" + email, "rt-" + email, 3600, scopes));
+    }
+
+    public Task<GoogleToken> RefreshAsync(string refreshToken, CancellationToken ct) =>
+        Task.FromResult(new GoogleToken("at-" + refreshToken["rt-".Length..], null, 3600, ""));
+
+    public Task<string> AccountEmailAsync(string accessToken, CancellationToken ct) => Task.FromResult(Account(accessToken));
+
+    public Task<GoogleEventsPage> ListEventsAsync(string accessToken, DateTimeOffset? from, DateTimeOffset? to, string? syncToken, string? pageToken, CancellationToken ct)
+    {
+        var account = Account(accessToken);
+        var items = syncToken is null ? Events.GetValueOrDefault(account, []) : Changes.GetValueOrDefault(account, []);
+        return Task.FromResult(new GoogleEventsPage(items, null, $"sync-{account}-{(syncToken is null ? 1 : 2)}"));
+    }
+
+    public Task<GoogleThreadsPage> SearchThreadsAsync(string accessToken, string query, string? pageToken, CancellationToken ct)
+    {
+        var account = Account(accessToken);
+        Queries.Enqueue(query);
+        var start = query.IndexOf("from:(", StringComparison.Ordinal) + "from:(".Length;
+        var senders = query[start..query.LastIndexOf(')')].Split(" OR ", StringSplitOptions.TrimEntries);
+        var matches = Threads.GetValueOrDefault(account, [])
+            .Where(t => t.Messages.Any(m => senders.Any(s => From(m).EndsWith(s.Contains('@') ? s : "@" + s, StringComparison.OrdinalIgnoreCase) || From(m).EndsWith("." + s, StringComparison.OrdinalIgnoreCase))))
+            .Select(t => t.Id)
+            .ToList();
+        return Task.FromResult(new GoogleThreadsPage(matches, null));
+    }
+
+    public Task<GoogleThread> GetThreadAsync(string accessToken, string threadId, CancellationToken ct)
+    {
+        var account = Account(accessToken);
+        Reads.Enqueue($"{account}:{threadId}");
+        return Task.FromResult(Threads.GetValueOrDefault(account, []).Single(t => t.Id == threadId));
+    }
+
+    public void AddMessage(string account, string threadId, string from, string to, DateTimeOffset at, string subject = "Renewal", string? messageId = null)
+    {
+        var list = Threads.GetOrAdd(account, _ => []);
+        var thread = list.FirstOrDefault(t => t.Id == threadId);
+        var message = new GoogleMessage($"{threadId}-{at.ToUnixTimeSeconds()}", at.ToUnixTimeMilliseconds(), ["INBOX"], "Could you send the updated quote?",
+            new Dictionary<string, string> { ["From"] = from, ["To"] = to, ["Subject"] = subject, ["Message-ID"] = messageId ?? $"<{threadId}-{at.ToUnixTimeSeconds()}@mail.example>" });
+        if (thread is null)
+        {
+            list.Add(new GoogleThread(threadId, [message]));
+        }
+        else
+        {
+            list[list.IndexOf(thread)] = thread with { Messages = [.. thread.Messages, message] };
+        }
+    }
+
+    private string Account(string accessToken)
+    {
+        TokensUsed.Enqueue(accessToken);
+        return accessToken["at-".Length..];
+    }
+
+    private static string From(GoogleMessage m) => Kept.Core.Integrations.MailAddress.Parse(m.Headers.GetValueOrDefault("From")).Email;
+}
+
+/// <summary>Twenty in memory: records by object name, one page each.</summary>
+internal sealed class FakeTwenty : ITwentyClient
+{
+    public Dictionary<string, List<string>> Records { get; } = [];
+    public List<string> ApiKeysUsed { get; } = [];
+
+    public Task<TwentyPage> ListAsync(TwentySettings settings, string objectName, string? cursor, CancellationToken ct)
+    {
+        ApiKeysUsed.Add(settings.ApiKey);
+        var records = Records.GetValueOrDefault(objectName, []).Select(json => JsonDocument.Parse(json).RootElement.Clone()).ToList();
+        return Task.FromResult(new TwentyPage(records, null));
+    }
+}
