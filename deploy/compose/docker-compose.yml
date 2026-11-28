@@ -1,0 +1,42 @@
+# Quick start: cp .env.example .env, set a password, then `docker compose up -d` and open http://localhost:8080
+name: kept
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kept
+      POSTGRES_USER: kept
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kept -d kept"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    image: ${KEPT_IMAGE:-kept:local}
+    build:
+      context: ../..
+    command: ["migrate"]
+    environment: &kept-env
+      ConnectionStrings__Postgres: Host=db;Database=kept;Username=kept;Password=${POSTGRES_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    image: ${KEPT_IMAGE:-kept:local}
+    restart: unless-stopped
+    environment: *kept-env
+    ports:
+      - "${KEPT_PORT:-8080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  db-data:
