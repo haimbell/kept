@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using Kept.Api.Platform;
-using Kept.Core.Planning;
 using Kept.Infrastructure.Identity;
 using Kept.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
@@ -8,13 +7,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kept.Api.Attention;
 
-public sealed record AttentionCountDto(int Total, int ToAccept, int Unassigned, int Missed);
+public sealed record AttentionCountDto(int Total, int ToAccept, int Unassigned, int Missed, int Team);
 
-/// <summary>
-/// GET /api/attention/count: the nav badge. To accept = open tasks someone else gave you that you haven't
-/// committed to; unassigned = open missions in the org; missed = your commitments that passed or were marked missed.
-/// The Needs attention screen (its own module) lists the items themselves.
-/// </summary>
+/// <summary>GET /api/attention/count: the nav badge, counting what GET /api/attention lists (rules in <see cref="AttentionItems"/>).</summary>
 public sealed class AttentionCountModule : IEndpointModule
 {
     public void Map(IEndpointRouteBuilder app) =>
@@ -22,12 +17,10 @@ public sealed class AttentionCountModule : IEndpointModule
         {
             var me = await Actor.LoadAsync(principal, users, db);
             var now = clock.GetUtcNow();
-            var toAccept = await db.WorkItems.CountAsync(i => i.OwnerId == me.Id && i.CreatedById != me.Id && i.Status == WorkStatus.Open
-                && !db.Commitments.Any(c => c.WorkItemId == i.Id), ct);
-            var unassigned = await db.WorkItems.CountAsync(i => i.OwnerId == null && i.Status == WorkStatus.Open, ct);
-            var missed = await db.Commitments.CountAsync(c => c.CommittedById == me.Id
-                && (c.State == CommitmentState.Missed || (c.State == CommitmentState.Open && c.DueAt < now))
-                && db.WorkItems.Any(i => i.Id == c.WorkItemId && i.Status == WorkStatus.Open), ct);
-            return Results.Ok(new AttentionCountDto(toAccept + unassigned + missed, toAccept, unassigned, missed));
+            var toAccept = await AttentionItems.ToAccept(db, me).CountAsync(ct);
+            var unassigned = await AttentionItems.Unassigned(db, me).CountAsync(ct);
+            var missed = await AttentionItems.Missed(db, me, now).CountAsync(ct);
+            var team = await AttentionItems.Team(db, me, now).CountAsync(ct);
+            return Results.Ok(new AttentionCountDto(toAccept + unassigned + missed + team, toAccept, unassigned, missed, team));
         }).RequireAuthorization();
 }
