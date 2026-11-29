@@ -10,5 +10,6 @@
   "dismiss": "סגירה",
   "dismissLabel": "הסתרת ההודעה",
   "statusLabel": "{name}: {state}",
-  "connectMoreLabel": "חיבור מקורות נוספים"
+  "connectMoreLabel": "חיבור מקורות נוספים",
+  "reconnectAccount": "להתחבר מחדש ל-{account}"
 }

@@ -5,9 +5,10 @@ import { useProviders } from '../../composables/useProviders'
 import ProviderIcon from './ProviderIcon.vue'
 
 /** Where something came from, as the design's .sr chip: the provider's mark and name, linking out to the item itself. */
-const props = defineProps<{ chip: Pick<SourceChip, 'provider' | 'title' | 'url'> }>()
+const props = defineProps<{ chip: Pick<SourceChip, 'provider' | 'title' | 'url' | 'account'> }>()
 const providers = useProviders()
-const name = computed(() => providers.name(props.chip.provider))
+// "Gmail · Personal" when the person has several Google accounts.
+const name = computed(() => (props.chip.account ? `${providers.name(props.chip.provider)} · ${props.chip.account}` : providers.name(props.chip.provider)))
 // The title is outside text: shown as a tooltip, as data.
 const tip = computed(() => (props.chip.title ? `${name.value} · ${props.chip.title}` : name.value))
 </script>

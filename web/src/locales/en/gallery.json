@@ -52,5 +52,6 @@
     "values": "Values to paste",
     "copyValue": "Copy {label}",
     "then": "Then paste the keys here"
-  }
+  },
+  "addAccount": "Add another account"
 }

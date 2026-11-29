@@ -25,6 +25,8 @@ export interface Source {
   kind: string
   label: string | null
   url: string | null
+  /** The person's label of the account it came through ("Work", "Personal"), when they have several. */
+  account?: string | null
 }
 
 export interface BlockTask {

@@ -82,6 +82,7 @@ public sealed class IntakeService(
     private async Task<SignalReceipt> RepeatAsync(IncomingSignal row, Signal signal, DateTimeOffset now, CancellationToken ct)
     {
         var wasResolved = row.ResolvedInSource;
+        await PreferWorkAccountAsync(row, signal, ct);
         Apply(row, signal, now);
         if (row.Outcome == IntakeOutcome.Pending)
         {
@@ -94,12 +95,39 @@ public sealed class IntakeService(
         else if (!signal.ResolvedInSource && row.TriggerEventId is not null && Providers.IsMailbox(row.Provider))
         {
             // A thread still waiting: the policy path keeps its thread link current (the latest inbound message).
-            await triggers.RaiseAsync(ToTrigger(signal, policy: null, namedOwner: null), Replan, ct);
+            await triggers.RaiseAsync(ToTrigger(signal, policy: null, namedOwner: null, await IsPrivateAsync(signal.ConnectionId, ct)), Replan, ct);
         }
 
         await db.SaveChangesAsync(ct);
         return new SignalReceipt(row.Id, row.Outcome, row.WorkItemId, row.TriggerEventId, true);
     }
+
+    /// <summary>
+    /// The same message in two of the person's accounts (a work mailbox forwarding to a personal one, or the other way):
+    /// one signal, and the work account's view of it wins, so work never turns private just because a copy landed there.
+    /// </summary>
+    private async Task PreferWorkAccountAsync(IncomingSignal row, Signal signal, CancellationToken ct)
+    {
+        if (signal.ConnectionId is not { } incoming || incoming == row.ConnectionId || row.ConnectionId is not { } current)
+        {
+            return;
+        }
+
+        if (!await IsPrivateAsync(current, ct) || await IsPrivateAsync(incoming, ct))
+        {
+            return;
+        }
+
+        row.ConnectionId = incoming;
+        if (row.Outcome == IntakeOutcome.Created && row.WorkItemId is { } id && await db.WorkItems.SingleOrDefaultAsync(w => w.Id == id, ct) is { Private: true } item)
+        {
+            item.Private = false;
+        }
+    }
+
+    /// <summary>Whether the connection is one its owner marked Private.</summary>
+    private async Task<bool> IsPrivateAsync(Guid? connectionId, CancellationToken ct) =>
+        connectionId is { } id && await db.Connections.AnyAsync(c => c.Id == id && c.Private, ct);
 
     private static void Validate(Signal s)
     {
@@ -330,6 +358,8 @@ public sealed class IntakeService(
             DeadlineAt = due,
             Tags = [IntakeRules.ProviderName(s.Provider).ToLowerInvariant()],
             SourceUrl = row.Url,
+            // Seen through a Private account (a personal Gmail): the owner's alone.
+            Private = await IsPrivateAsync(row.ConnectionId, ct),
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -397,7 +427,7 @@ public sealed class IntakeService(
     private async Task<bool> RaiseAsync(IncomingSignal row, Signal s, ResponsePolicy? policy, Guid? named, string language, CancellationToken ct,
         string? title = null, int? effortMinutes = null, IntakeDecider decider = IntakeDecider.Policy, string? why = null)
     {
-        var trigger = ToTrigger(s, policy, named);
+        var trigger = ToTrigger(s, policy, named, await IsPrivateAsync(s.ConnectionId, ct));
         if (title is not null || effortMinutes is not null)
         {
             trigger = trigger with { Title = title ?? trigger.Title, EffortSeconds = effortMinutes * 60 };
@@ -430,7 +460,8 @@ public sealed class IntakeService(
     }
 
     /// <summary>The response-policy trigger for a signal: the clock starts when it happened; mail keeps its thread link.</summary>
-    private static TriggerInput ToTrigger(Signal s, ResponsePolicy? policy, Guid? namedOwner)
+    /// <param name="isPrivate">Seen through a Private account: the task stays with its recipient and the policy tells nobody else.</param>
+    private static TriggerInput ToTrigger(Signal s, ResponsePolicy? policy, Guid? namedOwner, bool isPrivate)
     {
         var source = s.Provider switch
         {
@@ -453,6 +484,7 @@ public sealed class IntakeService(
             Policy = policy,
             NamedOwnerId = namedOwner,
             Tag = s.Hints.TryGetValue(SignalHints.Tag, out var tag) ? tag : null,
+            Private = isPrivate && s.UserId is not null,
             Thread = mail && s.ConnectionId is { } connection && s.ThreadId is { } thread && s.Actor?.Email is { } sender
                 ? new MailThreadLink(connection, s.UserId, thread, sender, s.Actor.Name, s.Title, s.LastActivityAt ?? s.OccurredAt)
                 : null,

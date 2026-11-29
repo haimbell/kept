@@ -53,7 +53,7 @@ public sealed class PersonHistoryModule : IEndpointModule
 
             var commitments = await db.Commitments.AsNoTracking()
                 .Where(c => c.CommittedById == id && c.DueAt >= from && c.DueAt < to)
-                .Join(db.WorkItems, c => c.WorkItemId, i => i.Id, (c, i) => new { c, i.Title, i.Status, i.CompletedAt })
+                .Join(db.WorkItems, c => c.WorkItemId, i => i.Id, (c, i) => new { c, Title = i.Private && i.OwnerId != me.Id ? WorkItem.PrivateTitle : i.Title, i.Status, i.CompletedAt })
                 .OrderByDescending(x => x.c.DueAt)
                 .ToListAsync(ct);
             var effective = commitments.Select(x =>

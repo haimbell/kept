@@ -3,5 +3,6 @@
   "loading": "Loading…",
   "retry": "Try again",
   "search": "Search",
-  "searchKey": "Ctrl K"
+  "searchKey": "Ctrl K",
+  "privateBusy": "Personal · busy"
 }

@@ -10,5 +10,6 @@
   "dismiss": "Dismiss",
   "dismissLabel": "Hide this hint",
   "statusLabel": "{name}: {state}",
-  "connectMoreLabel": "Connect more sources"
+  "connectMoreLabel": "Connect more sources",
+  "reconnectAccount": "Reconnect {account}"
 }

@@ -87,9 +87,11 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
                       ?? org.Week();
         var working = PlanningCalendar.Working(periods, days, zone);
 
-        var events = await db.CalendarEvents.AsNoTracking()
+        // Two calendars (work and personal) may both hold the same meeting: it is planned around, and shown, once.
+        var events = (await db.CalendarEvents.AsNoTracking()
             .Where(e => e.UserId == userId && e.End > window.Start && e.Start < window.End)
-            .OrderBy(e => e.Start).ToListAsync(ct);
+            .OrderBy(e => e.Start).ThenBy(e => e.Id).ToListAsync(ct))
+            .DistinctBy(e => (e.Start, e.End, e.AllDay, e.Kind, e.Title.Trim().ToLowerInvariant())).ToList();
 
         var teamIds = await db.TeamMembers.Where(m => m.UserId == userId).Select(m => m.TeamId).ToListAsync(ct);
         var constants = await db.Constants.AsNoTracking()

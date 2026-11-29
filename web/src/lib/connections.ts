@@ -1,5 +1,5 @@
 import type { SourceStatus } from '../api/incoming'
-import type { ProviderInfo } from '../api/sources'
+import type { ProviderInfo, TwentyTasks } from '../api/sources'
 
 /** What a source's card or strip item shows: one of four states, each with its chip. */
 export type ConnectionState = 'connected' | 'error' | 'needsAttention' | 'notConnected'
@@ -63,4 +63,15 @@ export function ago(instant: string, now: Date, locale: string): string {
  */
 export function visibleSources<T extends Pick<SourceStatus, 'scope' | 'connected' | 'today'>>(sources: T[]): T[] {
   return sources.filter((s) => (s.scope === 'user' ? s.connected : s.connected && s.today.received > 0))
+}
+
+/**
+ * The Twenty connection's tasks line, as a message key and its values: "Tasks: on · 12 open, 9 for people in Kept",
+ * "Tasks: on · read on the next sync", "Tasks: off", or the read's error.
+ */
+export function twentyTasksLine(tasks: TwentyTasks | null | undefined): { key: string; values: Record<string, string | number> } {
+  if (!tasks?.enabled) return { key: 'connections.tasksOff', values: {} }
+  if (tasks.error) return { key: 'connections.tasksError', values: { error: tasks.error } }
+  if (tasks.open == null) return { key: 'connections.tasksPending', values: {} }
+  return { key: 'connections.tasksFound', values: { open: tasks.open, assigned: tasks.assigned ?? 0 } }
 }

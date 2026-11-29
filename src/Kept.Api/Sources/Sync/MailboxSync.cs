@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Kept.Api.Sources;
 using Kept.Api.Sources.Policies;
 using Kept.Core.Integrations;
 using Kept.Core.Intake;
@@ -50,6 +51,12 @@ public sealed class MailboxSync(KeptDbContext db, ClientResolver clients, ISigna
 
         threadIds.AddRange(tracked.Select(t => t.ThreadId));
 
+        // The person's other addresses: their Kept email and their other Google accounts. A reply from any is theirs.
+        List<string> alsoMe = shared ? [] : await db.Users.Where(u => u.Id == connection.UserId).Select(u => u.Email!.ToLower())
+            .Concat(db.Connections.Where(c => c.UserId == connection.UserId && c.Id != connection.Id && (c.Provider == Providers.Gmail || c.Provider == Providers.GoogleCalendar))
+                .Select(c => c.DisplayName.ToLower()))
+            .Distinct().ToListAsync(ct);
+
         bool IsTrigger(string email) => clients.Resolve(email).IsClient || filters.Any(f => PolicyMatch.SenderMatches(email, f));
 
         foreach (var threadId in threadIds.Distinct())
@@ -60,7 +67,7 @@ public sealed class MailboxSync(KeptDbContext db, ClientResolver clients, ISigna
                 continue;
             }
 
-            var state = MailThreads.Evaluate(messages, mailbox, clients.OrgDomains, IsTrigger);
+            var state = MailThreads.Evaluate(messages, mailbox, clients.OrgDomains, IsTrigger, alsoMe);
 
             // A reply in a tracked thread: the signal is done in the source, so Kept suggests done to the owner.
             foreach (var link in tracked.Where(t => t.ThreadId == threadId && t.RepliedAt is null))

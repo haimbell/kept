@@ -14,7 +14,8 @@ public sealed record EventDto(
     CalendarEventKind Kind, bool Fixed, MeetingAudience Audience, Lateness Lateness, string? Url);
 
 /// <summary>Where a task came from, as a chip: "jira FIN-230", "email", "person Dana Levi", "recurring", "link".</summary>
-public sealed record SourceDto(string Kind, string? Label, string? Url);
+/// <param name="Account">The person's own label of the account it came through ("Work", "Personal"), when they have several.</param>
+public sealed record SourceDto(string Kind, string? Label, string? Url, string? Account = null);
 
 public sealed record BlockTaskDto(
     Guid Id, string Title, TimeClass TimeClass, Horizon Horizon, int Rank, IReadOnlyList<string> Tags,
@@ -73,6 +74,7 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
     private Dictionary<Guid, Core.Integrations.ExternalItem> _external = [];
     private Dictionary<Guid, TriggerEvent> _triggers = [];
     private Dictionary<Guid, string> _people = [];
+    private Dictionary<Guid, string> _accounts = [];
 
     public async Task<WeekDto> WeekAsync(PlanOutcome outcome, CancellationToken ct = default)
     {
@@ -98,6 +100,7 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
         _triggers = await db.TriggerEvents.AsNoTracking().Where(x => triggerIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
         _people = await db.Users.AsNoTracking().Where(u => peopleIds.Contains(u.Id) && u.OrgId == inputs.User.OrgId)
             .ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        _accounts = await Kept.Api.Sources.ConnectionPrivacy.TaskLabelsAsync(db, [.. inputs.Tasks.Keys], ct);
     }
 
     private DayDto Day(PlanOutcome outcome, PlanDay day, ReportDto? report)
@@ -215,6 +218,7 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
             sources.Add(new SourceDto("person", name, null));
         }
 
+        Kept.Api.Sources.ConnectionPrivacy.Label(sources, _accounts.GetValueOrDefault(t.Id));
         return sources;
     }
 
