@@ -7,12 +7,17 @@ import {
   assignmentStrategies, escalationAudiences, newPolicy, policiesApi, policyClocks, triggerSources,
   type ClientTiers, type Policy, type PolicyFields, type PolicyOptions,
 } from '../../api/policies'
+import { isAdmin } from '../../api/auth'
+import { templatesApi, type PolicyTemplate } from '../../api/templates'
+import PolicyTemplateGallery from '../../components/templates/PolicyTemplateGallery.vue'
 import { parseEffort } from '../../lib/duration'
 import { formatMinutes } from '../../lib/time'
+import { currentUser } from '../../session'
 
 /**
  * Response policies (design: Policies): how fast a kind of outside event must be answered, who owns it and how it
  * escalates; and the client tiers they key on (domain and email rules here, a CRM field can override).
+ * Templates come first: Add from the gallery, or start from blank.
  */
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -31,9 +36,17 @@ const errors = ref<Record<string, string[]>>({})
 const message = ref<{ text: string; bad: boolean } | null>(null)
 const secret = ref<string | null>(null)
 const busy = ref(false)
+const templates = ref<PolicyTemplate[]>([])
+const adding = ref<string | null>(null)
+/** The editor shows a policy, or a new one someone chose to start from blank; never a bare form on its own. */
+const creating = ref(false)
+const admin = computed(() => isAdmin(currentUser.value))
 
 const selected = computed(() => policies.value.find((p) => p.id === selectedId.value) ?? null)
 const isNew = computed(() => selectedId.value === null)
+const showEditor = computed(() => selectedId.value !== null || creating.value)
+/** Client tiers, sender filters and the wording check are about email. */
+const isMail = computed(() => draft.value.source === 'mailbox' || draft.value.source === 'sharedInbox')
 
 /** "1 h 30 min", a form parseEffort reads back in any UI language. */
 const durationText = (minutes: number) => {
@@ -55,6 +68,7 @@ function toFields(p: PolicyFields): PolicyFields {
 
 function edit(policy: Policy | null) {
   selectedId.value = policy?.id ?? null
+  creating.value = policy === null
   const fields = toFields(policy ?? newPolicy())
   draft.value = fields
   target.value = durationText(fields.targetMinutes)
@@ -66,15 +80,17 @@ function edit(policy: Policy | null) {
 }
 
 async function load() {
-  const [p, o, tr] = await Promise.all([policiesApi.list(), policiesApi.options(), policiesApi.tiers()])
+  const [p, o, tr, tp] = await Promise.all([policiesApi.list(), policiesApi.options(), policiesApi.tiers(), templatesApi.list(locale.value)])
   policies.value = p
   options.value = o
   tiers.value = tr
+  templates.value = tp.policies
 }
 onMounted(async () => {
   await load().catch(() => (message.value = { text: t('policies.loadFailed'), bad: true }))
   const wanted = typeof route.query.id === 'string' ? policies.value.find((p) => p.id === route.query.id) : null
-  edit(wanted ?? policies.value[0] ?? null)
+  const first = wanted ?? policies.value[0]
+  if (first) edit(first)
 })
 watch(selectedId, (id) => void router.replace({ query: id ? { id } : {} }))
 
@@ -134,7 +150,31 @@ async function remove() {
   if (!selected.value || !window.confirm(t('policies.confirmDelete', { name: selected.value.name }))) return
   await policiesApi.remove(selected.value.id)
   await load()
-  edit(policies.value[0] ?? null)
+  const next = policies.value[0]
+  if (next) edit(next)
+  else {
+    selectedId.value = null
+    creating.value = false
+  }
+}
+async function addTemplate(key: string) {
+  adding.value = key
+  message.value = null
+  try {
+    const policy = await templatesApi.addPolicy(key, locale.value)
+    await load()
+    edit(policies.value.find((p) => p.id === policy.id) ?? null)
+    // A webhook needs its secret to work; it is shown once, now.
+    if (policy.source === 'webhook' && !policy.hasWebhookSecret) {
+      secret.value = (await policiesApi.rotateSecret(policy.id)).webhookSecret
+      await load()
+    }
+    message.value = { text: t('policies.saved'), bad: false }
+  } catch {
+    message.value = { text: t('templates.policies.failed'), bad: true }
+  } finally {
+    adding.value = null
+  }
 }
 function addStep() {
   draft.value.escalation.push({ atPercent: 50, notify: 'owner' })
@@ -164,6 +204,7 @@ const tierChoices = computed(() => options.value?.tiers ?? [])
 
 <template>
   <p v-if="message" class="banner" :class="{ bad: message.bad }" role="status">{{ message.text }}</p>
+  <PolicyTemplateGallery :templates="templates" :busy-key="adding" :can-add="admin" @add="addTemplate" @blank="edit(null)" />
   <div class="pol-layout">
     <section class="card list" :aria-label="t('policies.title')">
       <button v-for="p in policies" :key="p.id" class="pol" :class="{ on: p.id === selectedId }" type="button" @click="edit(p)">
@@ -174,7 +215,7 @@ const tierChoices = computed(() => options.value?.tiers ?? [])
       <button class="btn new" type="button" @click="edit(null)">{{ t('policies.new') }}</button>
     </section>
 
-    <form class="card editor" :aria-label="t('policies.edit')" @submit.prevent="save()">
+    <form v-if="showEditor" class="card editor" :aria-label="t('policies.edit')" @submit.prevent="save()">
       <div class="ed-head">
         <h2 class="h2">{{ draft.name || t('policies.untitled') }}</h2>
         <span v-if="stats" class="s">{{ stats }}</span>
@@ -196,7 +237,7 @@ const tierChoices = computed(() => options.value?.tiers ?? [])
         <label class="field">{{ t('policies.source') }}
           <select v-model="draft.source"><option v-for="s in triggerSources" :key="s" :value="s">{{ t(`policies.sources.${s}`) }}</option></select>
         </label>
-        <label v-if="draft.source !== 'webhook'" class="field">{{ t('policies.clients') }}
+        <label v-if="isMail" class="field">{{ t('policies.clients') }}
           <select v-model="draft.clientTier">
             <option :value="null">{{ t('policies.allClients') }}</option>
             <option v-for="tier in tierChoices" :key="tier" :value="tier">{{ t('policies.tierIs', { tier }) }}</option>
@@ -208,14 +249,14 @@ const tierChoices = computed(() => options.value?.tiers ?? [])
             <option v-for="i in options?.sharedInboxes ?? []" :key="i.id" :value="i.id">{{ i.name }}</option>
           </select>
         </label>
-        <label v-if="draft.source !== 'webhook'" class="field">{{ t('policies.senders') }}<input v-model="senders" dir="ltr" :placeholder="t('policies.sendersPlaceholder')" />
+        <label v-if="isMail" class="field">{{ t('policies.senders') }}<input v-model="senders" dir="ltr" :placeholder="t('policies.sendersPlaceholder')" />
           <small class="hint">{{ t('policies.sendersHint') }}</small><small v-if="errors.senderFilters" class="error">{{ errors.senderFilters[0] }}</small>
         </label>
       </div>
-      <label v-if="draft.source !== 'webhook'" class="tog"><input v-model="draft.checkWording" type="checkbox" /><span>{{ t('policies.checkWording') }} <span class="hint">{{ t('policies.metered') }}</span></span></label>
+      <label v-if="isMail" class="tog"><input v-model="draft.checkWording" type="checkbox" /><span>{{ t('policies.checkWording') }} <span class="hint">{{ t('policies.metered') }}</span></span></label>
       <div v-if="draft.source === 'webhook' && selected" class="hook">
         <div v-if="selected.webhookPath" class="code">POST {{ selected.webhookPath }}</div>
-        <div v-if="secret" class="banner">{{ t('policies.secretOnce') }}<div class="code">{{ secret }}</div></div>
+        <div v-if="secret" class="banner">{{ t('policies.secretOnce') }} {{ t('templates.policies.secretHint') }}<div class="code">{{ secret }}</div></div>
         <div class="row-btns">
           <span class="s">{{ selected.hasWebhookSecret ? t('policies.hasSecret') : t('policies.noSecret') }}</span>
           <button class="btn sm" type="button" @click="rotate">{{ t('policies.rotate') }}</button>

@@ -23,7 +23,7 @@
     "on": "On",
     "off": "Off"
   },
-  "none": "No policies yet.",
+  "none": "No policies yet. Add one from the templates above.",
   "new": "New policy",
   "edit": "Edit policy",
   "untitled": "New policy",
