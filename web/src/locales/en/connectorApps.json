@@ -1,0 +1,54 @@
+{
+  "title": "Connector apps",
+  "intro": "Register each app once with the provider, then paste its keys here. People can connect right after you save; no restart.",
+  "for": "For {names}",
+  "state": {
+    "ready": "Set up",
+    "incomplete": "Incomplete",
+    "missing": "Not set up"
+  },
+  "fromEnvironment": "Set on the server's environment. Change it there.",
+  "setByEnvironment": "Set by environment",
+  "redirectUri": "Redirect URL to register",
+  "eventsUrl": "Events request URL (optional)",
+  "scopes": "Scopes to add",
+  "howTo": "How to set it up",
+  "steps": {
+    "google": [
+      "In the Google Cloud console, under APIs & Services → Library, enable the Google Calendar API and the Gmail API.",
+      "Set up the OAuth consent screen (Internal for a Workspace org) and add the scopes below. gmail.readonly is restricted: an External app needs Google's verification.",
+      "Credentials → Create credentials → OAuth client ID → Web application. Add the redirect URL below.",
+      "Paste the client ID and client secret here."
+    ],
+    "slack": [
+      "At api.slack.com/apps, Create New App → From a manifest (the manifest is in the guide), or From scratch and add the user token scopes below. No bot scopes.",
+      "OAuth & Permissions → Redirect URLs: add the redirect URL below.",
+      "Basic Information: paste the Client ID, Client Secret and Signing Secret here, then save.",
+      "Optional, for near-real-time: Event Subscriptions → Request URL below, with the user events message.im, message.mpim, message.channels and message.groups. Slack checks the URL at once, so save the signing secret first."
+    ],
+    "atlassian": [
+      "In the Atlassian developer console, Create → OAuth 2.0 integration, named Kept.",
+      "Permissions: add User identity API with read:me, and Confluence API with the granular scopes below. Nothing that writes.",
+      "Authorization → OAuth 2.0 (3LO): set the callback URL to the redirect URL below.",
+      "Distribution → Sharing, so people other than you can consent.",
+      "Settings: paste the Client ID and Secret here."
+    ]
+  },
+  "console": "Open the provider's console",
+  "guide": "Full guide",
+  "clientId": "Client ID",
+  "clientSecret": "Client secret",
+  "signingSecret": "Signing secret",
+  "signingHint": "Only for the Events API; without it Kept polls every few minutes.",
+  "keepSecret": "Saved. Leave empty to keep it.",
+  "setUp": "Set up",
+  "change": "Change",
+  "save": "Save",
+  "cancel": "Cancel",
+  "remove": "Remove saved keys",
+  "confirmRemove": "Remove the saved {name} keys? People can't connect or keep syncing until it is set up again. Values from the server's environment stay.",
+  "saved": "{name} saved. People can connect now.",
+  "removed": "{name} keys removed.",
+  "locked": "Some of these are set on the server's environment and can't be changed here.",
+  "failed": "Saving didn't work. Try again."
+}

@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest'
+import { allFromEnvironment, appFields, appState, hasSaved, type ConnectorAppView } from '../../api/connectorApps'
+import { render, text } from '../../test/render'
+import ConnectorAppCard from './ConnectorAppCard.vue'
+
+const slack = (over: Partial<ConnectorAppView> = {}): ConnectorAppView => ({
+  key: 'slack',
+  name: { en: 'Slack app', he: 'אפליקציית Slack' },
+  configured: false,
+  providers: ['slack'],
+  clientId: null,
+  hasSecret: false,
+  hasSigningSecret: false,
+  sources: { clientId: null, clientSecret: null, signingSecret: null },
+  redirectUri: 'https://kept.example.com/api/connections/slack/callback',
+  eventsUrl: 'https://kept.example.com/api/hooks/slack/events',
+  scopes: ['search:read', 'im:history'],
+  docs: 'README.md#slack',
+  consoleUrl: 'https://api.slack.com/apps',
+  updatedAt: null,
+  ...over,
+})
+
+const google = (over: Partial<ConnectorAppView> = {}): ConnectorAppView =>
+  slack({ key: 'google', name: { en: 'Google Cloud OAuth client', he: 'לקוח OAuth של Google Cloud' }, providers: ['google-calendar', 'gmail'], hasSigningSecret: null, eventsUrl: null, redirectUri: 'https://kept.example.com/api/connections/google/callback', scopes: ['openid'], ...over })
+
+describe('connector app helpers', () => {
+  it('knows the fields, the state and where values come from', () => {
+    expect(appFields(slack())).toEqual(['clientId', 'clientSecret', 'signingSecret'])
+    expect(appFields(google())).toEqual(['clientId', 'clientSecret'])
+    expect(appState(slack())).toBe('missing')
+    expect(appState(slack({ clientId: '1.2', sources: { clientId: 'database', clientSecret: null, signingSecret: null } }))).toBe('incomplete')
+    expect(appState(slack({ configured: true }))).toBe('ready')
+    const env = google({ configured: true, clientId: 'x', hasSecret: true, sources: { clientId: 'environment', clientSecret: 'environment', signingSecret: null } })
+    expect(allFromEnvironment(env)).toBe(true)
+    expect(hasSaved(env)).toBe(false)
+  })
+})
+
+describe('ConnectorAppCard', () => {
+  it('shows a new app with its URLs to copy, the setup steps and scopes, and the form open', async () => {
+    const html = await render(ConnectorAppCard, { app: slack(), usedBy: 'Slack' })
+    const t = text(html)
+    expect(html).toContain('data-state="missing"')
+    expect(t).toContain('Not set up')
+    expect(t).toContain('For Slack')
+    expect(t).toContain('https://kept.example.com/api/connections/slack/callback')
+    expect(t).toContain('https://kept.example.com/api/hooks/slack/events')
+    expect(t).toContain('OAuth & Permissions')
+    expect(t).toContain('search:read')
+    expect(html).toContain('href="https://api.slack.com/apps"')
+    expect(html).toContain('name="slack-clientId"')
+    expect(html).toContain('name="slack-clientSecret"')
+    expect(html).toContain('name="slack-signingSecret"')
+    expect(t).toContain('Save')
+    expect(t).not.toContain('Remove saved keys')
+  })
+
+  it('shows a saved app as set up, never a secret, with change and remove', async () => {
+    const app = slack({ configured: true, clientId: '111.222', hasSecret: true, hasSigningSecret: true, sources: { clientId: 'database', clientSecret: 'database', signingSecret: 'database' } })
+    const html = await render(ConnectorAppCard, { app, usedBy: 'Slack' })
+    const t = text(html)
+    expect(html).toContain('data-state="ready"')
+    expect(html).toMatch(/class="(?:chip ok|ok chip)"/)
+    expect(t).toContain('Set up')
+    expect(t).toContain('Change')
+    expect(t).toContain('Remove saved keys')
+    expect(html).not.toContain('name="slack-clientSecret"')
+  })
+
+  it('shows fields from the environment read-only, and no form when all come from there', async () => {
+    const app = google({ configured: true, clientId: '1-abc.apps.googleusercontent.com', hasSecret: true, sources: { clientId: 'environment', clientSecret: 'environment', signingSecret: null } })
+    const html = await render(ConnectorAppCard, { app, usedBy: 'Google Calendar, Gmail' })
+    const t = text(html)
+    expect(t).toContain('1-abc.apps.googleusercontent.com')
+    expect(t).toContain('Set by environment')
+    expect(t).toContain("Set on the server's environment. Change it there.")
+    expect(html).not.toMatch(/<button[^>]*>\s*Change/)
+    expect(html).not.toContain('<form')
+  })
+
+  it('offers only the fields the environment leaves open, with the server’s field errors', async () => {
+    const app = google({ clientId: 'env-id.apps.googleusercontent.com', sources: { clientId: 'environment', clientSecret: null, signingSecret: null } })
+    const html = await render(ConnectorAppCard, { app, usedBy: 'Gmail', errors: { clientSecret: ['Enter the client secret.'] } })
+    expect(html).toContain('data-state="incomplete"')
+    expect(html).not.toContain('name="google-clientId"')
+    expect(text(html)).toContain('Set by environment')
+  })
+
+  it('renders in Hebrew', async () => {
+    const t = text(await render(ConnectorAppCard, { app: slack(), usedBy: 'Slack' }, 'he'))
+    expect(t).toContain('אפליקציית Slack')
+    expect(t).toContain('לא מוגדרת')
+    expect(t).toContain('כתובת החזרה לרישום')
+  })
+})
