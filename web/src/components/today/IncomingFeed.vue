@@ -10,6 +10,7 @@ import ProviderChip from '../sources/ProviderChip.vue'
 /**
  * Today's Incoming feed: what came in, from which source (chip with its deep link), what intake did and why in one
  * line, and one-tap corrections (Not mine, Not now, Wrong). Titles and reasons come from outside: rendered as text.
+ * The header's #status slot takes the sources' status (SourcesStatus).
  */
 const props = withDefaults(defineProps<{ items: IncomingItem[]; timeZone: string; now?: Date; busy?: string | null; effects?: Record<string, string>; limit?: number }>(), {
   now: () => new Date(),
@@ -32,7 +33,7 @@ const canOpen = (item: IncomingItem) => !!item.work && item.work.status === 'ope
 
 <template>
   <section class="card feed" :aria-label="t('incoming.title')">
-    <p class="ch feed-h"><span>{{ t('incoming.title') }}</span><span v-if="items.length" class="count">{{ t('incoming.today', { n: items.length }) }}</span></p>
+    <p class="ch feed-h"><span>{{ t('incoming.title') }}</span><span v-if="items.length" class="count">{{ t('incoming.today', { n: items.length }) }}</span><slot name="status" /></p>
     <p v-if="!items.length" class="s empty-line">{{ t('incoming.empty') }}</p>
     <article v-for="item in shown" :key="item.id" class="in" :data-outcome="item.outcome">
       <div class="chips in-meta">
@@ -63,8 +64,9 @@ const canOpen = (item: IncomingItem) => !!item.work && item.work.status === 'ope
 
 <style scoped>
 .feed { padding-block-end: 8px; }
-.feed-h { display: flex; gap: 8px; align-items: baseline; }
-.count { margin-inline-start: auto; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.feed-h { display: flex; gap: 8px; align-items: center; min-block-size: 26px; }
+.feed-h > :first-child { margin-inline-end: auto; }
+.count { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .empty-line { margin: 0 0 8px; }
 .in { display: flex; flex-direction: column; gap: 4px; padding-block: 12px; border-block-start: 1px solid var(--grid); }
 .in-meta { align-items: center; }

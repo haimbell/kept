@@ -43,4 +43,7 @@ function switchTo(next: TodayMode) {
 
 <style scoped>
 .mode button { block-size: 36px; padding-inline: 16px; }
+@media (max-width: 720px) {
+  .mode button { padding-inline: 12px; }
+}
 </style>

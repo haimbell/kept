@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { provider, status } from '../test/fixtures'
-import { ago, connectAction, connectionState, sourceRows, stateChip } from './connections'
+import { ago, connectAction, connectionState, sourceRows, stateChip, visibleSources } from './connections'
 
 describe('connectionState', () => {
   it('reads connected, error, needs attention and not connected from the status', () => {
@@ -46,5 +46,15 @@ describe('ago', () => {
     const now = new Date('2026-12-03T08:40:00Z')
     expect(ago('2026-12-03T08:36:00Z', now, 'en')).toMatch(/^4 min/)
     expect(ago('2026-12-03T08:39:50Z', now, 'en')).toBe('this minute')
+  })
+})
+
+describe('visibleSources', () => {
+  it('shows the person’s connected sources, and org ones only when they sent something today', () => {
+    const quietOrg = status({ provider: 'crm', scope: 'org', today: { received: 0, created: 0, linked: 0, ignored: 0, calendar: 0 } })
+    const busyOrg = status({ provider: 'webhook', scope: 'org' })
+    const off = status({ provider: 'slack', connected: false })
+    expect(visibleSources([status(), quietOrg, busyOrg, off]).map((s) => s.provider)).toEqual(['gmail', 'webhook'])
+    expect(visibleSources([])).toEqual([])
   })
 })
