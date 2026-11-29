@@ -29,7 +29,7 @@ const line = (s: SourceStatus) => {
     <template v-if="shown.length">
       <RouterLink v-for="s in shown" :key="s.provider" class="src" :class="stateChip(connectionState(s)).cls" :to="{ name: 'settings-connections' }"
         :title="s.error ?? undefined">
-        <ProviderIcon :icon="providers.icon(s.provider)" size="sm" />
+        <ProviderIcon :provider="s.provider" :icon="providers.icon(s.provider)" size="sm" />
         <span class="src-text">
           <span class="src-name">{{ providers.name(s.provider) }}</span>
           <span class="s">{{ line(s) }}<template v-if="s.today.received"> · {{ t('sources.inToday', { n: s.today.received }) }}</template></span>
