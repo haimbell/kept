@@ -587,3 +587,6 @@ vite.config.ts.timestamp-*
 # Local env
 .env
 .DS_Store
+
+# Nightly database dumps from deploy/compose/docker-compose.prod.yml
+deploy/compose/backups/

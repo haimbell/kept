@@ -1,0 +1,61 @@
+# Production overlay: Caddy with automatic HTTPS in front, the published image, and a nightly database backup.
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Needs KEPT_DOMAIN in .env, pointing at this box, with ports 80 and 443 open. See docs/deploy.md.
+
+services:
+  migrate:
+    image: ghcr.io/haimbell/kept:${KEPT_VERSION:-main}
+    build: !reset null
+
+  app:
+    image: ghcr.io/haimbell/kept:${KEPT_VERSION:-main}
+    build: !reset null
+    # Only Caddy reaches Kept, over the compose network.
+    ports: !reset []
+    environment:
+      # TLS ends at Caddy, which sets X-Forwarded-Proto; trusted because nothing else can reach the app.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      # The public address for work done outside a request: links and buttons in Slack DMs, GitHub webhooks.
+      Slack__PublicUrl: ${SLACK_PUBLIC_URL:-https://${KEPT_DOMAIN}}
+      GitHub__PublicUrl: ${GITHUB_PUBLIC_URL:-https://${KEPT_DOMAIN}}
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    environment:
+      KEPT_DOMAIN: ${KEPT_DOMAIN:?set KEPT_DOMAIN in .env}
+    ports:
+      - "${KEPT_HTTP_PORT:-80}:80"
+      - "${KEPT_HTTPS_PORT:-443}:443"
+      - "${KEPT_HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and the ACME account; losing them only means Caddy asks Let's Encrypt again.
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+
+  # pg_dump once a day into KEPT_BACKUP_DIR on the host (default ./backups), keeping 14 days. See scripts/backup.sh.
+  backup:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/scripts/backup.sh"]
+    environment:
+      PGHOST: db
+      PGDATABASE: kept
+      PGUSER: kept
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      KEPT_BACKUP_HOUR: ${KEPT_BACKUP_HOUR:-3}
+      KEPT_BACKUP_KEEP_DAYS: ${KEPT_BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./scripts/backup.sh:/scripts/backup.sh:ro
+      - ${KEPT_BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      # After migrations, so a first start doesn't take today's dump of an empty database.
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  caddy-data:
+  caddy-config:

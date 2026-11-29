@@ -28,6 +28,16 @@ Any OpenID Connect provider works (Google, Microsoft Entra, Keycloak, Authentik,
 - Unknown users are refused unless auto-provisioning is on (`OIDC_AUTO_PROVISION` / `oidc.autoProvision`), which creates them as members, optionally only for one email domain.
 - Behind a TLS-terminating reverse proxy, set `KEPT_BEHIND_PROXY=true` (the Helm chart does this for you) so redirect URIs use https.
 
+### Production on one server
+
+`deploy/compose/docker-compose.prod.yml` adds Caddy with automatic HTTPS for `KEPT_DOMAIN`, runs the published image and takes a nightly `pg_dump` (14 days kept):
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+```
+
+[docs/deploy.md](docs/deploy.md) walks through a whole deploy: server, firewall, DNS, `.env`, the connector apps' URLs, backups, updates and restore.
+
 ### Kubernetes (Helm)
 
 ```sh

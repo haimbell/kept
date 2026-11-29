@@ -1,0 +1,8 @@
+# Production front door (docker-compose.prod.yml): HTTPS for KEPT_DOMAIN with a Let's Encrypt certificate that Caddy
+# gets and renews itself. Ports 80 and 443 must reach this box, and KEPT_DOMAIN must resolve to it (DNS only, no proxy).
+{$KEPT_DOMAIN} {
+	encode zstd gzip
+	# Caddy keeps the Host header and sets X-Forwarded-For/-Proto; Kept trusts them (KEPT_BEHIND_PROXY), so OAuth
+	# redirect URIs, Slack buttons and the MCP address use https://KEPT_DOMAIN.
+	reverse_proxy app:8080
+}
