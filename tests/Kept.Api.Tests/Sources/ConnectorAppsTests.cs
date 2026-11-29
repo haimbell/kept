@@ -73,7 +73,7 @@ public sealed class ConnectorAppsTests(KeptApiFactory factory) : IClassFixture<K
         Assert.True((await noSecret.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors").TryGetProperty("clientSecret", out _));
         var signing = await admin.PutAsJsonAsync("/api/connector-apps/google", new { clientId = GoogleId, clientSecret = GoogleSecret, signingSecret = "abc" }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, signing.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await admin.PutAsJsonAsync("/api/connector-apps/github", new { clientId = "x", clientSecret = "y" }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PutAsJsonAsync("/api/connector-apps/jira", new { clientId = "x", clientSecret = "y" }, Ct)).StatusCode);
 
         var saved = await admin.PutAsJsonAsync("/api/connector-apps/google", new { clientId = GoogleId, clientSecret = GoogleSecret }, Ct);
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);

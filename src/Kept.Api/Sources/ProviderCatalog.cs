@@ -118,7 +118,7 @@ public sealed class ProviderCatalogModule : IEndpointModule
         new(d.Provider, new Localized(d.Name, d.Name), "link", new Localized("", ""), [], [], [ProviderCatalog.ReadOnly], null);
 }
 
-/// <summary>The built-in providers' metadata, plus defaults for Slack and Confluence that their connectors may replace.</summary>
+/// <summary>The built-in providers' metadata, plus defaults for Slack, Confluence and GitHub that their connectors may replace.</summary>
 public sealed class ProviderCatalog : IServiceModule
 {
     public static readonly ProviderFact ReadOnly = new(new("Access", "גישה"), new("Read-only", "קריאה בלבד"));
@@ -137,6 +137,7 @@ public sealed class ProviderCatalog : IServiceModule
         new("google", new("Google Cloud OAuth client", "לקוח OAuth של Google Cloud"), ["Google"], "README.md#google"),
         new("slack", new("Slack app", "אפליקציית Slack"), ["Slack"], "README.md#slack"),
         new("atlassian", new("Atlassian app", "אפליקציית Atlassian"), ["Atlassian"], "README.md#confluence"),
+        new("github", new("GitHub App", "אפליקציית GitHub"), ["GitHub"], "README.md#github"),
     ];
 
     public static readonly ProviderInfo[] Defaults =
@@ -206,5 +207,20 @@ public sealed class ProviderCatalog : IServiceModule
                 new("Edit, comment or change anything in Confluence", "עורך, מגיב או משנה משהו ב-Confluence"),
             ],
             [ReadOnly, Stored], new ProviderConnect("/api/connections/confluence/start"), "atlassian"),
+        new(SignalProviders.GitHub, new("GitHub", "GitHub"), "github",
+            new("Issues, PRs and review requests · read-only", "Issues, בקשות משיכה ובקשות סקירה · קריאה בלבד"),
+            [
+                new("Issues and pull requests assigned to you, in the repositories the GitHub App is installed on", "Issues ובקשות משיכה שהוקצו לך, במאגרים שאפליקציית GitHub מותקנת בהם"),
+                new("Pull requests that ask for your review", "בקשות משיכה שמבקשות את הסקירה שלך"),
+                new("Issues, pull requests and comments that @mention you", "Issues, בקשות משיכה ותגובות שמזכירות אותך ב-@"),
+                new("Whether each one was closed, merged or reviewed, to suggest it's done", "האם כל אחד נסגר, מוזג או נסקר, כדי להציע שזה בוצע"),
+                new("The repository, title, sender and time of each one", "המאגר, הכותרת, השולח והשעה של כל אחד"),
+            ],
+            [
+                new("Read code, commits or repositories the app isn't installed on", "קורא קוד, קומיטים או מאגרים שהאפליקציה לא מותקנת בהם"),
+                new("Store issue or pull request descriptions, comments or code", "שומר תיאורים של Issues או בקשות משיכה, תגובות או קוד"),
+                new("Comment, review, close, merge or change anything on GitHub", "מגיב, סוקר, סוגר, ממזג או משנה משהו ב-GitHub"),
+            ],
+            [ReadOnly, Stored], new ProviderConnect("/api/connections/github/start"), "github"),
     ];
 }

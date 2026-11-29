@@ -1,0 +1,28 @@
+{
+  "name": "GitHub",
+  "connect": "Connect GitHub",
+  "notConfigured": "GitHub isn't set up for this workspace yet. Ask your admin to create the GitHub app.",
+  "consent": {
+    "title": "What Kept reads in your GitHub",
+    "reads": "Issues and pull requests assigned to you, pull requests that ask for your review, and issues, pull requests and comments that @mention you, in the repositories your admin installed the Kept GitHub app on.",
+    "keeps": "Kept keeps the repository, the title, a link, who it's from, when, and one line of up to 280 characters. Never code or whole comments.",
+    "never": "Kept never comments, reviews, closes or merges anything. It's read-only.",
+    "manager": "Your manager sees that GitHub is connected, nothing else.",
+    "disconnect": "Disconnecting revokes Kept's access on GitHub straight away.",
+    "agree": "I agree, connect my GitHub"
+  },
+  "result": {
+    "invalid": "That GitHub sign-in expired. Try connecting again.",
+    "denied": "GitHub wasn't connected.",
+    "failed": "GitHub didn't answer. Try again in a minute.",
+    "taken": "This GitHub account is already connected by someone else in Kept."
+  },
+  "app": {
+    "create": "Create the GitHub app",
+    "addAnother": "Install on another org or more repos",
+    "created": "The GitHub app is ready. People can connect their GitHub now.",
+    "invalid": "That GitHub app link expired. Start again from this page.",
+    "denied": "The GitHub app wasn't created.",
+    "failed": "GitHub didn't hand over the new app. Try again in a minute."
+  }
+}

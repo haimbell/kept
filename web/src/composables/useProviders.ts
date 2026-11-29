@@ -23,7 +23,7 @@ function ensure(force = false): Promise<void> {
   return loading
 }
 
-const icons: IconName[] = ['calendar', 'email', 'chat', 'docs', 'crm', 'webhook', 'inbox', 'code', 'ticket', 'link', 'person', 'recurring']
+const icons: IconName[] = ['calendar', 'email', 'chat', 'docs', 'crm', 'webhook', 'inbox', 'code', 'github', 'ticket', 'link', 'person', 'recurring']
 
 /** A catalog icon key as a known icon; anything else is a link. */
 export function providerIcon(icon: string | null | undefined): IconName {

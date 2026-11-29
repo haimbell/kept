@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Kept.Api.Platform;
 using Kept.Api.Sources.Confluence;
+using Kept.Api.Sources.GitHub;
 using Kept.Api.Sources.Slack;
 using Kept.Core.Integrations;
 using Kept.Core.Intake;
@@ -20,8 +21,8 @@ public sealed record ConnectorAppSources(string? ClientId, string? ClientSecret,
 /// An OAuth app as the admin sees it. Never carries a secret: only whether one is set and where from.
 /// </summary>
 /// <param name="RedirectUri">The redirect (callback) URL to register with the provider, as Kept will send it.</param>
-/// <param name="EventsUrl">Slack only: the Events API request URL.</param>
-/// <param name="HasSigningSecret">Slack only; null for apps without one.</param>
+/// <param name="EventsUrl">Slack: the Events API request URL. GitHub: the webhook URL.</param>
+/// <param name="HasSigningSecret">Slack's signing secret or GitHub's webhook secret; null for apps without one.</param>
 /// <param name="Assist">The fastest way to register it with the provider, with the values to paste.</param>
 public sealed record ConnectorAppView(
     string Key,
@@ -77,6 +78,8 @@ public sealed class ConnectorAppsModule : IEndpointModule
             var me = await Actor.LoadAsync(p, users, db);
             if (!me.IsAdmin) return Results.Forbid();
             if (ConnectorAppDefinition.Find(key) is not { } def) return Results.NotFound();
+            // The GitHub App comes from GitHub's manifest flow, with its key and secrets: there's nothing to paste.
+            if (def.FromManifest) return Results.Conflict(new { error = "useManifest", startPath = GitHubAppModule.StartPath });
 
             var clientId = Clean(input.ClientId);
             var clientSecret = Clean(input.ClientSecret);
@@ -130,6 +133,8 @@ public sealed class ConnectorAppsModule : IEndpointModule
             // Only what was saved here goes; environment values stay. People's connections stay too, and stop
             // refreshing until an app is set up again.
             await db.ConnectorApps.Where(a => a.Key == def.Key).ExecuteDeleteAsync(ct);
+            // The App itself stays on GitHub until someone deletes it there; Kept forgets where it was installed.
+            if (def == ConnectorAppDefinition.GitHub) await db.GitHubInstallations.ExecuteDeleteAsync(ct);
             store.Forget();
             return Results.NoContent();
         });
@@ -155,8 +160,10 @@ public sealed class ConnectorAppsModule : IEndpointModule
             "slack" => SlackOAuthModule.RedirectUri(http, services.GetRequiredService<IOptions<SlackOptions>>().Value),
             "google" => GoogleOAuthModule.RedirectUri(http, services.GetRequiredService<IOptions<GoogleOptions>>().Value),
             "atlassian" => ConfluenceOAuthModule.RedirectUri(http, services.GetRequiredService<IOptions<AtlassianOptions>>().Value),
+            "github" => GitHubOAuthModule.RedirectUri(http, services.GetRequiredService<IOptions<GitHubOptions>>().Value),
             _ => baseUrl + def.CallbackPath,
         };
+        if (def == ConnectorAppDefinition.GitHub) baseUrl = GitHubOAuthModule.PublicBase(http, services.GetRequiredService<IOptions<GitHubOptions>>().Value);
         return new ConnectorAppView(
             def.Key,
             meta?.Name ?? new Localized(def.Key, def.Key),

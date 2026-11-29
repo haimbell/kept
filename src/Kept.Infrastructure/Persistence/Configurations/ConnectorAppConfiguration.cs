@@ -13,6 +13,23 @@ internal sealed class ConnectorAppCredentialsConfiguration : IEntityTypeConfigur
         s.Property(x => x.OrgId).ValueGeneratedNever();
         s.Property(x => x.Key).HasMaxLength(32);
         s.Property(x => x.ClientId).HasMaxLength(ConnectorAppCredentials.MaxLength);
+        s.Property(x => x.AppId).HasMaxLength(32);
+        s.Property(x => x.Slug).HasMaxLength(100);
         s.User(x => x.UpdatedById, DeleteBehavior.SetNull);
+    }
+}
+
+internal sealed class GitHubInstallationConfiguration : IEntityTypeConfiguration<GitHubInstallation>
+{
+    public void Configure(EntityTypeBuilder<GitHubInstallation> s)
+    {
+        s.OrgTable("github_installations");
+        s.HasKey(x => x.InstallationId);
+        s.Property(x => x.InstallationId).ValueGeneratedNever();
+        s.Property(x => x.AccountLogin).HasMaxLength(100);
+        s.Property(x => x.AccountType).HasMaxLength(20);
+        s.Property(x => x.RepositorySelection).HasMaxLength(20);
+        s.Property(x => x.Repositories).HasDefaultValueSql("'{}'");
+        s.HasIndex(x => x.OrgId);
     }
 }
