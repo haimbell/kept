@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { clientsApi, type ClientSuggestion, type ClientsPage, type Tier } from '../../api/clients'
+import { clientsApi, type ClientSuggestion, type ClientsPage, type Tier, type TierColour } from '../../api/clients'
 import { toggleOne, togglePage, toneVars, tierTone } from '../../lib/clients'
 import { ago } from '../../lib/connections'
 import ClientsTable from '../../components/clients/ClientsTable.vue'
@@ -48,18 +48,17 @@ onMounted(async () => {
   loaded.value = true
 })
 
+/** A new search or filter starts at page 1; the page watcher loads it, or we do when already there. */
+function firstPage() {
+  if (page.value !== 1) page.value = 1
+  else void loadList()
+}
 let timer: ReturnType<typeof setTimeout> | undefined
 watch(search, () => {
   clearTimeout(timer)
-  timer = setTimeout(() => {
-    page.value = 1
-    void loadList()
-  }, 250)
+  timer = setTimeout(firstPage, 250)
 })
-watch([tierFilter, untieredFirst], () => {
-  page.value = 1
-  void loadList()
-})
+watch([tierFilter, untieredFirst], firstPage)
 watch(page, () => void loadList())
 
 async function act(work: () => Promise<unknown>, done?: string) {
@@ -106,8 +105,8 @@ async function refresh() {
 }
 
 const filters = computed(() => [
-  { value: '', label: t('clients.filter.all'), count: null as number | null, tone: null as string | null },
-  ...tiers.value.map((x) => ({ value: x.name, label: x.name, count: data.value?.tierCounts[x.name] ?? 0, tone: x.colour as string })),
+  { value: '', label: t('clients.filter.all'), count: null as number | null, tone: null as TierColour | null },
+  ...tiers.value.map((x) => ({ value: x.name, label: x.name, count: data.value?.tierCounts[x.name] ?? 0, tone: x.colour })),
   { value: 'none', label: t('clients.filter.untiered'), count: data.value?.untiered ?? 0, tone: null },
 ])
 </script>
@@ -161,7 +160,7 @@ const filters = computed(() => [
       <div class="filters" role="radiogroup" :aria-label="t('clients.filter.label')">
         <button
           v-for="f in filters" :key="f.value" type="button" role="radio" class="flt" :class="{ on: tierFilter === f.value }"
-          :aria-checked="tierFilter === f.value" :style="f.tone ? toneVars(f.tone as never) : undefined" :data-tone="f.tone ?? 'plain'" @click="tierFilter = f.value"
+          :aria-checked="tierFilter === f.value" :style="f.tone ? toneVars(f.tone) : undefined" :data-tone="f.tone ?? 'plain'" @click="tierFilter = f.value"
         >
           <span v-if="f.tone" class="dot" aria-hidden="true"></span>{{ f.label }}<span v-if="f.count !== null" class="n">{{ f.count }}</span>
         </button>
