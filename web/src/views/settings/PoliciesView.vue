@@ -5,14 +5,14 @@ import { useI18n } from 'vue-i18n'
 import { ApiError } from '../../api/http'
 import {
   assignmentStrategies, escalationAudiences, newPolicy, policiesApi, policyClocks, triggerSources,
-  type ClientTiers, type Policy, type PolicyFields, type PolicyOptions,
+  type Policy, type PolicyFields, type PolicyOptions,
 } from '../../api/policies'
 import { parseEffort } from '../../lib/duration'
 import { formatMinutes } from '../../lib/time'
 
 /**
  * Response policies (design: Policies): how fast a kind of outside event must be answered, who owns it and how it
- * escalates; and the client tiers they key on (domain and email rules here, a CRM field can override).
+ * escalates. The client tiers they key on are set in Settings → Clients.
  */
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -20,7 +20,6 @@ const router = useRouter()
 
 const policies = ref<Policy[]>([])
 const options = ref<PolicyOptions | null>(null)
-const tiers = ref<ClientTiers | null>(null)
 const selectedId = ref<string | null>(null)
 const draft = ref<PolicyFields>(newPolicy())
 const target = ref('')
@@ -66,10 +65,9 @@ function edit(policy: Policy | null) {
 }
 
 async function load() {
-  const [p, o, tr] = await Promise.all([policiesApi.list(), policiesApi.options(), policiesApi.tiers()])
+  const [p, o] = await Promise.all([policiesApi.list(), policiesApi.options()])
   policies.value = p
   options.value = o
-  tiers.value = tr
 }
 onMounted(async () => {
   await load().catch(() => (message.value = { text: t('policies.loadFailed'), bad: true }))
@@ -140,25 +138,6 @@ function addStep() {
   draft.value.escalation.push({ atPercent: 50, notify: 'owner' })
 }
 
-// ---- Client tiers ----
-const tierPattern = ref('')
-const tierName = ref('')
-const tierErrors = ref<Record<string, string[]>>({})
-async function addTier() {
-  tierErrors.value = {}
-  try {
-    await policiesApi.addTier(tierPattern.value, tierName.value)
-    tierPattern.value = ''
-    tierName.value = ''
-    tiers.value = await policiesApi.tiers()
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 400) tierErrors.value = e.fieldErrors
-  }
-}
-async function removeTier(id: string) {
-  await policiesApi.removeTier(id)
-  tiers.value = await policiesApi.tiers()
-}
 const tierChoices = computed(() => options.value?.tiers ?? [])
 </script>
 
@@ -275,22 +254,7 @@ const tierChoices = computed(() => options.value?.tiers ?? [])
     </form>
   </div>
 
-  <section class="card tiers" :aria-label="t('policies.tiersTitle')">
-    <p class="ch">{{ t('policies.tiersTitle') }}</p>
-    <p class="s">{{ t('policies.tiersIntro') }}</p>
-    <p v-if="tiers?.crm.connected" class="s">{{ t('policies.crmTier', { field: tiers.crm.tierField ?? '—', companies: tiers.crm.companies, people: tiers.crm.people }) }}</p>
-    <p v-else class="s">{{ t('policies.noCrm') }} <RouterLink :to="{ name: 'settings-connections' }">{{ t('policies.connectCrm') }}</RouterLink></p>
-    <div v-for="r in tiers?.rules ?? []" :key="r.id" class="kv">
-      <span dir="ltr" class="pattern">{{ r.pattern }}</span>
-      <span class="tier-end"><span class="chip">{{ r.tier }}</span><button class="link" type="button" @click="removeTier(r.id)">{{ t('policies.removeTier') }}</button></span>
-    </div>
-    <form class="row tier-form" @submit.prevent="addTier">
-      <label class="field">{{ t('policies.tierPattern') }}<input v-model="tierPattern" required dir="ltr" :placeholder="t('policies.tierPatternPlaceholder')" /><small v-if="tierErrors.pattern" class="error">{{ tierErrors.pattern[0] }}</small></label>
-      <label class="field">{{ t('policies.tierName') }}<input v-model="tierName" required list="tier-names" :placeholder="t('policies.tierNamePlaceholder')" /><small v-if="tierErrors.tier" class="error">{{ tierErrors.tier[0] }}</small></label>
-      <datalist id="tier-names"><option v-for="tier in tierChoices" :key="tier" :value="tier"></option></datalist>
-      <div class="tier-add"><button class="btn" type="submit">{{ t('policies.addTier') }}</button></div>
-    </form>
-  </section>
+  <p class="tiers-moved s"><RouterLink :to="{ name: 'settings-clients' }">{{ t('clients.setInClients') }}</RouterLink></p>
 </template>
 
 <style scoped>
@@ -324,13 +288,7 @@ const tierChoices = computed(() => options.value?.tiers ?? [])
 .step-to select { block-size: 30px; border: 1px solid var(--line-2); border-radius: 6px; font: inherit; font-size: 13px; background: var(--surface); }
 .step-to .link, .row-btns .link { margin: 0; }
 .danger { color: var(--error); }
-.tiers { margin-block-start: 20px; display: flex; flex-direction: column; gap: 8px; }
-.tiers .s { margin: 0; }
-.pattern { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
-.tier-end { display: inline-flex; gap: 10px; align-items: center; }
-.tier-end .link { margin: 0; }
-.tier-form { align-items: flex-end; margin-block-start: 8px; }
-.tier-add { padding-block-end: 2px; }
+.tiers-moved { margin-block: 20px 0; }
 @media (max-width: 720px) {
   .list { max-inline-size: none; }
   .editor { padding: 16px; }
