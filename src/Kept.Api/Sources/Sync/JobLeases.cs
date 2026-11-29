@@ -14,11 +14,11 @@ public sealed record ClaimedJob(string Key, Guid OrgId, Guid? ConnectionId);
 /// </summary>
 public sealed class JobLeases(KeptDbContext db)
 {
-    /// <summary>Makes sure every organisation has its policy-clock job and its notify job.</summary>
+    /// <summary>Makes sure every organisation has its policy-clock, notify and morning-message jobs.</summary>
     public Task EnsureOrgJobsAsync(DateTimeOffset now, CancellationToken ct) =>
         ExecuteAsync("""
             INSERT INTO job_leases (key, org_id, next_run_at, failures)
-            SELECT prefix || id::text, id, @now, 0 FROM organisations CROSS JOIN (VALUES ('policies:'), ('notify:')) AS jobs(prefix)
+            SELECT prefix || id::text, id, @now, 0 FROM organisations CROSS JOIN (VALUES ('policies:'), ('notify:'), ('morning:')) AS jobs(prefix)
             ON CONFLICT (key) DO NOTHING
             """, ct, ("now", now));
 

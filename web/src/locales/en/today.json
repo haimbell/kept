@@ -61,6 +61,9 @@
     "teamWhat": "{name}: {title}",
     "more": "{n} more"
   },
+  "morning": {
+    "dismiss": "Dismiss"
+  },
   "more": "More",
   "moreLabel": "More for this day",
   "actualOff": "Turn off actual time",

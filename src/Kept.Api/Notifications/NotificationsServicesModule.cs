@@ -2,7 +2,7 @@ using Kept.Api.Platform;
 
 namespace Kept.Api.Notifications;
 
-/// <summary>Web Push: the VAPID keys, the sender and the notify job's service (run by the job runner, see SyncService).</summary>
+/// <summary>Web Push: the VAPID keys, the sender, the notify and morning jobs' services (run by the job runner, see SyncService).</summary>
 public sealed class NotificationsServicesModule : IServiceModule
 {
     public void AddServices(IServiceCollection services, IConfiguration configuration)
@@ -11,5 +11,7 @@ public sealed class NotificationsServicesModule : IServiceModule
         services.AddSingleton<VapidKeyStore>();
         services.AddHttpClient<IPushSender, WebPushSender>(c => c.Timeout = TimeSpan.FromSeconds(20));
         services.AddScoped<NotificationService>();
+        services.AddScoped<PlanEntries>();
+        services.AddScoped<MorningService>();
     }
 }

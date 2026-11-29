@@ -61,6 +61,9 @@
     "teamWhat": "{name}: {title}",
     "more": "עוד {n}"
   },
+  "morning": {
+    "dismiss": "סגירה"
+  },
   "more": "עוד",
   "moreLabel": "עוד אפשרויות ליום",
   "actualOff": "כיבוי זמן בפועל",

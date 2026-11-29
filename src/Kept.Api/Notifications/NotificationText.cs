@@ -33,6 +33,26 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
         ["accept"] = ("From {0}: accept or decline", "מאת {0}: לקבל או לדחות"),
         ["acceptNoFrom"] = ("Given to you: accept or decline", "הועבר אליך: לקבל או לדחות"),
         ["missed"] = ("Was due {0}: when instead?", "היה אמור להסתיים ב-{0}: מתי במקום?"),
+        ["morning"] = ("Good morning", "בוקר טוב"),
+        ["firstBlock"] = ("Good morning — your first block is at {0} ({1}).", "בוקר טוב — הבלוק הראשון שלך ב-{0} ({1})."),
+        ["firstBlockPush"] = ("Your first block is at {0} ({1}).", "הבלוק הראשון שלך ב-{0} ({1})."),
+        ["nothingPlanned"] = ("Good morning — nothing planned yet today.", "בוקר טוב — עוד אין כלום בתוכנית להיום."),
+        ["nothingPlannedPush"] = ("Nothing planned yet today.", "עוד אין כלום בתוכנית להיום."),
+        ["sinceYesterday"] = ("Since yesterday", "מאז אתמול"),
+        ["sinceDay"] = ("Since {0}", "מאז {0}"),
+        ["sinceLast"] = ("Since you last looked", "מאז הפעם הקודמת"),
+        ["moved"] = ("{0} moved to {1}", "{0} עבר ל-{1}"),
+        ["offToday"] = ("{0} is off today's plan", "{0} ירד מהתוכנית של היום"),
+        ["newOne"] = ("New: {0}", "חדש: {0}"),
+        ["newOneFrom"] = ("New from {1}: {0}", "חדש מ-{1}: {0}"),
+        ["newMany"] = ("{0} new tasks", "{0} משימות חדשות"),
+        ["newManyFrom"] = ("{0} new from {1}", "{0} חדשות מ-{1}"),
+        ["dueAt"] = ("{0} due {1}", "{0} עד {1}"),
+        ["meetingAt"] = ("{0} at {1}", "{0} ב-{1}"),
+        ["cancelled"] = ("{0} cancelled", "{0} בוטלה"),
+        ["src:email"] = ("email", "מייל"),
+        ["src:webhook"] = ("webhooks", "webhook"),
+        ["src:recurring"] = ("routines", "שגרות"),
         ["testTitle"] = ("Kept notifications are on", "ההתראות של Kept פעילות"),
         ["testBody"] = ("This is what an Act now looks like on this device.", "כך תיראה התראת \"לפעול עכשיו\" במכשיר הזה."),
     };
@@ -90,6 +110,79 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
         var titles = string.Join(" · ", ordered.Select(n => n.Title));
         return new PushPayload(S("needCount", ordered.Count), Clip(titles, 240), "/today?attention=all", "kept-needs", NotificationType.NeedsYou);
     }
+
+    /// <summary>
+    /// The morning message as Today shows it and as a push. Changes: "Since yesterday: Acme renewal moved to 14:00 · 2 new
+    /// from Gmail · Globex reply due 16:00", three at most and "and N more". Nothing changed: the first block, or that
+    /// nothing is planned yet.
+    /// </summary>
+    public (string Line, string PushTitle, string PushBody) Morning(IReadOnlyList<PlanChange> changes, DateTimeOffset? lastSeen, PlanEntry? first, DateTimeOffset now)
+    {
+        if (changes.Count == 0)
+        {
+            return first is { Start: { } at }
+                ? (S("firstBlock", When(at, now), Clip(first.Title, 60)), S("morning"), S("firstBlockPush", When(at, now), Clip(first.Title, 60)))
+                : (S("nothingPlanned"), S("morning"), S("nothingPlannedPush"));
+        }
+
+        const int shown = 3;
+        var items = changes.Take(shown).Select(c => Change(c, now)).ToList();
+        var more = changes.Skip(shown).Sum(c => c.Count);
+        if (more > 0)
+        {
+            items.Add(S("andMore", more));
+        }
+
+        var line = Clip($"{Since(lastSeen, now)}: {string.Join(" · ", items)}", MorningMessage.MaxTextLength);
+        return (line, S("morning"), line);
+    }
+
+    private string Change(PlanChange c, DateTimeOffset now)
+    {
+        var title = Clip(c.Title, 48);
+        string At() => c.At is { } at ? When(at, now) : "";
+        return c.Kind switch
+        {
+            PlanChangeKind.Moved => S("moved", title, At()),
+            PlanChangeKind.MovedAway => c.At is null ? S("offToday", title) : S("moved", title, At()),
+            PlanChangeKind.New when c.Count == 1 => c.Source is null ? S("newOne", title) : S("newOneFrom", title, SourceName(c.Source)),
+            PlanChangeKind.New => c.Source is null ? S("newMany", c.Count) : S("newManyFrom", c.Count, SourceName(c.Source)),
+            PlanChangeKind.Due => S("dueAt", title, At()),
+            PlanChangeKind.NewMeeting => S("meetingAt", title, At()),
+            _ => S("cancelled", title),
+        };
+    }
+
+    /// <summary>"Since yesterday", "Since Thursday" within the week, else "Since you last looked".</summary>
+    private string Since(DateTimeOffset? lastSeen, DateTimeOffset now)
+    {
+        if (lastSeen is not { } seen)
+        {
+            return S("sinceLast");
+        }
+
+        var today = TimeZoneInfo.ConvertTime(now, zone).Date;
+        var then = TimeZoneInfo.ConvertTime(seen, zone);
+        var days = (today - then.Date).Days;
+        return days == 1 ? S("sinceYesterday")
+            : days is > 1 and < 7 ? S("sinceDay", then.ToString("dddd", CultureInfo.GetCultureInfo(He ? "he-IL" : "en-GB")))
+            : S("sinceLast");
+    }
+
+    /// <summary>A task's source as a word: the provider's name, the person who gave it, or email/Slack/webhooks for a policy.</summary>
+    private string SourceName(string source) => source switch
+    {
+        _ when source.StartsWith("person:", StringComparison.Ordinal) => source["person:".Length..],
+        "gmail" or "gmail-shared" => "Gmail",
+        "slack" => "Slack",
+        "confluence" => "Confluence",
+        "github" => "GitHub",
+        "jira" => "Jira",
+        "google-calendar" => "Google Calendar",
+        "twenty" => "Twenty",
+        "email" or "webhook" or "recurring" => S($"src:{source}"),
+        _ => source.Length > 0 ? char.ToUpperInvariant(source[0]) + source[1..] : source,
+    };
 
     public static string Clip(string text, int max) => text.Length <= max ? text : $"{text[..(max - 1)].TrimEnd()}…";
 }
