@@ -1,66 +1,84 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { setProviders } from '../../composables/useProviders'
 import { connectionState } from '../../lib/connections'
-import { provider, status } from '../../test/fixtures'
+import { userInstances, type Instance } from '../../lib/gallery'
+import { l, provider, status } from '../../test/fixtures'
 import { render, text } from '../../test/render'
-import ConnectionCard from './ConnectionCard.vue'
+import SourcePanel from './SourcePanel.vue'
 
 const now = new Date('2026-12-03T08:40:00Z')
-const row = (info = provider(), s: ReturnType<typeof status> | null = status()) => ({ info, status: s, state: connectionState(s) })
+const instances = (info = provider(), s: ReturnType<typeof status> | null = status()) => userInstances({ info, status: s, state: connectionState(s) })
 
 beforeEach(() => setProviders([provider()]))
 
-describe('ConnectionCard', () => {
-  it('shows a connected source with its chip, last sync, today’s counts and sync and disconnect', async () => {
-    const html = await render(ConnectionCard, { row: row(), now })
+describe('SourcePanel', () => {
+  it('shows a connected source’s instance with its chip, last sync, today’s counts, sync and disconnect, and what it reads and never does', async () => {
+    const html = await render(SourcePanel, { info: provider(), instances: instances(), now })
     const t = text(html)
     expect(html).toContain('data-state="connected"')
-    expect(html).toMatch(/class="(?:chip state ok|ok chip state)"/)
-    expect(t).toContain('Gmail')
+    expect(html).toMatch(/class="(?:chip ok|ok chip)"/)
+    expect(t).toContain('maya@halden.example')
     expect(t).toContain('Connected')
     expect(t).toMatch(/Last sync 4 min/)
-    expect(t).toContain('maya@halden.example')
     expect(t).toContain('Today: 4 in, 3 on your plan')
     expect(t).toContain('Sync now')
     expect(t).toContain('Disconnect')
+    expect(t).toContain('What Kept reads Sender, subject and time of threads from clients')
+    expect(t).toContain('What Kept never does Store message bodies')
     expect(t).not.toContain('Review and connect')
+    expect(t).not.toContain('Add another')
   })
 
   it('shows the last error', async () => {
-    const t = text(await render(ConnectionCard, { row: row(provider(), status({ error: 'invalid_grant' })), now }))
+    const t = text(await render(SourcePanel, { info: provider(), instances: instances(provider(), status({ error: 'invalid_grant' })), now }))
     expect(t).toContain('Sync failed')
     expect(t).toContain('Last error: invalid_grant')
   })
 
-  it('asks to sign in again when the connection needs attention', async () => {
-    const html = await render(ConnectionCard, { row: row(provider(), status({ status: 'needsAttention' })), now })
-    expect(text(html)).toContain('Sign in again')
-    expect(text(html)).toContain('Reconnect')
+  it('asks to sign in again when the connection needs attention, through consent', async () => {
+    const html = await render(SourcePanel, { info: provider(), instances: instances(provider(), status({ status: 'needsAttention' })), now })
+    expect(text(html)).toContain('Its sign-in expired')
+    expect(html).toMatch(/href="\/settings-consent\?provider=gmail"[^>]*>\s*Reconnect/)
     expect(text(html)).not.toContain('Sync now')
   })
 
   it('sends a source that needs consent through the consent step', async () => {
-    const html = await render(ConnectionCard, { row: row(provider(), status({ connected: false, connectionId: null })), now, note: 'Connecting is your choice.' })
-    expect(html).toContain('data-state="notConnected"')
-    expect(text(html)).toContain('Not connected')
+    const html = await render(SourcePanel, { info: provider(), instances: [], now, note: 'Connecting is your choice.' })
     expect(text(html)).toContain('Connecting is your choice.')
     expect(html).toMatch(/href="\/settings-consent\?provider=gmail"[^>]*>\s*Review and connect/)
     expect(text(html)).not.toContain('Disconnect')
   })
 
-  it('offers a plain Connect for a source without consent, and says so when the admin has not set up its app', async () => {
-    const calendar = provider({ provider: 'google-calendar', name: { en: 'Google Calendar', he: 'יומן Google' }, icon: 'calendar', needsConsent: false })
-    expect(text(await render(ConnectionCard, { row: row(calendar, null), now }))).toMatch(/Connect$/)
-    const slack = provider({ provider: 'slack', name: { en: 'Slack', he: 'Slack' }, icon: 'chat', appConfigured: false })
-    expect(text(await render(ConnectionCard, { row: row(slack, null), now, appName: 'Slack app' }))).toContain('your admin hasn\'t set up the Slack app')
-    const asAdmin = text(await render(ConnectionCard, { row: row(slack, null), now, appName: 'Slack app', canSetUp: true }))
+  it('offers a plain Connect without consent, and says so when the admin has not set up its app', async () => {
+    const calendar = provider({ provider: 'google-calendar', name: l('Google Calendar'), icon: 'calendar', needsConsent: false })
+    expect(text(await render(SourcePanel, { info: calendar, instances: [], now }))).toMatch(/Connect What Kept reads/)
+    const slack = provider({ provider: 'slack', name: l('Slack'), icon: 'chat', appConfigured: false })
+    expect(text(await render(SourcePanel, { info: slack, instances: [], now, appName: 'Slack app' }))).toContain('your admin hasn\'t set up the Slack app')
+    const asAdmin = text(await render(SourcePanel, { info: slack, instances: [], now, appName: 'Slack app', canSetUp: true }))
     expect(asAdmin).toContain('Set up the Slack app')
     expect(asAdmin).not.toContain('your admin')
   })
 
+  it('lists every instance and offers Add another where the provider allows several', async () => {
+    const shared = provider({ provider: 'gmail-shared', name: l('Shared inbox'), icon: 'inbox', scope: 'org', needsConsent: false, multiple: true })
+    const two: Instance[] = [
+      { id: 'a', name: 'support@halden.example', state: 'connected', lastSyncAt: '2026-12-03T08:36:00Z', error: null },
+      { id: 'b', name: 'billing@halden.example', state: 'error', lastSyncAt: null, error: 'quota' },
+    ]
+    const html = await render(SourcePanel, { info: shared, instances: two, now })
+    const t = text(html)
+    expect(t).toContain('support@halden.example')
+    expect(t).toContain('billing@halden.example')
+    expect(t).toContain('Last error: quota')
+    expect(html.match(/Sync now/g)).toHaveLength(2)
+    expect(t).toContain('Add another')
+    // One instance of a single-instance source: no Add another.
+    expect(text(await render(SourcePanel, { info: { ...shared, multiple: false }, instances: two.slice(0, 1), now }))).not.toContain('Add another')
+  })
+
   it('renders in Hebrew from the catalog’s Hebrew text', async () => {
-    const t = text(await render(ConnectionCard, { row: row(), now }, 'he'))
-    expect(t).toContain('Gmail (he)')
+    const t = text(await render(SourcePanel, { info: provider(), instances: instances(), now }, 'he'))
+    expect(t).toContain('Read-only · client threads only (he)')
     expect(t).toContain('מחובר')
   })
 })
