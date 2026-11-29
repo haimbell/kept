@@ -153,7 +153,8 @@ const errorOf = (id: string) => orgConnections.value.find((c) => c.id === id)?.l
 
 // ---- Connector apps (admin): the OAuth apps people connect through, set up here instead of env vars ----
 const appErrors = ref<Record<string, Record<string, string[]>>>({})
-const appCards = ref<Record<string, InstanceType<typeof ConnectorAppCard> | null>>({})
+// Plain object, not a ref: function refs run on every render, and writing reactive state there re-renders forever.
+const appCards: Record<string, InstanceType<typeof ConnectorAppCard> | null> = {}
 const usedBy = (app: ConnectorAppView) => app.providers.map((p) => catalog.name(p)).join(', ')
 async function refreshApps() {
   const [a] = await Promise.all([connectorAppsApi.list(), catalog.reload()])
@@ -172,7 +173,7 @@ const saveApp = (app: ConnectorAppView, input: ConnectorAppInput) =>
       message.value = { text: e instanceof ApiError && e.status === 409 ? t('connectorApps.locked') : t('connectorApps.failed'), bad: true }
       return
     }
-    appCards.value[app.key]?.close()
+    appCards[app.key]?.close()
     await refreshApps()
     message.value = { text: t('connectorApps.saved', { name: loc(app.name, locale.value) }), bad: false }
   })
