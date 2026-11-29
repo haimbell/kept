@@ -53,3 +53,26 @@ internal sealed class ClientTierRuleConfiguration : IEntityTypeConfiguration<Cli
         rule.HasIndex(r => new { r.OrgId, r.Pattern }).IsUnique();
     }
 }
+
+internal sealed class ClientTierConfiguration : IEntityTypeConfiguration<ClientTier>
+{
+    public void Configure(EntityTypeBuilder<ClientTier> tier)
+    {
+        tier.OrgTable("client_tiers");
+        tier.Property(t => t.Name).HasMaxLength(100);
+        tier.Property(t => t.Colour).HasMaxLength(20);
+        tier.HasIndex(t => new { t.OrgId, t.Name }).IsUnique();
+    }
+}
+
+internal sealed class ClientTierAssignmentConfiguration : IEntityTypeConfiguration<ClientTierAssignment>
+{
+    public void Configure(EntityTypeBuilder<ClientTierAssignment> a)
+    {
+        a.OrgTable("client_tier_assignments");
+        a.Property(x => x.CompanyExternalId).HasMaxLength(200);
+        a.Property(x => x.Tier).HasMaxLength(100);
+        a.HasIndex(x => new { x.OrgId, x.CompanyExternalId }).IsUnique();
+        a.User(x => x.SetByUserId, DeleteBehavior.SetNull);
+    }
+}
