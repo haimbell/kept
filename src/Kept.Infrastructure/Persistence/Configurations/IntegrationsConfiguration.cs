@@ -14,6 +14,7 @@ internal sealed class ConnectionConfiguration : IEntityTypeConfiguration<Connect
         c.OrgTable("connections", t => t.HasCheckConstraint("ck_connections_scope", "(scope = 'User') = (user_id IS NOT NULL)"));
         c.Property(x => x.Provider).HasMaxLength(60);
         c.Property(x => x.DisplayName).HasMaxLength(200);
+        c.Property(x => x.Label).HasMaxLength(Kept.Core.Integrations.AccountLabels.MaxLength);
         c.Property(x => x.CredentialsCiphertext).HasMaxLength(20_000);
         c.Property(x => x.SyncCursor).HasMaxLength(4000);
         c.HasIndex(x => new { x.OrgId, x.Provider, x.UserId });

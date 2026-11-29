@@ -66,7 +66,9 @@ public sealed class AttentionModule : IEndpointModule
             var peopleIds = toAccept.Select(i => i.CreatedById).Concat(team.Select(e => e.UserId!.Value)).Distinct().ToList();
             var people = await db.Users.AsNoTracking().Where(u => peopleIds.Contains(u.Id) && u.OrgId == me.OrgId).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
             var teamTaskIds = team.Select(e => e.WorkItemId!.Value).Distinct().ToList();
-            var teamTitles = await db.WorkItems.AsNoTracking().Where(i => teamTaskIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, i => i.Title, ct);
+            // A report's private task (from their personal account) shows only as busy.
+            var teamTitles = await db.WorkItems.AsNoTracking().Where(i => teamTaskIds.Contains(i.Id))
+                .ToDictionaryAsync(i => i.Id, i => i.Private && i.OwnerId != me.Id ? WorkItem.PrivateTitle : i.Title, ct);
 
             // The dry run for the first few of each kind: "you could take it at 11:00".
             var fits = 0;

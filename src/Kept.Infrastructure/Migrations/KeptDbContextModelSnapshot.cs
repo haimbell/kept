@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129135630_ConstantOverrides";
+    public override string LastMigrationId => "20261129142222_GoogleAccounts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1072,6 +1072,11 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(200)")
                     .HasColumnName("display_name");
 
+                b.Property<string>("Label")
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)")
+                    .HasColumnName("label");
+
                 b.Property<DateTimeOffset?>("LastSyncedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("last_synced_at");
@@ -1079,6 +1084,10 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("OrgId")
                     .HasColumnType("uuid")
                     .HasColumnName("org_id");
+
+                b.Property<bool>("Private")
+                    .HasColumnType("boolean")
+                    .HasColumnName("private");
 
                 b.Property<string>("Provider")
                     .IsRequired()
@@ -2758,6 +2767,10 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("OwnerId")
                     .HasColumnType("uuid")
                     .HasColumnName("owner_id");
+
+                b.Property<bool>("Private")
+                    .HasColumnType("boolean")
+                    .HasColumnName("private");
 
                 b.Property<int>("Rank")
                     .HasColumnType("integer")

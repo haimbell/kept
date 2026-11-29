@@ -20,7 +20,8 @@ public sealed class IncomingSignal : IOrgScoped
     public SignalKind Kind { get; set; }
     public required string ExternalId { get; init; }
     public string? ThreadId { get; set; }
-    public Guid? ConnectionId { get; init; }
+    /// <summary>The connection that saw it. The same message seen in a work and a private account keeps the work one.</summary>
+    public Guid? ConnectionId { get; set; }
     public string? Url { get; set; }
     public required string Title { get; set; }
     public string? ActionTitle { get; set; }

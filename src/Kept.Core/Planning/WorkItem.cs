@@ -15,6 +15,9 @@ public sealed class WorkItem : IOrgScoped
     public const int DefaultMinBlockMinutes = 15;
     public const int DefaultEffortSeconds = 30 * 60;
 
+    /// <summary>What anyone but the owner sees of a <see cref="Private"/> task, wherever a title would show.</summary>
+    public const string PrivateTitle = "Personal · busy";
+
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public Guid OrgId { get; init; }
 
@@ -74,10 +77,20 @@ public sealed class WorkItem : IOrgScoped
     /// <summary>A plain link back to where it came from, when there is no linked external item.</summary>
     public string? SourceUrl { get; set; }
 
+    /// <summary>
+    /// Came from an account its owner marked Private (a personal Gmail or Calendar): only the owner ever sees its title
+    /// or details. Anyone else sees it, at most, as <see cref="PrivateTitle"/>; it is never searchable by them, and its
+    /// response policy tells nobody but the owner.
+    /// </summary>
+    public bool Private { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? CompletedAt { get; set; }
 
     /// <summary>The estimate the plan uses: the assignee's, else the manager's, else the hint, else 30 minutes.</summary>
+    /// <summary>The title as <paramref name="viewerId"/> may see it: <see cref="PrivateTitle"/> for someone else's private task.</summary>
+    public string TitleFor(Guid? viewerId) => Private && OwnerId != viewerId ? PrivateTitle : Title;
+
     public int EffectiveEffortSeconds => EffortSeconds ?? ManagerEffortSeconds ?? HintEffortSeconds ?? DefaultEffortSeconds;
 }

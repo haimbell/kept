@@ -26,6 +26,9 @@ public sealed class SyncService(
 {
     public static readonly string Owner = $"{Environment.MachineName}:{Guid.NewGuid():N}";
 
+    /// <summary>The sync error when the provider ended the grant: the connection shows "Reconnect".</summary>
+    public const string ReconnectError = "reconnect";
+
     /// <summary>Runs every due job once. Returns how many ran.</summary>
     public async Task<int> RunDueAsync(CancellationToken ct)
     {
@@ -104,7 +107,8 @@ public sealed class SyncService(
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 var auth = e is GoogleAuthException or Kept.Core.Intake.ConnectorAuthException;
-                error = auth ? "auth" : e.GetType().Name;
+                // "reconnect": Google ended the grant (invalid_grant), so only signing in to that account again helps.
+                error = e is GoogleAuthException { GrantEnded: true } ? ReconnectError : auth ? "auth" : e.GetType().Name;
                 log.LogWarning(e, "Job {Key} failed", job.Key);
                 if (job.ConnectionId is { } failed)
                 {
