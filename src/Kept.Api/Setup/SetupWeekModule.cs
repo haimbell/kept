@@ -17,6 +17,10 @@ public sealed record RecurringRange(string Title, decimal MinHours, decimal MaxH
 /// <param name="Start">"09:00".</param>
 public sealed record SetupWeekDto(string[] Days, string Start, string End, string TimeZone, string Language, RecurringRange[] Recurring);
 
+/// <summary>What GET returns: the week, and whether the days and hours are still the default (nothing saved yet), so the
+/// wizard can suggest working days from the person's time zone and locale instead.</summary>
+public sealed record SetupWeekView(string[] Days, string Start, string End, string TimeZone, string Language, RecurringRange[] Recurring, bool IsDefault);
+
 /// <summary>
 /// Setup step 2, "Your week": the person's working days and hours, time zone, language and their main recurring work
 /// with a rough weekly range. Saving again replaces the hours and adds recurring work not there yet.
@@ -29,14 +33,15 @@ public sealed class SetupWeekModule : IEndpointModule
         {
             var me = await Actor.LoadAsync(principal, users, db);
             var user = await db.Users.AsNoTracking().SingleAsync(u => u.Id == me.Id);
-            var periods = await db.WorkingHours.AsNoTracking().Where(h => h.UserId == me.Id).Select(h => h.Periods).SingleOrDefaultAsync() ?? WorkingPeriod.DefaultWeek();
+            var saved = await db.WorkingHours.AsNoTracking().Where(h => h.UserId == me.Id).Select(h => h.Periods).SingleOrDefaultAsync();
+            var periods = saved ?? WorkingPeriod.DefaultWeek();
             var recurring = await db.RecurringWork.AsNoTracking().Where(r => r.OwnerId == me.Id && r.Active).OrderBy(r => r.CreatedAt)
                 .Select(r => new RecurringRange(r.Title, r.MinMinutes / 60m, r.MaxMinutes / 60m)).ToListAsync();
-            return new SetupWeekDto(
+            return new SetupWeekView(
                 [.. periods.Select(p => p.Day).Distinct().OrderBy(d => d).Select(d => d.ToString().ToLowerInvariant())],
                 (periods.Count > 0 ? periods.Min(p => p.Start) : new TimeOnly(9, 0)).ToString("HH:mm", CultureInfo.InvariantCulture),
                 (periods.Count > 0 ? periods.Max(p => p.End) : new TimeOnly(17, 0)).ToString("HH:mm", CultureInfo.InvariantCulture),
-                user.TimeZone, user.Language, [.. recurring]);
+                user.TimeZone, user.Language, [.. recurring], saved is null);
         }).RequireAuthorization();
 
         app.MapPut("/api/setup/week", async (SetupWeekDto request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db) =>

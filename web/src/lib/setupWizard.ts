@@ -1,4 +1,5 @@
 import { isAdmin, type CurrentUser } from '../api/auth'
+import type { Weekday } from '../api/member'
 import type { RecurringRange, SetupStep } from '../api/setup'
 import type { ProviderInfo } from '../api/sources'
 import type { TeamTemplate } from '../api/templates'
@@ -62,6 +63,44 @@ export function setupRedirect(user: CurrentUser | null, to: { name?: unknown; pa
   }
   if (to.name === 'today' && setupUnfinished(user) && !sentThisLoad) return { name: 'setup-step', params: { step: resumeStep(user) } }
   return null
+}
+
+// ---- Default working days ----
+
+const isoWeek: Weekday[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+
+/**
+ * Time zones whose usual weekend isn't Saturday and Sunday (ISO days: 5 = Friday, 6 = Saturday), for when the browser
+ * locale says nothing about where the person is. Most are Friday and Saturday, so the week runs Sunday to Thursday.
+ */
+const zoneWeekends: Record<string, number[]> = {
+  'Asia/Jerusalem': [5, 6], 'Asia/Tel_Aviv': [5, 6], 'Asia/Gaza': [5, 6], 'Asia/Hebron': [5, 6],
+  'Asia/Riyadh': [5, 6], 'Asia/Kuwait': [5, 6], 'Asia/Qatar': [5, 6], 'Asia/Bahrain': [5, 6], 'Asia/Muscat': [5, 6],
+  'Asia/Aden': [5, 6], 'Asia/Baghdad': [5, 6], 'Asia/Amman': [5, 6], 'Asia/Damascus': [5, 6], 'Asia/Dhaka': [5, 6],
+  'Africa/Cairo': [5, 6], 'Africa/Tripoli': [5, 6], 'Africa/Khartoum': [5, 6], 'Africa/Algiers': [5, 6],
+  'Asia/Tehran': [5], 'Asia/Kabul': [4, 5],
+}
+
+/** The locale's weekend from Intl weekInfo (getWeekInfo() in newer engines, weekInfo in older ones), or null. */
+function localeWeekend(tag: string): number[] | null {
+  try {
+    const locale = new Intl.Locale(tag) as Intl.Locale & { getWeekInfo?: () => { weekend: number[] }; weekInfo?: { weekend: number[] } }
+    const info = locale.getWeekInfo?.() ?? locale.weekInfo
+    return info?.weekend?.length ? info.weekend : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * A first guess at someone's working days, before they've saved their own: the time zone when it says (Asia/Jerusalem
+ * → Sunday to Thursday), else the browser locale's weekend via Intl weekInfo (he-IL → Sunday to Thursday), else
+ * Monday to Friday. Returned Sunday first, like the day picker.
+ */
+export function defaultWorkingDays(timeZone: string, languages: readonly string[] = []): Weekday[] {
+  const weekend = zoneWeekends[timeZone] ?? languages.map(localeWeekend).find((w) => w) ?? [6, 7]
+  const days = isoWeek.filter((_, i) => !weekend.includes(i + 1))
+  return [...days.filter((d) => d === 'sunday'), ...days.filter((d) => d !== 'sunday')]
 }
 
 // ---- Team templates ----
