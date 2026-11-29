@@ -1,0 +1,154 @@
+import { computed, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { ApiError } from '../api/http'
+import { memberApi, type AttentionList, type AttentionTask, type FitSummary } from '../api/member'
+import { formatEffort } from '../lib/effort'
+import { parseEffort } from '../lib/duration'
+import { formatSlot, fromLocalInput } from '../lib/moveSlots'
+import { formatMinutes, formatTime, todayIn } from '../lib/time'
+import { currentUser } from '../session'
+
+/** One thing that needs the person, keyed as the forms and the URL know it: u:task, a:task, m:commitment, t:planEvent. */
+export interface AttentionEntry {
+  key: string
+  kind: 'unassigned' | 'toAccept' | 'missed' | 'team'
+  title: string
+  from: string | null
+}
+
+/** Every item in the order the forms show them: missions to claim, tasks to accept, missed commitments, team moves. */
+export function attentionEntries(list: AttentionList | null): AttentionEntry[] {
+  if (!list) return []
+  return [
+    ...list.unassigned.map((u) => ({ key: `u:${u.task.id}`, kind: 'unassigned' as const, title: u.task.title, from: null })),
+    ...list.toAccept.map((a) => ({ key: `a:${a.task.id}`, kind: 'toAccept' as const, title: a.task.title, from: a.from })),
+    ...list.missed.map((m) => ({ key: `m:${m.commitmentId}`, kind: 'missed' as const, title: m.task.title, from: null })),
+    ...list.team.map((e) => ({ key: `t:${e.planEventId}`, kind: 'team' as const, title: e.taskTitle, from: e.person })),
+  ]
+}
+
+/**
+ * Needs attention's state and actions (design: Attention), shared by Today's strip and its forms: claim a mission
+ * (first claim wins, with room in the window), accept a task with your own estimate and time or propose another,
+ * say what happened to a missed commitment and when instead, and mark a team move as seen.
+ */
+export function useAttention() {
+  const { t, locale } = useI18n()
+  const zone = computed(() => currentUser.value?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
+  const list = ref<AttentionList | null>(null)
+  const failed = ref(false)
+  const now = ref(new Date().toISOString())
+  const busy = ref<string | null>(null)
+  const messages = reactive<Record<string, string>>({})
+  /** Called after every action that went through, so the plan around the forms can reload. */
+  let onChanged: (() => void) | null = null
+
+  /** Shows a list, with a form for each item to accept and each missed commitment (prefilled from its fit). */
+  function set(next: AttentionList) {
+    for (const a of next.toAccept) acceptForm(a.task.id, a.fit, a.task.managerEffortSeconds ?? a.task.effectiveEffortSeconds)
+    for (const m of next.missed) missedForm(m.commitmentId, m.fit)
+    list.value = next
+    now.value = new Date().toISOString()
+    failed.value = false
+  }
+  async function load() {
+    try {
+      set(await memberApi.attention())
+    } catch {
+      failed.value = true
+    }
+  }
+
+  const entries = computed(() => attentionEntries(list.value))
+  const count = computed(() => entries.value.length)
+  const fmt = (m: number) => formatMinutes(m, locale.value)
+  const time = (i: string) => formatTime(i, zone.value, locale.value)
+  const when = (i: string) => (todayIn(zone.value, new Date(i)) === todayIn(zone.value) ? t('task.todayAt', { time: time(i) }) : formatSlot(i, zone.value, locale.value))
+
+  function minutesTo(at: string | null) {
+    return at ? Math.round((Date.parse(at) - Date.parse(now.value)) / 60_000) : null
+  }
+  function policyLine(task: AttentionTask) {
+    const p = task.policy
+    return p ? t('attention.policyLine', { name: p.name, target: fmt(p.targetMinutes), deadline: fmt(p.deadlineMinutes) }) : null
+  }
+  function fitLine(fit: FitSummary | null) {
+    if (!fit) return null
+    if (!fit.fits || !fit.placement[0]) return t('attention.noRoom')
+    const moves = fit.moves.filter((m) => m.title && m.after[0]).slice(0, 2).map((m) => t('attention.wouldMove', { title: m.title!, when: when(m.after[0]!.start) }))
+    const unnamed = fit.moves.length - moves.length
+    if (fit.moves.length === 0) return t('attention.fitsClean', { when: when(fit.placement[0].start) })
+    return [t('attention.couldTake', { when: when(fit.placement[0].start) }), ...moves, unnamed > 0 ? t('attention.moreMoves', { n: unnamed }, unnamed) : ''].filter(Boolean).join(' ')
+  }
+
+  async function run(key: string, action: () => Promise<unknown>, onError?: (e: unknown) => string) {
+    busy.value = key
+    delete messages[key]
+    try {
+      await action()
+      await load()
+      onChanged?.()
+    } catch (e) {
+      messages[key] = onError?.(e) ?? t('attention.failed')
+    } finally {
+      busy.value = null
+    }
+  }
+
+  // ---- Unassigned ----
+  function claim(id: string) {
+    return run(`u:${id}`, () => memberApi.claim(id), (e) => {
+      if (e instanceof ApiError && e.status === 409) {
+        void load()
+        return t('attention.claimConflict')
+      }
+      return t('attention.failed')
+    })
+  }
+
+  // ---- To accept: your estimate, when, or another time ----
+  const accept = reactive<Record<string, { estimate: string; when: string; custom: string; proposing: boolean }>>({})
+  function acceptForm(id: string, fit: FitSummary | null, effortSeconds: number) {
+    return (accept[id] ??= { estimate: formatEffort(effortSeconds, locale.value), when: fit?.placement.at(-1)?.end ?? '', custom: '', proposing: !fit?.placement.length })
+  }
+  function commit(id: string) {
+    const f = accept[id]!
+    const seconds = parseEffort(f.estimate)
+    if (seconds === null) {
+      messages[`a:${id}`] = t('add.effortUnclear')
+      return
+    }
+    const due = f.proposing ? (f.custom ? fromLocalInput(f.custom, zone.value) : '') : f.when
+    if (!due) return
+    return run(`a:${id}`, () => memberApi.commit(id, due, seconds))
+  }
+
+  // ---- Missed: what happened, when instead ----
+  const missed = reactive<Record<string, { note: string; when: string; custom: string }>>({})
+  function missedForm(id: string, fit: FitSummary | null) {
+    return (missed[id] ??= { note: '', when: fit?.placement.at(-1)?.end ?? 'custom', custom: '' })
+  }
+  function missedDue(id: string) {
+    const f = missed[id]!
+    return f.when === 'custom' ? (f.custom ? fromLocalInput(f.custom, zone.value) : '') : f.when
+  }
+  function pastWindow(item: AttentionList['missed'][number]) {
+    const due = missedDue(item.commitmentId)
+    const windowEnd = item.task.deadlineAt ?? item.dueAt
+    return !!due && Date.parse(due) > Date.parse(windowEnd)
+  }
+  function reschedule(item: AttentionList['missed'][number]) {
+    const due = missedDue(item.commitmentId)
+    if (!due) return
+    return run(`m:${item.commitmentId}`, () => memberApi.reschedule(item.commitmentId, due, missed[item.commitmentId]!.note.trim() || undefined), (e) =>
+      e instanceof ApiError && e.status === 400 ? Object.values(e.fieldErrors)[0]?.[0] ?? t('attention.failed') : t('attention.failed'))
+  }
+
+  return {
+    list, failed, busy, messages, entries, count, accept, missed,
+    load, set, fmt, time, when, minutesTo, policyLine, fitLine, run, claim, commit, pastWindow, reschedule,
+    changed: (fn: () => void) => (onChanged = fn),
+  }
+}
+
+export type Attention = ReturnType<typeof useAttention>
