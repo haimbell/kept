@@ -19,7 +19,20 @@ public sealed class Connection : IOrgScoped
     public Guid? UserId { get; init; }
 
     public Guid ConnectedById { get; init; }
+    /// <summary>The account or workspace: a Google connection's account email ("maya@gmail.com").</summary>
     public required string DisplayName { get; set; }
+
+    /// <summary>
+    /// The person's own name for the account ("Work", "Personal", "Side project"), shown on chips, panels and the
+    /// sources strip so two Google accounts can be told apart. Null for connections that don't need one.
+    /// </summary>
+    public string? Label { get; set; }
+
+    /// <summary>
+    /// Private: what Kept finds through it (a personal mailbox, a personal calendar) is the owner's alone. Managers,
+    /// team views, search and anyone else see it only as busy time, never a subject, sender or detail.
+    /// </summary>
+    public bool Private { get; set; }
     public string? CredentialsCiphertext { get; set; }
     public string? SyncCursor { get; set; }
     public ConnectionStatus Status { get; set; } = ConnectionStatus.Active;

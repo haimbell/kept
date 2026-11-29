@@ -40,7 +40,7 @@ public sealed class SearchService(KeptDbContext db, AiGateway ai)
           FROM search_documents d
           WHERE d.org_id = @org AND (@type::text IS NULL OR d.entity_type = @type::text) AND (
             (d.entity_type = 'Task' AND EXISTS (SELECT 1 FROM work_items w WHERE w.id = d.entity_id AND w.org_id = @org
-               AND (@mgr OR w.owner_id = @me OR w.owner_id IS NULL)))
+               AND (@mgr OR w.owner_id = @me OR w.owner_id IS NULL) AND (NOT w.private OR w.owner_id = @me)))
             OR (d.entity_type = 'Goal' AND EXISTS (SELECT 1 FROM goals g WHERE g.id = d.entity_id AND g.org_id = @org
                AND (@mgr OR g.owner_id = @me OR g.assignee_id = @me)))
             OR (d.entity_type = 'Policy' AND @mgr AND EXISTS (SELECT 1 FROM response_policies p WHERE p.id = d.entity_id AND p.org_id = @org))
@@ -48,8 +48,9 @@ public sealed class SearchService(KeptDbContext db, AiGateway ai)
             OR (d.entity_type = 'ExternalItem' AND EXISTS (SELECT 1 FROM external_items x WHERE x.id = d.entity_id AND x.org_id = @org) AND (@mgr
                OR NOT EXISTS (SELECT 1 FROM work_items w WHERE w.external_item_id = d.entity_id AND w.org_id = @org)
                OR EXISTS (SELECT 1 FROM work_items w WHERE w.external_item_id = d.entity_id AND w.org_id = @org AND (w.owner_id = @me OR w.owner_id IS NULL))))
+              AND NOT EXISTS (SELECT 1 FROM work_items w WHERE w.external_item_id = d.entity_id AND w.org_id = @org AND w.private AND w.owner_id IS DISTINCT FROM @me)
             OR (d.entity_type = 'PlanEvent' AND EXISTS (SELECT 1 FROM plan_events e JOIN work_items w ON w.id = e.work_item_id
-               WHERE e.id = d.entity_id AND e.org_id = @org AND (@mgr OR w.owner_id = @me OR w.owner_id IS NULL)))
+               WHERE e.id = d.entity_id AND e.org_id = @org AND (@mgr OR w.owner_id = @me OR w.owner_id IS NULL) AND (NOT w.private OR w.owner_id = @me)))
           )
         ),
         fts AS (

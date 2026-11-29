@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Connection } from '../api/sources'
 import { connectionState } from './connections'
-import { callbackOutcome, canAddAnother, groupOrder, isSampleOnly, linkify, orgInstances, scopeGroups, sourceTile, tileChip, tileState, twentyKeysUrl, userInstances } from './gallery'
+import { accountName, callbackOutcome, canAddAnother, groupOrder, isSampleOnly, linkify, orgInstances, scopeGroups, sourceTile, stripEntries, tileChip, tileState, twentyKeysUrl, userInstances } from './gallery'
 import { provider, status } from '../test/fixtures'
 
 const conn = (over: Partial<Connection> = {}): Connection => ({
@@ -102,5 +102,49 @@ describe('scopeGroups', () => {
     expect(scopeGroups.mine).toEqual(['chatbots', 'yours'])
     expect(scopeGroups.org).toEqual(['company', 'apps'])
     expect([...scopeGroups.mine, ...scopeGroups.org].sort()).toEqual([...groupOrder(false)].sort())
+  })
+})
+
+describe('several Google accounts', () => {
+  const zero = { received: 0, created: 0, linked: 0, ignored: 0, calendar: 0 }
+  const two = status({
+    status: 'needsAttention',
+    accounts: [
+      { connectionId: 'w', displayName: 'maya@halden.example', label: 'Work', private: false, status: 'active', lastSyncAt: null, error: null, today: zero },
+      { connectionId: 'p', displayName: 'maya@gmail.com', label: 'Personal', private: true, status: 'needsAttention', lastSyncAt: null, error: 'reconnect', today: zero },
+    ],
+  })
+
+  it('makes one instance per account, each with its own state, label and privacy', () => {
+    const list = userInstances({ info: provider(), status: two, state: connectionState(two) })
+    expect(list.map((i) => [i.id, i.state, i.account?.label, i.account?.private])).toEqual([
+      ['w', 'connected', 'Work', false],
+      ['p', 'needsAttention', 'Personal', true],
+    ])
+    expect(accountName(list[1]!)).toBe('Personal · maya@gmail.com')
+  })
+
+  it('gives Today’s strip one entry per account, so the one to reconnect is named', () => {
+    const entries = stripEntries([two, status({ provider: 'slack', accounts: null })])
+    expect(entries.map((e) => [e.key, e.source.status, e.account?.displayName ?? null])).toEqual([
+      ['gmail:w', 'active', 'maya@halden.example'],
+      ['gmail:p', 'needsAttention', 'maya@gmail.com'],
+      ['slack', 'active', null],
+    ])
+  })
+
+  it('a sample mailbox beside a real account is its own instance, badged Sample, and the tile is not sample-only', () => {
+    const withSample = status({
+      sampleConnectionId: 's',
+      accounts: [
+        { connectionId: 'w', displayName: 'maya@halden.example', label: 'Work', private: false, status: 'active', lastSyncAt: null, error: null, today: zero },
+        { connectionId: 's', displayName: 'Sample mailbox', label: 'Sample', private: false, status: 'active', lastSyncAt: null, error: null, today: zero, sample: true },
+      ],
+    })
+    const row = { info: provider(), status: withSample, state: connectionState(withSample) }
+    const list = userInstances(row)
+    expect(list.map((i) => [i.id, !!i.sample])).toEqual([['w', false], ['s', true]])
+    expect(sourceTile(row, list, 'yours').sample).toBe(false)
+    expect(stripEntries([withSample]).map((e) => !!e.source.sample)).toEqual([false, true])
   })
 })

@@ -6,8 +6,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kept.Api.Intake;
 
-/// <summary>A source chip: where a task came from, with its deep link.</summary>
-public sealed record SourceChipDto(string Provider, string? Title, string? Url, bool External = true);
+/// <summary>A source chip: where a task came from, with its deep link. Account: the person's label of the account it came through, when they have several.</summary>
+public sealed record SourceChipDto(string Provider, string? Title, string? Url, bool External = true, string? Account = null);
 
 /// <summary>The work intake created or linked, when the person may see it (their own, or an unassigned mission).</summary>
 /// <param name="PlannedAt">When its next planned block starts (now or later), for "planned at 11:30"; null when not planned.</param>
@@ -65,6 +65,7 @@ public sealed class IncomingQueries(KeptDbContext db, TimeProvider clock)
         var workIds = rows.Where(r => r.WorkItemId != null).Select(r => r.WorkItemId!.Value).Distinct().ToList();
         var work = await db.WorkItems.AsNoTracking().Where(w => workIds.Contains(w.Id)).ToDictionaryAsync(w => w.Id, ct);
         var sources = await SourcesAsync(workIds, ct);
+        var labels = await Kept.Api.Sources.ConnectionPrivacy.LabelsAsync(db, [.. rows.Where(r => r.ConnectionId != null).Select(r => r.ConnectionId!.Value).Distinct()], ct);
         var now = clock.GetUtcNow();
         var planned = (await db.ScheduledBlocks.AsNoTracking().Where(b => b.WorkItemId != null && workIds.Contains(b.WorkItemId.Value) && b.End > now)
                 .GroupBy(b => b.WorkItemId!.Value).Select(g => new { Id = g.Key, Start = g.Min(b => b.Start) }).ToListAsync(ct))
@@ -79,7 +80,7 @@ public sealed class IncomingQueries(KeptDbContext db, TimeProvider clock)
                 mine ? new IncomingWorkDto(item!.Id, item.Title, item.Status, item.OwnerId, item.TargetAt, item.DeadlineAt, item.TriggerEventId is not null,
                     planned.TryGetValue(item.Id, out var at) ? at : null) : null,
                 item is not null && !mine,
-                mine ? sources.GetValueOrDefault(item!.Id, []) : Chip(r),
+                mine ? sources.GetValueOrDefault(item!.Id, []) : Chip(r, labels),
                 r.SuggestDone && mine && item!.Status == WorkStatus.Open,
                 r.Feedback);
         })];
@@ -88,11 +89,16 @@ public sealed class IncomingQueries(KeptDbContext db, TimeProvider clock)
     /// <summary>Each task's source chips, one per provider item, oldest first.</summary>
     public async Task<Dictionary<Guid, List<SourceChipDto>>> SourcesAsync(IReadOnlyCollection<Guid> workItemIds, CancellationToken ct)
     {
-        var rows = await db.WorkItemSources.AsNoTracking().Where(s => workItemIds.Contains(s.WorkItemId)).OrderBy(s => s.AddedAt).ToListAsync(ct);
-        return rows.GroupBy(s => s.WorkItemId).ToDictionary(g => g.Key, g => g.Select(s => new SourceChipDto(s.Provider, s.Title, s.Url)).ToList());
+        var rows = await db.WorkItemSources.AsNoTracking().Where(s => workItemIds.Contains(s.WorkItemId)).OrderBy(s => s.AddedAt)
+            .Select(s => new { s.WorkItemId, s.Provider, s.Title, s.Url, ConnectionId = db.IncomingSignals.Where(x => x.Id == s.SignalId).Select(x => x.ConnectionId).FirstOrDefault() })
+            .ToListAsync(ct);
+        var labels = await Kept.Api.Sources.ConnectionPrivacy.LabelsAsync(db, [.. rows.Where(r => r.ConnectionId != null).Select(r => r.ConnectionId!.Value).Distinct()], ct);
+        return rows.GroupBy(s => s.WorkItemId).ToDictionary(g => g.Key, g => g.Select(s => new SourceChipDto(s.Provider, s.Title, s.Url,
+            Account: s.ConnectionId is { } c ? labels.GetValueOrDefault(c) : null)).ToList());
     }
 
-    private static List<SourceChipDto> Chip(IncomingSignal r) => [new SourceChipDto(r.Provider, r.Title, r.Url)];
+    private static List<SourceChipDto> Chip(IncomingSignal r, Dictionary<Guid, string> labels) =>
+        [new SourceChipDto(r.Provider, r.Title, r.Url, Account: r.ConnectionId is { } c ? labels.GetValueOrDefault(c) : null)];
 
     /// <summary>The start of the person's day, in UTC.</summary>
     public static DateTimeOffset StartOfToday(Actor me, TimeProvider clock) =>

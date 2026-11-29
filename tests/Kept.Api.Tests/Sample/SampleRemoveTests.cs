@@ -109,6 +109,24 @@ public sealed class SampleBesideRealTests(KeptApiFactory factory) : IClassFixtur
             .Single(s => s.GetProperty("provider").GetString() == "gmail");
         Assert.False(source.GetProperty("sample").GetBoolean());
         Assert.Equal(gmail.Single(c => c.IsSample).Id, source.GetProperty("sampleConnectionId").GetGuid());
+        // Two accounts: her real one (labelled from its address) and the sample one, labelled Sample, each its own.
+        var accounts = source.GetProperty("accounts").EnumerateArray()
+            .Select(a => (a.GetProperty("displayName").GetString(), a.GetProperty("label").GetString(), a.GetProperty("sample").GetBoolean())).ToList();
+        Assert.Equal([("noa.real@example.com", "Work", false), ("Sample mailbox", "Sample", true)], accounts.OrderBy(a => a.Item3).ToList());
+
+        // Marking the sample account Private changes the sample calendar with it, and never her real account.
+        var sampleGmail = gmail.Single(c => c.IsSample).Id;
+        Assert.Equal(HttpStatusCode.OK, (await noa.PatchAsJsonAsync($"/api/connections/{sampleGmail}", new { @private = true }, Ct)).StatusCode);
+        await _host.AsOrgAsync(async (_, db) =>
+        {
+            var google = await db.Connections.Where(c => c.UserId == noaId && (c.Provider == "gmail" || c.Provider == "google-calendar")).ToListAsync(Ct);
+            Assert.All(google.Where(c => c.IsSample), c => Assert.True(c.Private));
+            Assert.All(google.Where(c => !c.IsSample), c => Assert.False(c.Private));
+            // Work the sample mailbox created follows the switch: privacy rules apply to sample work too.
+            var created = await db.IncomingSignals.Where(s => s.ConnectionId == sampleGmail && s.Outcome == Kept.Core.Intake.IntakeOutcome.Created && s.WorkItemId != null)
+                .Select(s => s.WorkItemId!.Value).ToListAsync(Ct);
+            Assert.All(await db.WorkItems.Where(w => created.Contains(w.Id)).ToListAsync(Ct), w => Assert.True(w.Private));
+        });
 
         var signalsBefore = await _host.AsOrgAsync(async (_, db) => await db.IncomingSignals.CountAsync(s => s.UserId == noaId && s.Provider != "gmail", Ct));
         var removed = await SourcesHost.Json(await noa.DeleteAsync("/api/sample-data?provider=gmail", Ct));

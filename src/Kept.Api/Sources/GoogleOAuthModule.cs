@@ -15,14 +15,19 @@ using Microsoft.Extensions.Options;
 
 namespace Kept.Api.Sources;
 
-/// <summary>calendar: the person's Google Calendar. gmail: their own work mailbox, after consent. sharedInbox: an org mailbox (admin).</summary>
+/// <summary>calendar: the person's Google Calendar. gmail: their own mailbox, after consent. sharedInbox: an org mailbox (admin).</summary>
 /// <param name="ReturnTo">Where the callback sends the browser back to; see <see cref="OAuthReturn"/>.</param>
-public sealed record GoogleStartRequest(string? Product, bool Consent, string? ReturnTo = null);
+/// <param name="Account">Reconnect this account: Google's sign-in starts on it.</param>
+/// <param name="Another">Add another account (work and personal): Google's sign-in starts on its account chooser, not on the Kept email.</param>
+public sealed record GoogleStartRequest(string? Product, bool Consent, string? ReturnTo = null, string? Account = null, bool Another = false);
 
 /// <summary>
 /// Google OAuth, read-only and incremental: each person connects their own calendar and, after the consent screen,
 /// their own mailbox. Nobody can connect a mailbox for someone else: the connection always belongs to whoever started
 /// the flow in their own browser. An admin connects shared inboxes (support@) for the org.
+/// A person may connect several Google accounts (work and personal): connections are matched by the account Google
+/// signed in, so the same account again is a reconnect (its tokens are replaced) and a different one is a new
+/// connection beside it. A new one is labelled Work or Personal from its address, and a personal one starts Private.
 /// </summary>
 public sealed class GoogleOAuthModule : IEndpointModule
 {
@@ -66,8 +71,10 @@ public sealed class GoogleOAuthModule : IEndpointModule
                 MaxAge = TimeSpan.FromMinutes(15),
             });
 
+            // Google's sign-in starts on the account being reconnected, else the Kept email; "Add another" shows the chooser.
             var email = await db.Users.Where(u => u.Id == me.Id).Select(u => u.Email).SingleAsync();
-            var url = google.AuthorizeUrl(state, Scopes(product), RedirectUri(http, options.Value), product == "sharedInbox" ? null : email);
+            var hint = product == "sharedInbox" || request.Another ? null : request.Account is { Length: > 0 and <= 320 } account ? account.Trim() : email;
+            var url = google.AuthorizeUrl(state, Scopes(product), RedirectUri(http, options.Value), hint);
             return Results.Ok(new { url });
         }).RequireAuthorization();
 
@@ -127,7 +134,8 @@ public sealed class GoogleOAuthModule : IEndpointModule
             var shared = provider == Providers.SharedGmail;
             var connection = shared
                 ? await db.Connections.FirstOrDefaultAsync(c => c.Provider == provider && c.Scope == ConnectionScope.Org && c.DisplayName == account, ct)
-                : await db.Connections.FirstOrDefaultAsync(c => c.Provider == provider && c.UserId == user.Id && !c.IsSample, ct);
+                // The same account is a reconnect; another account of the same person is a connection of its own. A sample source never is.
+                : await db.Connections.FirstOrDefaultAsync(c => c.Provider == provider && c.UserId == user.Id && c.DisplayName == account && !c.IsSample, ct);
             var previous = connection?.CredentialsCiphertext is { } cipher ? GoogleCredentials.FromJson(secrets.Unprotect(cipher)) : null;
             var refresh = token.RefreshToken ?? previous?.RefreshToken;
             if (refresh is null) return Results.Redirect(OAuthReturn.To(back, "google=failed"));
@@ -144,6 +152,16 @@ public sealed class GoogleOAuthModule : IEndpointModule
                     DisplayName = account,
                     ConnectedAt = now,
                 };
+                if (!shared)
+                {
+                    // The same account's other connection (its calendar, its mailbox) already says what it is.
+                    var sibling = await db.Connections.AsNoTracking()
+                        .Where(c => c.UserId == user.Id && c.DisplayName == account && (c.Provider == Providers.Gmail || c.Provider == Providers.GoogleCalendar))
+                        .Select(c => new { c.Label, c.Private }).FirstOrDefaultAsync(ct);
+                    connection.Label = sibling?.Label ?? AccountLabels.Guess(account);
+                    connection.Private = sibling?.Private ?? AccountLabels.IsPersonalDomain(account);
+                }
+
                 db.Connections.Add(connection);
             }
 

@@ -12,9 +12,10 @@ import SampleBadge from './sample/SampleBadge.vue'
 const props = defineProps<{ source: Source }>()
 const { t } = useI18n()
 
+// "Email · Personal" when the person has several Google accounts.
 const label = computed(() => {
   const { key, values } = sourceLabel(props.source)
-  return t(key, values)
+  return props.source.account ? `${t(key, values)} · ${props.source.account}` : t(key, values)
 })
 const icon = computed<IconName>(() => {
   switch (props.source.kind) {

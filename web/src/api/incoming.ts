@@ -31,6 +31,8 @@ export interface SourceChip {
   title: string | null
   url: string | null
   external: true
+  /** The account it came through ("Work", "Personal"), when the person has several. */
+  account?: string | null
 }
 
 export interface IncomingWork {
@@ -126,10 +128,32 @@ export interface SourceStatus {
   /** Today's signals for the person, by what intake did. */
   today: SourceCounts
   openTasks: number
+  /** The person's own connections of it: a Google source may have several (work and personal). */
+  accounts?: SourceAccount[] | null
   /** The connection shown is a sample source. */
   sample?: boolean
   /** The real one is connected and a sample one is still beside it: offer to remove the sample. */
   sampleConnectionId?: string | null
+}
+
+/**
+ * One of the person's own connections of a source. Status needsAttention: sign in to it again; error "reconnect" means
+ * Google ended the grant (revoked, or an External app in Testing after 7 days).
+ */
+export interface SourceAccount {
+  connectionId: string
+  /** The account: a Google connection's email. */
+  displayName: string
+  /** The person's own name for it: "Work", "Personal". */
+  label: string | null
+  /** What comes through it is the person's alone: others see only busy time. */
+  private: boolean
+  status: 'active' | 'needsAttention' | 'disconnected'
+  lastSyncAt: string | null
+  error: string | null
+  today: SourceCounts
+  /** A sample source ("Try with sample data"): its own connection beside any real account, labelled Sample. */
+  sample?: boolean
 }
 
 /** A manager sees only whether each person connected each personal source. */

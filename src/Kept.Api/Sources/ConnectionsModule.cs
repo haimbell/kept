@@ -24,12 +24,29 @@ public sealed record ConnectionDto(
     DateTimeOffset? LastSyncedAt,
     string? LastError,
     TwentySettingsDto? Twenty,
+    string? Label = null,
+    bool Private = false,
     bool Sample = false);
+
+/// <summary>
+/// A person's change to their own account: its label ("Work", "Personal", "Side project") and whether it is Private.
+/// Applies to the account's Gmail and Calendar together. Omitted fields stay as they are.
+/// </summary>
+public sealed record ConnectionUpdate(string? Label = null, bool? Private = null);
 
 /// <summary>Twenty's settings for the admin; the API key is never sent back.</summary>
 /// <param name="TierField">The field the admin chose; null when Kept detects it.</param>
 /// <param name="DetectedTierField">What the last sync detected while <paramref name="TierField"/> is null; null when the CRM has no tier field.</param>
-public sealed record TwentySettingsDto(string BaseUrl, string? TierField, IReadOnlyDictionary<string, string>? TierMap, string? DetectedTierField);
+/// <param name="Tasks">Whether Twenty tasks become work in Kept, and what the last read found.</param>
+public sealed record TwentySettingsDto(string BaseUrl, string? TierField, IReadOnlyDictionary<string, string>? TierMap, string? DetectedTierField, TwentyTasksDto Tasks);
+
+/// <summary>Twenty tasks for the admin. The counts are null until tasks were read (or while tasks are off).</summary>
+/// <param name="Open">Open tasks found in the workspace, assigned or not.</param>
+/// <param name="Assigned">Of those, the ones assigned to people in Kept: each is that person's work.</param>
+/// <param name="Error">Why the last tasks read failed; clients still synced.</param>
+public sealed record TwentyTasksDto(bool Enabled, int? Open, int? Assigned, DateTimeOffset? ReadAt, string? Error);
+
+public sealed record TwentyTasksInput(bool Enabled);
 
 public sealed record WebhookDto(Guid PolicyId, string Name, string Path, PolicyStatus Status);
 
@@ -45,7 +62,8 @@ public sealed record ConnectionsDto(
     IReadOnlyList<WebhookDto> Webhooks,
     IReadOnlyList<PersonSourcesDto> People);
 
-public sealed record TwentyInput(string? BaseUrl, string? ApiKey, string? TierField, Dictionary<string, string>? TierMap);
+/// <param name="Tasks">Tasks on or off; null keeps what was set (on for a new connection).</param>
+public sealed record TwentyInput(string? BaseUrl, string? ApiKey, string? TierField, Dictionary<string, string>? TierMap, bool? Tasks = null);
 
 /// <summary>
 /// <c>/api/connections</c>: the person's own connections (calendar, mailbox), the org's (CRM, shared inbox,
@@ -66,7 +84,8 @@ public sealed class ConnectionsModule : IEndpointModule
             ConnectionDto Dto(Connection c, bool details) => new(
                 c.Id, c.Provider, c.Scope, c.DisplayName, c.Status, c.ConnectedAt, c.LastSyncedAt,
                 details ? errors.GetValueOrDefault(c.Id) : null,
-                details && c.Provider == Providers.Twenty && c.CredentialsCiphertext is { } cipher ? TwentyDto(protector.Unprotect(cipher)) : null, c.IsSample);
+                details && c.Provider == Providers.Twenty && c.CredentialsCiphertext is { } cipher ? TwentyDto(protector.Unprotect(cipher), c.SyncCursor) : null,
+                c.Label, c.Private, c.IsSample);
 
             var mine = all.Where(c => c.Scope == ConnectionScope.User && c.UserId == me.Id).Select(c => Dto(c, true)).ToList();
             var org = all.Where(c => c.Scope == ConnectionScope.Org).Select(c => Dto(c, me.IsAdmin)).ToList();
@@ -129,6 +148,45 @@ public sealed class ConnectionsModule : IEndpointModule
             return Results.NoContent();
         });
 
+        // The owner names their account and marks it Private; the account's other connection (Gmail and Calendar) follows.
+        group.MapPatch("/{id:guid}", async (Guid id, ConnectionUpdate input, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
+        {
+            var me = await Actor.LoadAsync(p, users, db);
+            var connection = await db.Connections.SingleOrDefaultAsync(c => c.Id == id, ct);
+            if (connection is null) return Results.NotFound();
+            if (connection.Scope != ConnectionScope.User || connection.UserId != me.Id) return Results.Forbid();
+            if (!ConnectionPrivacy.IsGoogleAccount(connection))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["id"] = ["Only a Google account has a label and a Private switch."] });
+            }
+
+            if (input.Label is not null && AccountLabels.Clean(input.Label) is null)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["label"] = ["Give the account a name, e.g. Work or Personal."] });
+            }
+
+            // The sample calendar and mailbox are one sample account, apart from any real one.
+            var account = await db.Connections
+                .Where(c => c.UserId == me.Id && c.IsSample == connection.IsSample && (connection.IsSample || c.DisplayName == connection.DisplayName)
+                    && (c.Provider == Providers.Gmail || c.Provider == Providers.GoogleCalendar))
+                .ToListAsync(ct);
+            foreach (var c in account)
+            {
+                if (input.Label is not null) c.Label = AccountLabels.Clean(input.Label);
+                if (input.Private is { } priv) c.Private = priv;
+            }
+
+            await db.SaveChangesAsync(ct);
+            if (input.Private is { } isPrivate)
+            {
+                // Work already created from the account follows the switch.
+                await ConnectionPrivacy.ApplyAsync(db, [.. account.Select(c => c.Id)], isPrivate, ct);
+            }
+
+            return Results.Ok(new ConnectionDto(connection.Id, connection.Provider, connection.Scope, connection.DisplayName, connection.Status, connection.ConnectedAt,
+                connection.LastSyncedAt, null, null, connection.Label, connection.Private, connection.IsSample));
+        });
+
         group.MapPost("/{id:guid}/sync", async (Guid id, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, SyncService sync, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(p, users, db);
@@ -158,7 +216,8 @@ public sealed class ConnectionsModule : IEndpointModule
             if (tierField?.Length > 100) errors["tierField"] = ["Use the field's API name, at most 100 characters, or leave it empty."];
             if (errors.Count > 0) return Results.ValidationProblem(errors);
 
-            var settings = new TwentySettings(baseUrl, apiKey!, tierField, input.TierMap is { Count: > 0 } map ? map : null, previous?.DetectedTierField);
+            var settings = new TwentySettings(baseUrl, apiKey!, tierField, input.TierMap is { Count: > 0 } map ? map : null, previous?.DetectedTierField,
+                input.Tasks ?? previous?.TasksEnabled ?? true);
             if (existing is null)
             {
                 existing = new Connection { Provider = Providers.Twenty, Scope = ConnectionScope.Org, ConnectedById = me.Id, DisplayName = "Twenty CRM", ConnectedAt = clock.GetUtcNow() };
@@ -171,7 +230,23 @@ public sealed class ConnectionsModule : IEndpointModule
             // The first sync runs on the runner's next pass; after that it repeats on its own.
             await Schedule(db, existing.Id, clock.GetUtcNow(), ct);
             await db.SaveChangesAsync(ct);
-            return Results.Ok(new ConnectionDto(existing.Id, existing.Provider, existing.Scope, existing.DisplayName, existing.Status, existing.ConnectedAt, existing.LastSyncedAt, null, TwentyDto(settings.ToJson())));
+            return Results.Ok(new ConnectionDto(existing.Id, existing.Provider, existing.Scope, existing.DisplayName, existing.Status, existing.ConnectedAt, existing.LastSyncedAt, null, TwentyDto(settings.ToJson(), null)));
+        });
+
+        // Tasks on or off for the org, without touching the key or the tier field. Turning them on reads them at once.
+        group.MapPut("/twenty/tasks", async (TwentyTasksInput input, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, ISecretProtector protector, TimeProvider clock, CancellationToken ct) =>
+        {
+            var me = await Actor.LoadAsync(p, users, db);
+            if (!me.IsAdmin) return Results.Forbid();
+            // The real CRM's tasks: the sample CRM has none.
+            var existing = await db.Connections.FirstOrDefaultAsync(c => c.Provider == Providers.Twenty && c.Status != ConnectionStatus.Disconnected && !c.IsSample, ct);
+            if (existing?.CredentialsCiphertext is not { } cipher) return Results.NotFound();
+            var settings = TwentySettings.FromJson(protector.Unprotect(cipher)) with { TasksEnabled = input.Enabled };
+            existing.CredentialsCiphertext = protector.Protect(settings.ToJson());
+            if (input.Enabled) await Schedule(db, existing.Id, clock.GetUtcNow(), ct);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new ConnectionDto(existing.Id, existing.Provider, existing.Scope, existing.DisplayName, existing.Status, existing.ConnectedAt, existing.LastSyncedAt, null,
+                TwentyDto(settings.ToJson(), existing.SyncCursor)));
         });
     }
 
@@ -192,9 +267,13 @@ public sealed class ConnectionsModule : IEndpointModule
         }
     }
 
-    private static TwentySettingsDto TwentyDto(string json)
+    private static TwentySettingsDto TwentyDto(string json, string? cursor)
     {
         var s = TwentySettings.FromJson(json);
-        return new TwentySettingsDto(s.BaseUrl, string.IsNullOrWhiteSpace(s.TierField) ? null : s.TierField, s.TierMap, string.IsNullOrWhiteSpace(s.TierField) ? s.DetectedTierField : null);
+        var state = TwentySyncState.Parse(cursor);
+        var tasks = s.TasksEnabled
+            ? new TwentyTasksDto(true, state.OpenTasks, state.AssignedTasks, state.TasksAt, state.TasksError)
+            : new TwentyTasksDto(false, null, null, null, null);
+        return new TwentySettingsDto(s.BaseUrl, string.IsNullOrWhiteSpace(s.TierField) ? null : s.TierField, s.TierMap, string.IsNullOrWhiteSpace(s.TierField) ? s.DetectedTierField : null, tasks);
     }
 }

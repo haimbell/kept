@@ -76,11 +76,13 @@ public static class MailThreads
     /// <param name="mailbox">The mailbox's own address (the person's, or support@ for a shared inbox).</param>
     /// <param name="orgDomains">The organisation's own email domains: mail from them is ours, not a client's.</param>
     /// <param name="isTrigger">Whether a sender counts: a client by tier or CRM, or a policy's sender filter.</param>
-    public static MailThreadState Evaluate(IReadOnlyList<MailMessage> messages, string mailbox, IReadOnlySet<string> orgDomains, Func<string, bool> isTrigger)
+    /// <param name="alsoMe">The person's other addresses (their other Google account): a reply from either is theirs.</param>
+    public static MailThreadState Evaluate(IReadOnlyList<MailMessage> messages, string mailbox, IReadOnlySet<string> orgDomains, Func<string, bool> isTrigger,
+        IReadOnlyCollection<string>? alsoMe = null)
     {
         var ordered = messages.OrderBy(m => m.At).ToList();
         var me = mailbox.ToLowerInvariant();
-        bool Ours(MailMessage m) => m.From.Email == me || orgDomains.Contains(m.From.Domain);
+        bool Ours(MailMessage m) => m.From.Email == me || orgDomains.Contains(m.From.Domain) || (alsoMe?.Contains(m.From.Email) ?? false);
 
         var lastReply = ordered.LastOrDefault(Ours);
         var afterReply = lastReply is null ? ordered : ordered.Where(m => m.At > lastReply.At).ToList();

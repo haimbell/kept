@@ -96,9 +96,43 @@ export interface Connection {
   lastSyncedAt: string | null
   lastError: string | null
   /** tierField: the admin's pick, null when Kept detects it (detectedTierField; null there too: the CRM has none). */
-  twenty: { baseUrl: string; tierField: string | null; tierMap: Record<string, string> | null; detectedTierField: string | null } | null
+  twenty: {
+    baseUrl: string
+    tierField: string | null
+    tierMap: Record<string, string> | null
+    detectedTierField: string | null
+    tasks: TwentyTasks
+  } | null
+  /** A Google account's name ("Work", "Personal"); null for other connections. */
+  label?: string | null
+  /** What comes through it is the person's alone: others see only busy time. */
+  private?: boolean
   /** A sample source ("Try with sample data"): shown with a Sample badge. */
   sample?: boolean
+}
+
+/** A person's change to their own Google account (its Gmail and Calendar together). */
+export interface ConnectionUpdate {
+  label?: string
+  private?: boolean
+}
+
+/** Which Google account to sign in to: the one to reconnect, or another one (Google's account chooser). */
+export interface ConnectOptions {
+  account?: string
+  another?: boolean
+}
+
+/** Twenty tasks for the admin: on or off for the org, and what the last read found (null until tasks were read). */
+export interface TwentyTasks {
+  enabled: boolean
+  /** Open tasks in the workspace, assigned or not. */
+  open: number | null
+  /** Of those, the ones assigned to people in Kept: each is that person's work. */
+  assigned: number | null
+  readAt: string | null
+  /** Why the last tasks read failed; clients still synced. */
+  error: string | null
 }
 
 export interface WebhookKey {
@@ -123,6 +157,8 @@ export interface TwentyInput {
   /** Empty: Kept finds it, and a CRM without one is fine. */
   tierField?: string | null
   tierMap?: Record<string, string> | null
+  /** Tasks on or off; left out keeps what was set (on for a new connection). */
+  tasks?: boolean
 }
 
 export const sourcesApi = {
@@ -132,11 +168,19 @@ export const sourcesApi = {
    * Starts the provider's sign-in; the caller sends the browser to the returned URL. returnTo is where the callback
    * lands afterwards (Settings → Connections when left out); the server honours only its own allow-list.
    */
-  connect: (info: Pick<ProviderInfo, 'connect'>, consent: boolean, returnTo?: string) => {
+  connect: (info: Pick<ProviderInfo, 'connect'>, consent: boolean, returnTo?: string, options: ConnectOptions = {}) => {
     if (!info.connect) throw new Error('This source has no sign-in flow.')
-    return request<{ url: string }>('POST', info.connect.path, { ...(info.connect.body ?? {}), consent, ...(returnTo ? { returnTo } : {}) })
+    return request<{ url: string }>('POST', info.connect.path, {
+      ...(info.connect.body ?? {}),
+      consent,
+      ...(returnTo ? { returnTo } : {}),
+      ...(options.account ? { account: options.account } : {}),
+      ...(options.another ? { another: true } : {}),
+    })
   },
+  update: (connectionId: string, update: ConnectionUpdate) => request<Connection>('PATCH', `/api/connections/${connectionId}`, update),
   sync: (connectionId: string) => request<{ error: string | null }>('POST', `/api/connections/${connectionId}/sync`),
   disconnect: (connectionId: string) => request<void>('DELETE', `/api/connections/${connectionId}`),
   twenty: (input: TwentyInput) => request<Connection>('PUT', '/api/connections/twenty', input),
+  twentyTasks: (enabled: boolean) => request<Connection>('PUT', '/api/connections/twenty/tasks', { enabled }),
 }

@@ -76,6 +76,29 @@ describe('SourcePanel', () => {
     expect(text(await render(SourcePanel, { info: { ...shared, multiple: false }, instances: two.slice(0, 1), now }))).not.toContain('Add another')
   })
 
+  it('shows each Google account with its label and Private switch, reconnects that account, and offers another account', async () => {
+    const zero = { received: 0, created: 0, linked: 0, ignored: 0, calendar: 0 }
+    const s = status({
+      accounts: [
+        { connectionId: 'w', displayName: 'maya@halden.example', label: 'Work', private: false, status: 'active', lastSyncAt: '2026-12-03T08:36:00Z', error: null, today: zero },
+        { connectionId: 'p', displayName: 'maya@gmail.com', label: 'Personal', private: true, status: 'needsAttention', lastSyncAt: null, error: 'reconnect', today: zero },
+      ],
+    })
+    const info = provider({ multiple: true })
+    const html = await render(SourcePanel, { info, instances: instances(info, s), now })
+    const t = text(html)
+    expect(t).toContain('Work maya@halden.example')
+    expect(t).toContain('Personal maya@gmail.com Private')
+    expect(t).toContain('Google ended Kept\'s access to maya@gmail.com')
+    expect(t).toContain('Only you see what comes from this account')
+    expect(t).not.toContain('Last error: reconnect')
+    expect(html).toMatch(/type="checkbox"[^>]*checked/)
+    // Reconnect goes through consent, for that account; Add another account opens Google's chooser.
+    expect(html).toMatch(/href="\/settings-consent\?provider=gmail&amp;account=maya(?:%40|@)gmail.com"[^>]*>\s*Reconnect maya@gmail.com/)
+    expect(html).toMatch(/href="\/settings-consent\?provider=gmail&amp;another=1"[^>]*>\s*Add another account/)
+    expect(html.match(/Sync now/g)).toHaveLength(1)
+  })
+
   it('renders in Hebrew from the catalog’s Hebrew text', async () => {
     const t = text(await render(SourcePanel, { info: provider(), instances: instances(), now }, 'he'))
     expect(t).toContain('Read-only · client threads only (he)')

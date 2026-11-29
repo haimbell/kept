@@ -9,6 +9,8 @@ import { speak } from '../../lib/readAloud'
 import { formatMinutes, formatTime, todayIn } from '../../lib/time'
 import Icon from '../Icon.vue'
 import SourceChip from '../SourceChip.vue'
+import SampleLinkChip from '../sample/SampleLinkChip.vue'
+import { isSampleUrl } from '../../lib/sample'
 
 /**
  * The block panel (design: Block): what the task is, where it came from, why it sits here and what happened to it,
@@ -205,7 +207,8 @@ function readRecap() {
         <span v-else-if="panel.startedAt" class="chip due">{{ t('task.startedAt', { time: time(panel.startedAt) }) }}</span>
         <button v-if="panel.canEdit" class="btn sm" :class="{ pri: !panel.mine || !!panel.startedAt }" type="button" :disabled="busy" @click="done">{{ t('today.done') }}</button>
         <button v-if="panel.mine" class="btn sm" type="button" :disabled="busy" @click="emit('move', panel)">{{ t('task.move') }}</button>
-        <a v-if="openSource" class="btn sm" :href="openSource.url!" target="_blank" rel="noopener noreferrer">{{ sourceButton }} ↗</a>
+        <SampleLinkChip v-if="openSource && isSampleUrl(openSource.url)" />
+        <a v-else-if="openSource" class="btn sm" :href="openSource.url!" target="_blank" rel="noopener noreferrer">{{ sourceButton }} ↗</a>
       </div>
       <p v-if="error" class="error s" role="alert">{{ error }}</p>
       <!-- The page puts the block's time fields here (today/TimeEdit) when a block on the calendar opened the panel. -->
@@ -248,7 +251,10 @@ function readRecap() {
           </li>
         </ul>
         <div v-if="recap?.sources.length" class="src">
-          <a v-for="(s, i) in recap.sources" :key="i" :href="s.url ?? undefined" target="_blank" rel="noopener noreferrer">{{ s.label }}</a>
+          <template v-for="(s, i) in recap.sources" :key="i">
+            <SampleLinkChip v-if="isSampleUrl(s.url)" :label="s.label" />
+            <a v-else :href="s.url ?? undefined" target="_blank" rel="noopener noreferrer">{{ s.label }}</a>
+          </template>
         </div>
         <p v-if="!recap" class="s">{{ t('task.recapHint') }}</p>
       </section>

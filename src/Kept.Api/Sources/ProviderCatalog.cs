@@ -152,7 +152,7 @@ public sealed class ProviderCatalog : IServiceModule
                 new("Create, change or answer any event", "יוצר, משנה או עונה על אירוע"),
                 new("Read descriptions or attachments", "קורא תיאורים או קבצים מצורפים"),
             ],
-            [ReadOnly], new ProviderConnect("/api/connections/google/start", new Dictionary<string, string> { ["product"] = "calendar" }), "google"),
+            [ReadOnly], new ProviderConnect("/api/connections/google/start", new Dictionary<string, string> { ["product"] = "calendar" }), "google", Multiple: true),
         new(Providers.Gmail, new("Gmail", "Gmail"), "email",
             new("Read-only · client threads only", "קריאה בלבד · רק שרשורים מלקוחות"),
             [
@@ -166,7 +166,7 @@ public sealed class ProviderCatalog : IServiceModule
                 new("Send, delete or change any email", "שולח, מוחק או משנה דואר כלשהו"),
             ],
             [ReadOnly, new(new("Who is a client", "מי לקוח"), new("Contacts and company domains in the CRM", "אנשי קשר ודומיינים של חברות ב-CRM"))],
-            new ProviderConnect("/api/connections/google/start", new Dictionary<string, string> { ["product"] = "gmail" }), "google"),
+            new ProviderConnect("/api/connections/google/start", new Dictionary<string, string> { ["product"] = "gmail" }), "google", Multiple: true),
         new(Providers.SharedGmail, new("Shared inbox", "תיבה משותפת"), "inbox",
             new("Team assignment by response policy", "שיוך לצוות לפי מדיניות תגובה"),
             [new("Sender, subject and time of threads, and whether the team replied", "שולח, נושא ושעה של שרשורים, והאם הצוות ענה")],

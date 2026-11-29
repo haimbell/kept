@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { loc, type ProviderInfo } from '../../api/sources'
+import { loc, type ConnectionUpdate, type ConnectOptions, type ProviderInfo } from '../../api/sources'
 import { ago, connectAction, stateChip } from '../../lib/connections'
 import { canAddAnother, type Instance } from '../../lib/gallery'
 import SampleBadge from '../sample/SampleBadge.vue'
@@ -9,7 +9,8 @@ import SampleBadge from '../sample/SampleBadge.vue'
 /**
  * A source's drawer on Connections: every instance with its state, last sync or error, Sync now and Disconnect; the
  * next step (review and connect through consent, connect, Add another, or set up the missing app); and exactly what
- * Kept reads and never does. Admins get the app's setup in the `app` slot.
+ * Kept reads and never does. Admins get the app's setup in the `app` slot. A person's Google account also shows its
+ * label (Work, Personal; editable) and its Private switch, and "Reconnect" signs in to that same account again.
  */
 const props = withDefaults(
   defineProps<{
@@ -27,7 +28,14 @@ const props = withDefaults(
   }>(),
   { now: () => new Date(), busy: null, note: null, appName: null, canSetUp: false, sampleBeside: false },
 )
-const emit = defineEmits<{ connect: []; sync: [instance: Instance]; disconnect: [instance: Instance]; setup: []; removeSample: [] }>()
+const emit = defineEmits<{
+  connect: [options?: ConnectOptions]
+  sync: [instance: Instance]
+  disconnect: [instance: Instance]
+  update: [instance: Instance, update: ConnectionUpdate]
+  setup: []
+  removeSample: []
+}>()
 const { t, locale } = useI18n()
 
 const action = computed(() => connectAction(props.info))
@@ -35,6 +43,22 @@ const name = computed(() => loc(props.info.name, locale.value))
 const none = computed(() => props.instances.length === 0)
 const another = computed(() => canAddAnother(props.info, props.instances))
 const working = (i?: Instance) => props.busy === props.info.provider || (!!i && props.busy === i.id)
+// "Add another account" for a person's Google source; "Add another" for anything else (a shared inbox).
+const addLabel = computed(() => (props.instances.some((i) => i.account) ? t('gallery.addAccount') : t('gallery.addAnother')))
+const consentQuery = (options: ConnectOptions) => ({
+  provider: props.info.provider,
+  ...(options.another ? { another: '1' } : {}),
+  ...(options.account ? { account: options.account } : {}),
+})
+
+function rename(i: Instance, event: Event) {
+  const label = (event.target as HTMLInputElement).value.trim()
+  if (!label || label === i.account?.label) {
+    ;(event.target as HTMLInputElement).value = i.account?.label ?? ''
+    return
+  }
+  emit('update', i, { label })
+}
 </script>
 
 <template>
@@ -46,21 +70,41 @@ const working = (i?: Instance) => props.busy === props.info.provider || (!!i && 
       <ul class="instances">
         <li v-for="i in instances" :key="i.id" class="inst" :data-state="i.state">
           <div class="row">
+            <!-- A sample account is labelled Sample: the badge says it. -->
+            <span v-if="i.account?.label && !i.sample" class="chip acct">{{ i.account.label }}</span>
             <span class="t name">{{ i.name }}</span>
             <SampleBadge v-if="i.sample" />
+            <span v-if="i.account?.private" class="chip">{{ t('connections.account.privateChip') }}</span>
             <span class="chip" :class="stateChip(i.state).cls">{{ t(stateChip(i.state).key) }}</span>
           </div>
           <div class="s">
-            <template v-if="i.state === 'needsAttention'">{{ t('connections.signInAgain') }}</template>
+            <template v-if="i.state === 'needsAttention' && i.account">{{ t('connections.account.signInAgain', { account: i.name }) }}</template>
+            <template v-else-if="i.state === 'needsAttention'">{{ t('connections.signInAgain') }}</template>
             <template v-else-if="i.lastSyncAt">{{ t('connections.lastSync', { when: ago(i.lastSyncAt, now, locale) }) }}</template>
             <template v-else>{{ t('connections.firstSync') }}</template>
           </div>
-          <p v-if="i.error" class="s err" role="alert">{{ t('connections.error', { error: i.error }) }}</p>
+          <p v-if="i.error && i.error !== 'reconnect'" class="s err" role="alert">{{ t('connections.error', { error: i.error }) }}</p>
           <div v-if="i.today && i.today.received > 0" class="s">{{ t('connections.todayCounts', { received: i.today.received, created: i.today.created + i.today.linked }) }}</div>
+          <div v-if="i.account" class="account">
+            <label class="field">
+              <span class="s">{{ t('connections.account.label') }}</span>
+              <input type="text" maxlength="60" :value="i.account.label ?? ''" :disabled="working(i)"
+                :aria-label="t('connections.account.labelFor', { account: i.name })" @change="rename(i, $event)" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()" />
+            </label>
+            <label class="check">
+              <input type="checkbox" :checked="i.account.private" :disabled="working(i)" @change="emit('update', i, { private: ($event.target as HTMLInputElement).checked })" />
+              <span>{{ t('connections.account.private') }}</span>
+            </label>
+            <p class="s hint">{{ i.account.private ? t('connections.account.privateOn') : t('connections.account.privateOff') }}</p>
+          </div>
           <div class="acts">
             <template v-if="i.state === 'needsAttention'">
-              <RouterLink v-if="action === 'consent'" class="btn pri sm" :to="{ name: 'settings-consent', query: { provider: info.provider } }">{{ t('connections.reconnect') }}</RouterLink>
-              <button v-else-if="action === 'connect'" class="btn pri sm" type="button" :disabled="working(i)" @click="emit('connect')">{{ t('connections.reconnect') }}</button>
+              <RouterLink v-if="action === 'consent'" class="btn pri sm" :to="{ name: 'settings-consent', query: consentQuery({ account: i.account ? i.name : undefined }) }">
+                {{ i.account ? t('connections.account.reconnect', { account: i.name }) : t('connections.reconnect') }}
+              </RouterLink>
+              <button v-else-if="action === 'connect'" class="btn pri sm" type="button" :disabled="working(i)" @click="emit('connect', i.account ? { account: i.name } : {})">
+                {{ i.account ? t('connections.account.reconnect', { account: i.name }) : t('connections.reconnect') }}
+              </button>
             </template>
             <button v-else class="btn sm" type="button" :disabled="working(i)" @click="emit('sync', i)">{{ t('connections.syncNow') }}</button>
             <button class="btn sm" type="button" :disabled="working(i)" @click="emit('disconnect', i)">{{ t('connections.disconnect') }}</button>
@@ -77,11 +121,11 @@ const working = (i?: Instance) => props.busy === props.info.provider || (!!i && 
     <div v-if="none || another" class="next">
       <p v-if="note && none" class="s">{{ note }}</p>
       <div class="acts">
-        <RouterLink v-if="action === 'consent'" class="btn pri" :to="{ name: 'settings-consent', query: { provider: info.provider } }">
-          {{ another ? t('gallery.addAnother') : t('connections.reviewAndConnect') }}
+        <RouterLink v-if="action === 'consent'" class="btn pri" :to="{ name: 'settings-consent', query: consentQuery({ another }) }">
+          {{ another ? addLabel : t('connections.reviewAndConnect') }}
         </RouterLink>
-        <button v-else-if="action === 'connect'" class="btn pri" type="button" :disabled="working()" @click="emit('connect')">
-          {{ another ? t('gallery.addAnother') : t('connections.connect') }}
+        <button v-else-if="action === 'connect'" class="btn pri" type="button" :disabled="working()" @click="emit('connect', another ? { another: true } : {})">
+          {{ another ? addLabel : t('connections.connect') }}
         </button>
         <button v-else-if="action === 'unavailable' && canSetUp" class="btn pri" type="button" @click="emit('setup')">{{ t('connections.setUpApp', { app: appName ?? name }) }}</button>
         <span v-else-if="action === 'unavailable'" class="s">{{ t('connections.appMissing', { app: appName ?? name }) }}</span>
@@ -111,6 +155,11 @@ const working = (i?: Instance) => props.busy === props.info.provider || (!!i && 
 .row { display: flex; align-items: center; gap: 8px; }
 .name { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
 .err { color: var(--error); margin: 0; overflow-wrap: anywhere; }
+.account { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.account .field { flex-direction: row; align-items: center; gap: 8px; }
+.account .field input { inline-size: 12em; max-inline-size: 100%; }
+.account .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.account .hint { flex-basis: 100%; margin: 0; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .acts:empty, .next:empty { display: none; }
 .next .s { margin: 0 0 8px; }

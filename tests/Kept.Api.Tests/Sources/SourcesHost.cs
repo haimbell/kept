@@ -77,9 +77,11 @@ internal sealed class SourcesHost
     public Task AsOrgAsync(Func<IServiceProvider, KeptDbContext, Task> work) => AsOrgAsync<int>(async (sp, db) => { await work(sp, db); return 0; });
 
     /// <summary>Runs the Google OAuth flow in the person's own browser (their client keeps the nonce cookie).</summary>
-    public async Task<HttpResponseMessage> ConnectGoogleAsync(HttpClient client, string product, string account, bool consent = true)
+    /// <param name="another">"Add another account": Google's chooser, not the Kept email.</param>
+    /// <param name="reconnect">Reconnect this account.</param>
+    public async Task<HttpResponseMessage> ConnectGoogleAsync(HttpClient client, string product, string account, bool consent = true, bool another = false, string? reconnect = null)
     {
-        var start = await client.PostAsJsonAsync("/api/connections/google/start", new { product, consent }, Ct);
+        var start = await client.PostAsJsonAsync("/api/connections/google/start", new { product, consent, another, account = reconnect }, Ct);
         start.EnsureSuccessStatusCode();
         var url = (await start.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("url").GetString()!;
         var state = FakeGoogle.StateOf(url);

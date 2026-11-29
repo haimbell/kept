@@ -18,6 +18,7 @@
   "beside": "You connected your real {name}. The sample one is still here too.",
   "removeOne": "Remove the sample {name}",
   "link": "Sample link: there is nothing to open",
+  "noLink": "Sample · no real link",
   "counts": {
     "connections": "{n} sample source | {n} sample sources",
     "signals": "{n} incoming item | {n} incoming items",

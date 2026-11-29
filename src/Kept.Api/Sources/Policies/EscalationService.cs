@@ -35,7 +35,9 @@ public sealed class EscalationService(KeptDbContext db, PolicyPeople people, Tri
     private async Task CheckAsync(WorkItem item, TriggerEvent trigger, ResponsePolicy policy, DateTimeOffset now, CancellationToken ct)
     {
         var ownerId = item.OwnerId;
-        var managers = await people.ManagersOfAsync(ownerId is { } o ? [o] : (await people.EligibleAsync(policy, ct)).Select(u => u.Id), ct);
+        // A private task (from the owner's personal account) is theirs alone: its clock tells only them.
+        var managers = item.Private ? []
+            : await people.ManagersOfAsync(ownerId is { } o ? [o] : (await people.EligibleAsync(policy, ct)).Select(u => u.Id), ct);
         var spec = await people.ClockAsync(policy, ownerId, ct);
         var percent = policy.DeadlineMinutes == 0 ? 100 : spec.Between(trigger.OccurredAt, now) * 100 / policy.DeadlineMinutes;
         var title = item.Title;
@@ -88,7 +90,7 @@ public sealed class EscalationService(KeptDbContext db, PolicyPeople people, Tri
             return;
         }
 
-        if (item.TargetAt is { } t && now < t && await AtRiskAsync(item, t, now, ct))
+        if (!item.Private && item.TargetAt is { } t && now < t && await AtRiskAsync(item, t, now, ct))
         {
             await EscalateAsync(item, trigger, policy, ownerId.Value, managers, now, ct);
         }

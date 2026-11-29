@@ -4,6 +4,8 @@ import { useI18n } from 'vue-i18n'
 import { memberApi, type ConstantView, type TeamConstantView } from '../../api/member'
 import type { CalendarItem } from '../../lib/planCalendar'
 import { daysText, hhmm } from '../../lib/constants'
+import { isSampleUrl } from '../../lib/sample'
+import SampleLinkChip from '../sample/SampleLinkChip.vue'
 import { formatDay, formatMinutes, formatTime, minutesFrom } from '../../lib/time'
 
 /**
@@ -153,7 +155,10 @@ const other = computed(() => {
         </div>
         <button class="btn sm" type="button" :aria-label="t('task.close')" @click="emit('close')">✕</button>
       </div>
-      <div v-if="other.url" class="chips actions"><a class="btn sm" :href="other.url" target="_blank" rel="noopener noreferrer">{{ t('calendar.panel.openCalendar') }} ↗</a></div>
+      <div v-if="other.url" class="chips actions">
+        <SampleLinkChip v-if="isSampleUrl(other.url)" />
+        <a v-else class="btn sm" :href="other.url" target="_blank" rel="noopener noreferrer">{{ t('calendar.panel.openCalendar') }} ↗</a>
+      </div>
       <p v-if="other.note" class="s">{{ other.note }}</p>
       <p v-if="item.source.type === 'event' && item.source.event.kind === 'meeting'" class="s">{{ t('planEdit.meeting') }}</p>
       <slot v-if="item.source.type === 'block'" name="schedule" />

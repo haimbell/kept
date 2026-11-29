@@ -60,7 +60,7 @@ public sealed class SampleDataService(KeptDbContext db, ISecretProtector protect
         {
             // The sample clients: without them no sample email is from a client. Shared by the org; kept apart from a real CRM.
             crm = New(Providers.Twenty, ConnectionScope.Org, null, userId, now,
-                new TwentySettings(SampleCast.Link("twenty"), "sample", "tier", null).ToJson());
+                new TwentySettings(SampleCast.Link("twenty"), "sample", "tier", null, TasksEnabled: false).ToJson());
             created.Add(crm);
         }
 
@@ -217,5 +217,10 @@ public sealed class SampleDataService(KeptDbContext db, ISecretProtector protect
         CredentialsCiphertext = protector.Protect(credentials),
         ConnectedAt = now,
         IsSample = true,
+        // The sample calendar and mailbox are one account of their own, named apart from any real one; never private.
+        Label = provider is Providers.Gmail or Providers.GoogleCalendar ? SampleLabel : null,
     };
+
+    /// <summary>The account label of the sample calendar and mailbox, shown beside a real account's "Work" or "Personal".</summary>
+    public const string SampleLabel = "Sample";
 }

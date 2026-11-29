@@ -14,8 +14,8 @@ using NpgsqlTypes;
 namespace Kept.Infrastructure.Migrations;
 
 [DbContext(typeof(KeptDbContext))]
-[Migration("20261129142703_SampleSources")]
-partial class _20261129142703_SampleSources
+[Migration("20261129142222_GoogleAccounts")]
+partial class _20261129142222_GoogleAccounts
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1070,9 +1070,10 @@ partial class _20261129142703_SampleSources
                     .HasColumnType("character varying(200)")
                     .HasColumnName("display_name");
 
-                b.Property<bool>("IsSample")
-                    .HasColumnType("boolean")
-                    .HasColumnName("is_sample");
+                b.Property<string>("Label")
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)")
+                    .HasColumnName("label");
 
                 b.Property<DateTimeOffset?>("LastSyncedAt")
                     .HasColumnType("timestamp with time zone")
@@ -1081,6 +1082,10 @@ partial class _20261129142703_SampleSources
                 b.Property<Guid>("OrgId")
                     .HasColumnType("uuid")
                     .HasColumnName("org_id");
+
+                b.Property<bool>("Private")
+                    .HasColumnType("boolean")
+                    .HasColumnName("private");
 
                 b.Property<string>("Provider")
                     .IsRequired()
@@ -2760,6 +2765,10 @@ partial class _20261129142703_SampleSources
                 b.Property<Guid?>("OwnerId")
                     .HasColumnType("uuid")
                     .HasColumnName("owner_id");
+
+                b.Property<bool>("Private")
+                    .HasColumnType("boolean")
+                    .HasColumnName("private");
 
                 b.Property<int>("Rank")
                     .HasColumnType("integer")

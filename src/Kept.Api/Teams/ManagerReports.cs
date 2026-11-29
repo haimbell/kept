@@ -43,7 +43,7 @@ public static class ManagerReports
             .Take(200)
             .ToListAsync(ct);
         var taskIds = rows.Select(r => r.WorkItemId).OfType<Guid>().Distinct().ToList();
-        var tasks = await db.WorkItems.AsNoTracking().Where(i => taskIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, i => new { i.Title, i.OwnerId }, ct);
+        var tasks = await db.WorkItems.AsNoTracking().Where(i => taskIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, i => new { Title = i.Private ? WorkItem.PrivateTitle : i.Title, i.OwnerId }, ct);
         var people = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
         return [.. rows.Select(e =>
         {

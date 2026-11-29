@@ -26,6 +26,9 @@ public sealed class SyncService(
 {
     public static readonly string Owner = $"{Environment.MachineName}:{Guid.NewGuid():N}";
 
+    /// <summary>The sync error when the provider ended the grant: the connection shows "Reconnect".</summary>
+    public const string ReconnectError = "reconnect";
+
     /// <summary>Runs every due job once. Returns how many ran.</summary>
     public async Task<int> RunDueAsync(CancellationToken ct)
     {
@@ -64,15 +67,17 @@ public sealed class SyncService(
             job = await scope.ServiceProvider.GetRequiredService<JobLeases>().ClaimAsync(Owner, clock.GetUtcNow(), Lease, ct, key);
         }
 
-        return job is null ? new JobResult(false, null) : new JobResult(true, await RunClaimedAsync(job, ct));
+        return job is null ? new JobResult(false, null) : new JobResult(true, await RunClaimedAsync(job, ct, full: true));
     }
 
     private TimeSpan Lease => TimeSpan.FromMinutes(options.Value.LeaseMinutes);
 
-    private async Task<string?> RunClaimedAsync(ClaimedJob job, CancellationToken ct)
+    /// <param name="full">"Sync now": everything, the CRM's clients included, whatever their interval says.</param>
+    private async Task<string?> RunClaimedAsync(ClaimedJob job, CancellationToken ct, bool full = false)
     {
         string? error = null;
         string? provider = null;
+        var tasksPoll = false;
         var policyJob = job.Key.StartsWith("policies:", StringComparison.Ordinal);
         var notifyJob = job.Key.StartsWith("notify:", StringComparison.Ordinal);
         var morningJob = job.Key.StartsWith("morning:", StringComparison.Ordinal);
@@ -96,13 +101,14 @@ public sealed class SyncService(
                 }
                 else if (job.ConnectionId is { } id)
                 {
-                    provider = await SyncConnectionAsync(sp, id, ct);
+                    (provider, tasksPoll) = await SyncConnectionAsync(sp, id, options.Value, full, ct);
                 }
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 var auth = e is GoogleAuthException or Kept.Core.Intake.ConnectorAuthException;
-                error = auth ? "auth" : e.GetType().Name;
+                // "reconnect": Google ended the grant (invalid_grant), so only signing in to that account again helps.
+                error = e is GoogleAuthException { GrantEnded: true } ? ReconnectError : auth ? "auth" : e.GetType().Name;
                 log.LogWarning(e, "Job {Key} failed", job.Key);
                 if (job.ConnectionId is { } failed)
                 {
@@ -121,7 +127,7 @@ public sealed class SyncService(
                 : policyJob ? now.AddSeconds(options.Value.PolicyTickSeconds)
                 : notifyJob ? now.AddSeconds(Math.Max(1, push.Value.TickSeconds))
                 : morningJob ? now.AddSeconds(60)
-                : provider == Providers.Twenty ? now.AddMinutes(options.Value.CrmSyncIntervalMinutes)
+                : provider == Providers.Twenty && !tasksPoll ? now.AddMinutes(options.Value.CrmSyncIntervalMinutes)
                 : now.AddMinutes(options.Value.SyncIntervalMinutes);
             await leases.CompleteAsync(job.Key, Owner, now, next, error, ct);
         }
@@ -129,16 +135,21 @@ public sealed class SyncService(
         return error;
     }
 
-    /// <summary>Syncs the connection; returns its provider, or null when there was nothing to sync.</summary>
-    private static async Task<string?> SyncConnectionAsync(IServiceProvider sp, Guid connectionId, CancellationToken ct)
+    /// <summary>
+    /// Syncs the connection; returns its provider, or null when there was nothing to sync. TasksPoll: a Twenty
+    /// connection reading tasks, which runs on the mail interval (companies and people still on the CRM one).
+    /// </summary>
+    private static async Task<(string? Provider, bool TasksPoll)> SyncConnectionAsync(IServiceProvider sp, Guid connectionId, SourcesOptions options, bool full, CancellationToken ct)
     {
         var db = sp.GetRequiredService<KeptDbContext>();
         var protector = sp.GetRequiredService<ISecretProtector>();
         var connection = await db.Connections.SingleOrDefaultAsync(c => c.Id == connectionId, ct);
         if (connection is null || connection.Status == ConnectionStatus.Disconnected || connection.CredentialsCiphertext is null)
         {
-            return null;
+            return (null, false);
         }
+
+        var tasksPoll = false;
 
         var session = new ConnectorSession(protector.Unprotect(connection.CredentialsCiphertext), connection.SyncCursor);
         // A sample source: generated items through the same syncs and intake as the real provider.
@@ -156,14 +167,14 @@ public sealed class SyncService(
                 await sp.GetRequiredService<MailboxSync>().SyncAsync(connection, sp.GetRequiredService<GmailConnector>(), session, mailbox, ct);
                 break;
             case Providers.Twenty:
-                await sp.GetRequiredService<CrmSync>().SyncAsync(connection, sp.GetRequiredService<Twenty.TwentyConnector>(), session, ct);
+                tasksPoll = await SyncTwentyAsync(sp, db, connection, session, options, full, ct);
                 break;
             default:
                 // Any other provider: a signal connector (Slack, Confluence…) registered as ISignalConnector.
                 var connector = sp.GetServices<Kept.Core.Intake.ISignalConnector>().FirstOrDefault(c => c.Provider == connection.Provider);
                 if (connector is null)
                 {
-                    return null;
+                    return (null, false);
                 }
 
                 await sp.GetRequiredService<SignalSync>().SyncAsync(connection, connector, session, ct);
@@ -179,7 +190,45 @@ public sealed class SyncService(
         connection.LastSyncedAt = sp.GetRequiredService<TimeProvider>().GetUtcNow();
         connection.Status = ConnectionStatus.Active;
         await db.SaveChangesAsync(ct);
-        return connection.Provider;
+        return (connection.Provider, tasksPoll);
+    }
+
+    /// <summary>
+    /// Twenty: companies, people and members on the CRM interval (or "sync now"), and open tasks on every run, which
+    /// with tasks on is every <see cref="SourcesOptions.SyncIntervalMinutes"/>. A tasks read costs a request for the
+    /// members and one per 60 open tasks, against a full read of every company and person, so the frequent poll stays
+    /// cheap (Twenty allows 100 requests a minute). A failed tasks read never stops the clients sync. True: tasks are on.
+    /// </summary>
+    private static async Task<bool> SyncTwentyAsync(IServiceProvider sp, KeptDbContext db, Connection connection, ConnectorSession session, SourcesOptions options, bool full, CancellationToken ct)
+    {
+        var now = sp.GetRequiredService<TimeProvider>().GetUtcNow();
+        var state = Twenty.TwentySyncState.Parse(session.Cursor);
+        if (full || state.CrmAt is not { } crmAt || now - crmAt >= TimeSpan.FromMinutes(options.CrmSyncIntervalMinutes) - TimeSpan.FromSeconds(30))
+        {
+            await sp.GetRequiredService<CrmSync>().SyncAsync(connection, sp.GetRequiredService<Twenty.TwentyConnector>(), session, ct);
+            // The tasks read looks clients up in what was just synced.
+            await db.SaveChangesAsync(ct);
+            state = state with { CrmAt = now };
+        }
+
+        session.Cursor = state.ToJson();
+        if (!Twenty.TwentySettings.FromJson(session.Credentials).TasksEnabled)
+        {
+            session.Cursor = (state with { OpenTasks = null, AssignedTasks = null, TasksAt = null, TasksError = null }).ToJson();
+            return false;
+        }
+
+        try
+        {
+            await sp.GetRequiredService<SignalSync>().SyncAsync(connection, sp.GetRequiredService<Twenty.TwentyTasks>(), session, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            sp.GetRequiredService<ILogger<SyncService>>().LogWarning(e, "Reading Twenty tasks failed for connection {Connection}", connection.Id);
+            session.Cursor = (state with { TasksError = e is HttpRequestException { StatusCode: { } code } ? $"HTTP {(int)code}" : e.GetType().Name }).ToJson();
+        }
+
+        return true;
     }
 
     private static async Task MarkAsync(IServiceProvider sp, Guid connectionId, ConnectionStatus? status, CancellationToken ct)

@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Kept.Infrastructure.Migrations;
 
 /// <inheritdoc />
-public partial class _20261129142703_SampleSources : Migration
+public partial class _20261129150229_SampleSources : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
