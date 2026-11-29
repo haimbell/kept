@@ -187,6 +187,15 @@ internal sealed class FakeGitHub : IGitHubClient
         return Task.FromResult(Find(GitHubIds.Thread(repo, number)));
     }
 
+    /// <summary>Reviews by thread ("owner/repo#42").</summary>
+    public ConcurrentDictionary<string, List<GitHubReview>> Reviews { get; } = new();
+
+    public Task<IReadOnlyList<GitHubReview>> ReviewsAsync(string accessToken, string repo, int number, CancellationToken ct)
+    {
+        Owner(accessToken);
+        return Task.FromResult<IReadOnlyList<GitHubReview>>(Reviews.GetValueOrDefault(GitHubIds.Thread(repo, number)) ?? []);
+    }
+
     public Task<IReadOnlyList<GitHubComment>> CommentsAsync(string accessToken, string repo, int number, DateTimeOffset since, CancellationToken ct)
     {
         Owner(accessToken);

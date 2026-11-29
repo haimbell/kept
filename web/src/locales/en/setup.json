@@ -41,7 +41,7 @@
       "teamLead": "Pick the closest match to the team you're on. Kept sets it up as a team you manage, with its typical recurring work, a healthy load range, constants and policies; keep what fits. The rest of the company keeps the default range.",
       "teamName": "Team name",
       "teamSolo": "What kind of work do you do?",
-      "teamLeadSolo": "Pick the closest one. Kept pre-fills typical recurring work, a healthy load range and common constants; keep what fits.",
+      "teamLeadSolo": "Pick the closest one. Kept suggests typical recurring work to tick, a healthy load range and common constants; keep what fits.",
       "teamLater": "Your team appears in {where}, where you can add its people. Other teams can do different work: add them there too, each with its own template and range.",
       "where": "{settings} → {tab}",
       "teamNone": "None of these",
@@ -65,7 +65,10 @@
       "hoursWeek": "h a week",
       "remove": "Remove {name}",
       "addAnother": "Add another",
-      "learning": "For your first two weeks Kept watches and learns: plans and tracking only, urgent alerts only. Then it suggests better budgets and estimates."
+      "learning": "For your first two weeks Kept watches and learns: plans and tracking only, urgent alerts only. Then it suggests better budgets and estimates.",
+      "recurringNote": "What it's for (optional)",
+      "recurringSuggested": "Usual for {team}: tick what you really do",
+      "recurringRange": "{min}–{max} h a week"
     },
     "connect": {
       "title": "Connect your sources",

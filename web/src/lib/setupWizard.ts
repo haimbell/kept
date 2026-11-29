@@ -153,17 +153,33 @@ export function teamLook(key: string, index = 0): { icon: IconName; tone: string
 }
 
 /**
- * Picking a team template fills "Main recurring work" with the template's rows. Rows the person typed themselves
- * stay (after the template's); rows that came from the template picked before are replaced. Same titles merge.
+ * Picking a team template no longer fills "Main recurring work": its rows are offered as suggestions the person ticks
+ * (a placeholder nobody chose is a meaningless box on their plan). Switching templates drops the rows ticked from
+ * the previous one, unless the new one offers the same title; rows the person typed stay.
  */
 export function prefillRecurring(current: RecurringRange[], previous: TeamTemplate | null, next: TeamTemplate): RecurringRange[] {
   const fromPrevious = new Set((previous?.recurring ?? []).map((r) => r.title.trim().toLowerCase()))
   const fromNext = new Set(next.recurring.map((r) => r.title.trim().toLowerCase()))
-  const own = current.filter((r) => {
+  return current.filter((r) => {
     const title = r.title.trim().toLowerCase()
-    return title && !fromPrevious.has(title) && !fromNext.has(title)
+    return title && (!fromPrevious.has(title) || fromNext.has(title))
   })
-  return [...next.recurring.map((r) => ({ title: r.title, minHours: r.minHours, maxHours: r.maxHours })), ...own].slice(0, 10)
+}
+
+/** Whether a suggestion is ticked: a row with its title (any case) is in the list. */
+export function hasRecurring(current: RecurringRange[], title: string): boolean {
+  const key = title.trim().toLowerCase()
+  return current.some((r) => r.title.trim().toLowerCase() === key)
+}
+
+/** Ticks or unticks a template's suggestion: adds it with its range and note, or takes its row out. Up to 10 rows. */
+export function toggleRecurring(current: RecurringRange[], suggestion: RecurringRange): RecurringRange[] {
+  if (hasRecurring(current, suggestion.title)) {
+    const key = suggestion.title.trim().toLowerCase()
+    return current.filter((r) => r.title.trim().toLowerCase() !== key)
+  }
+  if (current.length >= 10) return current
+  return [...current, { title: suggestion.title, minHours: suggestion.minHours, maxHours: suggestion.maxHours, note: suggestion.note ?? null }]
 }
 
 /** The template's suggested constants, all kept (ticked) until the person unticks one. */

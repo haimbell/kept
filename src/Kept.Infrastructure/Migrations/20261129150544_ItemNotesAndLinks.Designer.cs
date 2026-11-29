@@ -14,8 +14,8 @@ using NpgsqlTypes;
 namespace Kept.Infrastructure.Migrations;
 
 [DbContext(typeof(KeptDbContext))]
-[Migration("20261129150808_SampleSources")]
-partial class _20261129150808_SampleSources
+[Migration("20261129150544_ItemNotesAndLinks")]
+partial class _20261129150544_ItemNotesAndLinks
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1070,10 +1070,6 @@ partial class _20261129150808_SampleSources
                     .HasColumnType("character varying(200)")
                     .HasColumnName("display_name");
 
-                b.Property<bool>("IsSample")
-                    .HasColumnType("boolean")
-                    .HasColumnName("is_sample");
-
                 b.Property<string>("Label")
                     .HasMaxLength(60)
                     .HasColumnType("character varying(60)")
@@ -2092,6 +2088,11 @@ partial class _20261129150808_SampleSources
                     .HasColumnType("integer")
                     .HasColumnName("duration_minutes");
 
+                b.Property<string>("Link")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("link");
+
                 b.Property<string>("ManagerSees")
                     .IsRequired()
                     .HasMaxLength(32)
@@ -2103,6 +2104,11 @@ partial class _20261129150808_SampleSources
                     .HasMaxLength(100)
                     .HasColumnType("character varying(100)")
                     .HasColumnName("name");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("note");
 
                 b.Property<Guid>("OrgId")
                     .HasColumnType("uuid")
@@ -2603,6 +2609,11 @@ partial class _20261129150808_SampleSources
                     .HasColumnType("character varying(32)")
                     .HasColumnName("horizon");
 
+                b.Property<string>("Link")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("link");
+
                 b.Property<int>("MaxMinutes")
                     .HasColumnType("integer")
                     .HasColumnName("max_minutes");
@@ -2614,6 +2625,11 @@ partial class _20261129150808_SampleSources
                 b.Property<int>("MinMinutes")
                     .HasColumnType("integer")
                     .HasColumnName("min_minutes");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("note");
 
                 b.Property<Guid>("OrgId")
                     .HasColumnType("uuid")

@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129150808_SampleSources";
+    public override string LastMigrationId => "20261129151305_SampleSources";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2094,6 +2094,11 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer")
                     .HasColumnName("duration_minutes");
 
+                b.Property<string>("Link")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("link");
+
                 b.Property<string>("ManagerSees")
                     .IsRequired()
                     .HasMaxLength(32)
@@ -2105,6 +2110,11 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("character varying(100)")
                     .HasColumnName("name");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("note");
 
                 b.Property<Guid>("OrgId")
                     .HasColumnType("uuid")
@@ -2605,6 +2615,11 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(32)")
                     .HasColumnName("horizon");
 
+                b.Property<string>("Link")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("link");
+
                 b.Property<int>("MaxMinutes")
                     .HasColumnType("integer")
                     .HasColumnName("max_minutes");
@@ -2616,6 +2631,11 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("MinMinutes")
                     .HasColumnType("integer")
                     .HasColumnName("min_minutes");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("note");
 
                 b.Property<Guid>("OrgId")
                     .HasColumnType("uuid")

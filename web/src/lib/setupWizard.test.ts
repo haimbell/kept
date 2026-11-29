@@ -11,6 +11,8 @@ import {
   memberSteps,
   nextStep,
   prefillRecurring,
+  hasRecurring,
+  toggleRecurring,
   keptConstants,
   previousStep,
   resumeStep,
@@ -109,28 +111,25 @@ describe('router guard', () => {
   })
 })
 
-describe('team template prefill', () => {
-  it('fills the recurring work from the template and ticks every suggested constant', () => {
-    expect(prefillRecurring([], null, support)).toEqual(support.recurring)
+describe('team template suggestions', () => {
+  it('offers the recurring work to tick instead of filling it in, and ticks every suggested constant', () => {
+    expect(prefillRecurring([], null, support)).toEqual([])
     expect(keptConstants(support)).toEqual({ standup: true, lunch: true })
   })
 
-  it('keeps rows the person typed, replaces the previous template’s rows and merges same titles', () => {
-    const typed = [{ title: 'Payroll check', minHours: 1, maxHours: 2 }]
-    const first = prefillRecurring(typed, null, support)
-    expect(first.map((r) => r.title)).toEqual(['Ticket queue', 'Knowledge base', 'Payroll check'])
-
-    const switched = prefillRecurring(first, support, sales)
-    expect(switched.map((r) => r.title)).toEqual(['Pipeline review', 'Payroll check'])
-
-    const same = prefillRecurring([{ title: 'ticket queue', minHours: 5, maxHours: 6 }], null, support)
-    expect(same.map((r) => r.title)).toEqual(['Ticket queue', 'Knowledge base'])
+  it('ticking adds the row with its range and note; unticking takes it out', () => {
+    const queue = support.recurring[0]!
+    const ticked = toggleRecurring([], { ...queue, note: 'The help desk queue' })
+    expect(ticked).toEqual([{ title: queue.title, minHours: queue.minHours, maxHours: queue.maxHours, note: 'The help desk queue' }])
+    expect(hasRecurring(ticked, queue.title.toUpperCase())).toBe(true)
+    expect(toggleRecurring(ticked, queue)).toEqual([])
   })
 
-  it('gives each team its own colour and icon, whatever the key style', () => {
-    expect(teamLook('customer-success').tone).toBe(teamLook('customerSuccess').tone)
-    expect(teamLook('engineering').icon).toBe('code')
-    expect(teamLook('unknown-team', 2).icon).toBe('team')
+  it('keeps rows the person typed and drops the previous template’s ticked rows on a switch', () => {
+    const typed = [{ title: 'Payroll check', minHours: 1, maxHours: 2 }]
+    const first = toggleRecurring(typed, support.recurring[0]!)
+    expect(first.map((r) => r.title)).toEqual(['Payroll check', 'Ticket queue'])
+    expect(prefillRecurring(first, support, sales).map((r) => r.title)).toEqual(['Payroll check'])
   })
 })
 

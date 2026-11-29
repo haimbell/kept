@@ -59,6 +59,26 @@ public static partial class GitHubText
         return t.Length == 0 ? null : Clip(t, MaxSnippet);
     }
 
+    /// <summary>
+    /// The description as plain prose for the task panel: code, quotes and markup out, paragraphs kept, at most
+    /// <paramref name="max"/> characters. Read live; never stored.
+    /// </summary>
+    public static string? Excerpt(string? markdown, int max)
+    {
+        if (string.IsNullOrEmpty(markdown)) return null;
+        // Code blocks, comments and quoted replies go; inline code keeps its text ("adds `partner`" reads "adds partner").
+        var t = markdown.Length > 20_000 ? markdown[..20_000] : markdown;
+        t = Fenced().Replace(t, " ");
+        t = HtmlComment().Replace(t, " ");
+        t = Quote().Replace(t, " ");
+        t = t.Replace("`", "", StringComparison.Ordinal);
+        t = Link().Replace(t, "$1");
+        t = Markup().Replace(t, " ");
+        var paragraphs = t.Replace("\r\n", "\n").Split("\n\n").Select(p => Spaces().Replace(p, " ").Trim()).Where(p => p.Length > 0);
+        var joined = string.Join("\n\n", paragraphs);
+        return joined.Length == 0 ? null : Clip(joined, max);
+    }
+
     public static string Clip(string text, int max)
     {
         var t = text.Trim();

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
+using Kept.Api.Member;
 using Kept.Api.Platform;
 using Kept.Core.Localisation;
 using Kept.Core.People;
@@ -11,7 +12,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kept.Api.Setup;
 
-public sealed record RecurringRange(string Title, decimal MinHours, decimal MaxHours);
+/// <param name="Note">What it is for, so the block on the plan says something (optional).</param>
+public sealed record RecurringRange(string Title, decimal MinHours, decimal MaxHours, string? Note = null);
 
 /// <param name="Days">Working days, lowercase English ("sunday"…).</param>
 /// <param name="Start">"09:00".</param>
@@ -36,7 +38,7 @@ public sealed class SetupWeekModule : IEndpointModule
             var saved = await db.WorkingHours.AsNoTracking().Where(h => h.UserId == me.Id).Select(h => h.Periods).SingleOrDefaultAsync();
             var periods = saved ?? WorkingPeriod.DefaultWeek();
             var recurring = await db.RecurringWork.AsNoTracking().Where(r => r.OwnerId == me.Id && r.Active).OrderBy(r => r.CreatedAt)
-                .Select(r => new RecurringRange(r.Title, r.MinMinutes / 60m, r.MaxMinutes / 60m)).ToListAsync();
+                .Select(r => new RecurringRange(r.Title, r.MinMinutes / 60m, r.MaxMinutes / 60m, r.Note)).ToListAsync();
             return new SetupWeekView(
                 [.. periods.Select(p => p.Day).Distinct().OrderBy(d => d).Select(d => d.ToString().ToLowerInvariant())],
                 (periods.Count > 0 ? periods.Min(p => p.Start) : new TimeOnly(9, 0)).ToString("HH:mm", CultureInfo.InvariantCulture),
@@ -84,7 +86,8 @@ public sealed class SetupWeekModule : IEndpointModule
 
             var recurring = request.Recurring ?? [];
             if (recurring.Length > 10 || recurring.Any(r => string.IsNullOrWhiteSpace(r.Title) || r.Title.Trim().Length > 200
-                                                           || r.MinHours < 0 || r.MaxHours < r.MinHours || r.MaxHours > 60))
+                                                           || r.MinHours < 0 || r.MaxHours < r.MinHours || r.MaxHours > 60
+                                                           || r.Note?.Trim().Length > ItemDetails.MaxNote))
             {
                 errors["recurring"] = ["Up to 10, each with a name and a range from 0 to 60 hours, the first not above the second."];
             }
@@ -117,13 +120,14 @@ public sealed class SetupWeekModule : IEndpointModule
                 var title = r.Title.Trim();
                 var min = (int)Math.Round(r.MinHours * 60);
                 var max = (int)Math.Round(r.MaxHours * 60);
+                var note = string.IsNullOrWhiteSpace(r.Note) ? null : r.Note.Trim();
                 var row = existing.FirstOrDefault(x => string.Equals(x.Title, title, StringComparison.CurrentCultureIgnoreCase));
                 if (row is null)
                 {
                     db.RecurringWork.Add(new RecurringWork
                     {
                         OrgId = me.OrgId, OwnerId = me.Id, Title = title, Cadence = Cadence.Weekly,
-                        MinMinutes = min, TargetMinutes = (min + max) / 2, MaxMinutes = max,
+                        MinMinutes = min, TargetMinutes = (min + max) / 2, MaxMinutes = max, Note = note,
                     });
                 }
                 else
@@ -131,6 +135,8 @@ public sealed class SetupWeekModule : IEndpointModule
                     row.MinMinutes = min;
                     row.MaxMinutes = max;
                     row.TargetMinutes = (min + max) / 2;
+                    // A blank note here leaves the one set on the plan alone.
+                    row.Note = note ?? row.Note;
                 }
             }
 

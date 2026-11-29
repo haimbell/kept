@@ -133,6 +133,13 @@ public sealed class GitHubHttpClient(HttpClient http) : IGitHubClient
         return pr is null ? issue : GitHubJson.Issue(pr.RootElement, pullRequest: true) ?? issue;
     }
 
+    public async Task<IReadOnlyList<GitHubReview>> ReviewsAsync(string accessToken, string repo, int number, CancellationToken ct)
+    {
+        using var doc = await GetAsync($"{Api}/repos/{repo}/pulls/{number}/reviews?per_page=100", accessToken, ct);
+        if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Array) return [];
+        return [.. doc.RootElement.EnumerateArray().Select(r => new GitHubReview(GitHubJson.User(GitHubJson.Obj(r, "user")), GitHubJson.Str(r, "state") ?? "", GitHubJson.Time(r, "submitted_at")))];
+    }
+
     public async Task<IReadOnlyList<GitHubComment>> CommentsAsync(string accessToken, string repo, int number, DateTimeOffset since, CancellationToken ct)
     {
         var since8601 = since.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);

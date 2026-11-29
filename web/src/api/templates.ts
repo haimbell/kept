@@ -39,7 +39,8 @@ export interface TeamTemplate {
   targetMin: number
   targetMax: number
   targetNote: string
-  recurring: { title: string; minHours: number; maxHours: number }[]
+  /** Offered to tick, never added by itself. Client check-ins only appear with a CRM connected. */
+  recurring: { title: string; minHours: number; maxHours: number; note?: string | null }[]
   constants: ConstantTemplate[]
   policies: string[]
 }

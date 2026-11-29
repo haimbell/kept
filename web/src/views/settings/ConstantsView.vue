@@ -8,7 +8,9 @@ import { templateForTeam, templatesApi, type ConstantTemplate, type TeamTemplate
 import ConstantSuggestions from '../../components/templates/ConstantSuggestions.vue'
 import { currentUser } from '../../session'
 import { daysText as daysOf, hhmm, roomText as roomOf } from '../../lib/constants'
-import { memberApi, weekdays, type ConstantFields, type ConstantView, type ConstantVisibility, type TeamConstantView, type Weekday } from '../../api/member'
+import { memberApi, weekdays, type ConstantFields, type ConstantView, type ConstantVisibility, type ItemDetails, type RecurringView, type TeamConstantView, type Weekday } from '../../api/member'
+import ItemNotes from '../../components/member/ItemNotes.vue'
+import { formatMinutes } from '../../lib/time'
 
 /**
  * Constants (design: Constants): time you keep for yourself. Kept keeps room and plans around it, never says when
@@ -142,6 +144,30 @@ async function unskip(c: ConstantView) {
     error.value = t('constants.failed')
   }
 }
+// ---- What each one is for: notes and links, and your recurring work ----
+async function saveNotes(c: ConstantView, body: ItemDetails) {
+  const saved = await memberApi.setConstantDetails(c.id, body)
+  mine.value = mine.value.map((x) => (x.id === c.id ? saved : x))
+}
+const recurring = ref<RecurringView[]>([])
+onMounted(async () => {
+  recurring.value = await memberApi.recurring().catch(() => [])
+})
+const budget = (r: RecurringView) => t('itemNotes.budget', { min: formatMinutes(r.minMinutes, locale.value), max: formatMinutes(r.maxMinutes, locale.value) })
+async function saveRecurring(r: RecurringView, body: ItemDetails) {
+  const saved = await memberApi.setRecurringDetails(r.id, body)
+  recurring.value = recurring.value.map((x) => (x.id === r.id ? saved : x))
+}
+async function removeRecurring(r: RecurringView) {
+  if (typeof window !== 'undefined' && !window.confirm(t('itemNotes.removeConfirm', { title: r.title }))) return
+  try {
+    await memberApi.removeRecurring(r.id)
+    recurring.value = recurring.value.filter((x) => x.id !== r.id)
+  } catch {
+    error.value = t('itemNotes.failed')
+  }
+}
+
 async function remove(c: ConstantView) {
   await memberApi.removeConstant(c.id).catch(() => (error.value = t('constants.failed')))
   editing.value = null
@@ -182,6 +208,7 @@ async function remove(c: ConstantView) {
               </select>
             </label>
             <button class="btn sm" type="button" @click="startEdit(c)">{{ t('constants.edit') }}</button>
+            <ItemNotes class="row-notes" kind="constant" :note="c.note" :link="c.link" :save="(body: ItemDetails) => saveNotes(c, body)" />
           </div>
           <ConstantEditor v-else id="constant-edit" :form="form" :error="error" removable @save="save(c.id, fields)" @cancel="editing = null" @remove="remove(c)" />
         </template>
@@ -211,6 +238,19 @@ async function remove(c: ConstantView) {
               <span class="s">{{ daysText(c.days) }} · {{ roomText(c) }} · {{ c.setBy ? t('constants.setBy', { name: c.setBy, team: c.team }) : t('constants.forTeam', { team: c.team }) }}</span>
             </div>
             <span class="chip">{{ t('calendar.constantTeam') }}</span>
+            <ItemNotes v-if="c.note || c.link" class="row-notes" kind="constant" :note="c.note" :link="c.link" :can-edit="false" />
+          </div>
+        </div>
+      </template>
+
+      <template v-if="recurring.length">
+        <p class="sec">{{ t('itemNotes.recurringTitle') }}</p>
+        <p class="s">{{ t('itemNotes.recurringHint') }}</p>
+        <div class="card list" data-recurring-list>
+          <div v-for="r in recurring" :key="r.id" class="cr">
+            <span class="dot rec" aria-hidden="true"></span>
+            <div class="nm"><span class="t" dir="auto">{{ r.title }}</span><span class="s">{{ budget(r) }}</span></div>
+            <ItemNotes class="row-notes" kind="recurring" :note="r.note" :link="r.link" :save="(body: ItemDetails) => saveRecurring(r, body)" :remove="() => removeRecurring(r)" />
           </div>
         </div>
       </template>
@@ -231,6 +271,8 @@ async function remove(c: ConstantView) {
 .cr { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px 20px; border-block-start: 1px solid var(--line-soft); }
 .cr:first-child { border-block-start: 0; }
 .dot { inline-size: 10px; block-size: 10px; border-radius: 3px; background: var(--constant-bg); border: 1px dashed var(--constant-line); flex: none; }
+.row-notes { flex: 1 1 100%; }
+.dot.rec { background: #ecfdf5; border: 1px solid #047857; }
 .nm { flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px; }
 .nm .s { font-size: 12.5px; }
 .fld { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 500; color: var(--ink-2); }

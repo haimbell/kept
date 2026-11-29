@@ -56,7 +56,8 @@ public static class GitHubJson
             [.. Arr(e, "assignees").Select(a => User(a)).OfType<GitHubUser>()],
             [.. Arr(e, "requested_reviewers").Select(a => User(a)).OfType<GitHubUser>()],
             Str(e, "body"),
-            User(Obj(e, "closed_by")));
+            User(Obj(e, "closed_by")),
+            [.. Arr(e, "labels").Select(l => l.ValueKind == JsonValueKind.String ? l.GetString() : Str(l, "name")).OfType<string>()]);
     }
 
     public static GitHubComment? Comment(JsonElement e)

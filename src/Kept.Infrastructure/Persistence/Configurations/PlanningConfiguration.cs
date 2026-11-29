@@ -98,6 +98,8 @@ internal sealed class RecurringWorkConfiguration : IEntityTypeConfiguration<Recu
             t.HasCheckConstraint("ck_recurring_work_rank", "rank BETWEEN 0 AND 100");
         });
         work.Property(w => w.Title).HasMaxLength(300);
+        work.Property(w => w.Note).HasMaxLength(500);
+        work.Property(w => w.Link).HasMaxLength(2000);
         work.HasIndex(w => new { w.OrgId, w.OwnerId });
         work.User(w => w.OwnerId);
         work.HasOne<Context>().WithMany().HasForeignKey(w => w.ContextId).OnDelete(DeleteBehavior.SetNull);

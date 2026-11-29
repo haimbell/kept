@@ -30,6 +30,10 @@ internal sealed class FakeGoogle : IGoogleClient
     public ConcurrentQueue<string> Queries { get; } = new();
     public ConcurrentQueue<string> TokensUsed { get; } = new();
 
+    /// <summary>Message texts by message id, for the task panel's live read; every read is recorded.</summary>
+    public ConcurrentDictionary<string, string> Texts { get; } = new();
+    public ConcurrentQueue<string> TextReads { get; } = new();
+
     public static string StateOf(string url)
     {
         var query = new Uri(url).Query.TrimStart('?').Split('&').Select(p => p.Split('=', 2)).ToDictionary(p => p[0], p => Uri.UnescapeDataString(p[1]));
@@ -85,6 +89,13 @@ internal sealed class FakeGoogle : IGoogleClient
         return Task.FromResult(Threads.GetValueOrDefault(account, []).Single(t => t.Id == threadId));
     }
 
+    public Task<string?> GetMessageTextAsync(string accessToken, string messageId, int maxChars, CancellationToken ct)
+    {
+        Account(accessToken);
+        TextReads.Enqueue(messageId);
+        return Task.FromResult(Texts.TryGetValue(messageId, out var text) ? (text.Length > maxChars ? text[..maxChars] : text) : null);
+    }
+
     public void AddMessage(string account, string threadId, string from, string to, DateTimeOffset at, string subject = "Renewal", string? messageId = null)
     {
         var list = Threads.GetOrAdd(account, _ => []);
@@ -115,6 +126,14 @@ internal sealed class FakeTwenty : ITwentyClient
 {
     public Dictionary<string, List<string>> Records { get; } = [];
     public List<string> ApiKeysUsed { get; } = [];
+
+    public Task<JsonElement?> GetAsync(TwentySettings settings, string objectName, string id, CancellationToken ct)
+    {
+        ApiKeysUsed.Add(settings.ApiKey);
+        var hit = Records.GetValueOrDefault(objectName, []).Select(json => JsonDocument.Parse(json).RootElement.Clone())
+            .FirstOrDefault(r => r.TryGetProperty("id", out var v) && v.GetString() == id);
+        return Task.FromResult<JsonElement?>(hit.ValueKind == JsonValueKind.Undefined ? null : hit);
+    }
 
     /// <summary>Every list call: the object and its extra query.</summary>
     public ConcurrentQueue<(string Object, string? Query)> Calls { get; } = new();
