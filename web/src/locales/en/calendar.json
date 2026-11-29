@@ -41,6 +41,7 @@
     "person": "From {name}",
     "link": "Link",
     "jira": "Jira {label}",
-    "github": "GitHub {label}"
+    "github": "GitHub {label}",
+    "slack": "Slack"
   }
 }

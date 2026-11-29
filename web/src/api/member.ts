@@ -19,7 +19,7 @@ export interface PolicyRef {
 }
 
 export interface TriggerRef {
-  source: 'mailbox' | 'sharedInbox' | 'webhook' | string
+  source: 'mailbox' | 'sharedInbox' | 'webhook' | 'slack' | string
   summary: string | null
   url: string | null
   clientTier: string | null

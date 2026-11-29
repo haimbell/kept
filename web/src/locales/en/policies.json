@@ -37,7 +37,8 @@
   "sources": {
     "mailbox": "Mailbox: client thread waiting for our reply",
     "webhook": "Inbound webhook",
-    "sharedInbox": "Shared inbox"
+    "sharedInbox": "Shared inbox",
+    "slack": "Slack: a direct message or mention waiting for a reply"
   },
   "clients": "Clients",
   "allClients": "All clients",
