@@ -1,22 +1,28 @@
-import { reactive, ref } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { ApiError } from '../api/http'
-import { memberApi } from '../api/member'
+import { memberApi, type Weekday } from '../api/member'
 import { setupApi, type SetupWeek } from '../api/setup'
 import { templatesApi, type TeamTemplate } from '../api/templates'
-import { keptConstants, prefillRecurring } from '../lib/setupWizard'
+import { defaultWorkingDays, keptConstants, prefillRecurring } from '../lib/setupWizard'
 
 /**
  * "Your team & week": the person's working days and hours, time zone, language and main recurring work, plus (for
  * an admin) the team template. Picking a template pre-fills the recurring work and offers its constants as ticks.
  * Saving = PUT /api/setup/week, then apply the template (its policies, as drafts, if kept ticked) and add each kept
  * constant the person doesn't have yet. Without the templates API (an older server) the picker just isn't shown.
+ * Until the person has saved their own days, the days follow the time zone and locale (Asia/Jerusalem → Sunday to
+ * Thursday), also when they change the time zone, until they tick a day themselves.
  */
-export function useSetupWeek(options: { admin: boolean }) {
+const order: Weekday[] = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+
+export function useSetupWeek(options: { admin: boolean; languages?: readonly string[] }) {
+  const languages = options.languages ?? (typeof navigator === 'undefined' ? [] : navigator.languages ?? [navigator.language])
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const form = reactive<SetupWeek>({
-    days: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
+    days: defaultWorkingDays(timeZone, languages),
     start: '09:00',
     end: '17:00',
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timeZone,
     language: 'en',
     recurring: [],
   })
@@ -26,13 +32,23 @@ export function useSetupWeek(options: { admin: boolean }) {
   const addPolicies = ref(true)
   const errors = ref<Record<string, string[]>>({})
   const loaded = ref(false)
+  /** The days are a guess (nothing saved, none ticked yet), so they follow the time zone. */
+  let guessing = true
+  watch(() => form.timeZone, (zone) => {
+    if (guessing) form.days = defaultWorkingDays(zone, languages)
+  })
 
   async function load(savedTemplate: string | null = null) {
     const [week, templates] = await Promise.all([
       setupApi.week().catch(() => null),
       options.admin ? templatesApi.list().catch(() => null) : Promise.resolve(null),
     ])
-    if (week) Object.assign(form, week, { recurring: week.recurring.map((r) => ({ ...r })) })
+    if (week) {
+      const { isDefault, ...saved } = week
+      guessing = isDefault === true
+      Object.assign(form, saved, { recurring: saved.recurring.map((r) => ({ ...r })) })
+      if (guessing) form.days = defaultWorkingDays(form.timeZone, languages)
+    }
     teams.value = templates?.teams ?? []
     const saved = savedTemplate ? (teams.value.find((t) => t.key === savedTemplate) ?? null) : null
     if (saved) {
@@ -54,6 +70,12 @@ export function useSetupWeek(options: { admin: boolean }) {
       kept.value = {}
     }
     team.value = next
+  }
+
+  /** Ticks or unticks a working day; from then on the days are the person's own, not a guess. */
+  function toggle(day: Weekday) {
+    guessing = false
+    form.days = form.days.includes(day) ? form.days.filter((d) => d !== day) : order.filter((d) => d === day || form.days.includes(d))
   }
 
   function addRow() {
@@ -90,5 +112,5 @@ export function useSetupWeek(options: { admin: boolean }) {
     return true
   }
 
-  return { form, teams, team, kept, addPolicies, errors, loaded, load, pick, addRow, removeRow, save }
+  return { form, teams, team, kept, addPolicies, errors, loaded, load, pick, toggle, addRow, removeRow, save }
 }
