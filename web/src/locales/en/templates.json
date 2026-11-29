@@ -1,0 +1,46 @@
+{
+  "policies": {
+    "title": "Start from a template",
+    "intro": "Ready-made policies, editable and removable like any other. Each stays quiet until its source is connected.",
+    "add": "Add",
+    "added": "Added",
+    "adding": "Adding…",
+    "blank": "Start from blank",
+    "adminOnly": "Only an admin can add policies.",
+    "failed": "Couldn't add it. Try again.",
+    "secretHint": "Copy the secret below into your site's webhook settings."
+  },
+  "source": {
+    "mailbox": "Client email",
+    "sharedInbox": "Shared inbox",
+    "slack": "Slack",
+    "webhook": "Webhook"
+  },
+  "constants": {
+    "title": "Suggestions",
+    "intro": "One tap adds it as yours. Change it, choose what your manager sees, or remove it any time.",
+    "team": "Common in {team}",
+    "anyTime": "any time of day",
+    "add": "Add",
+    "added": "Added",
+    "failed": "Couldn't add it. Try again.",
+    "empty": "Nothing kept yet. Start from a suggestion below, or add your own."
+  },
+  "targets": {
+    "title": "Recommended ranges by team type",
+    "intro": "Planning guides for a whole team, never a score for a person. Below 60% is likely spare room, 60–75% room to grow, 75–85% healthy, 85–100% little flexibility, above 100% more work than time.",
+    "applyTitle": "Apply a template",
+    "applyIntro": "Sets the team's range with its reason. Optionally adds the usual recurring work to your own week and the policies that fit.",
+    "org": "Whole organisation",
+    "choose": "Template",
+    "recurring": "Add its recurring work to my week",
+    "policiesToo": "Add its policies",
+    "apply": "Apply template",
+    "applied": "Applied {template} to {team}.",
+    "failed": "Couldn't apply it. Try again.",
+    "noTeams": "No teams yet: apply a template to the whole organisation, or add teams below.",
+    "range": "{min}–{max}%",
+    "recurringList": "Recurring: {items}",
+    "noRanges": "No range set yet. Apply a template below to start from a recommended one."
+  }
+}

@@ -8,7 +8,8 @@
   "openSource": "Open source",
   "trigger": {
     "webhook": "Signup",
-    "email": "Client email"
+    "email": "Client email",
+    "slack": "Slack message"
   },
   "received": "received {when}",
   "yourCommitment": "your commitment",
@@ -64,7 +65,8 @@
     "notDone": "Not done at its slot",
     "forTitle": "for {title}",
     "signupDetected": "Signup detected",
-    "emailDetected": "Client email detected"
+    "emailDetected": "Client email detected",
+    "slackDetected": "Slack message detected"
   },
   "fields": {
     "title": "the title",

@@ -77,6 +77,7 @@ export function sourceLabel(source: Source): { key: string; values: Record<strin
       return { key: `calendar.source.${source.kind}`, values: { label: source.label ?? '' } }
     case 'email':
     case 'webhook':
+    case 'slack':
     case 'recurring':
     case 'calendar':
       return { key: `calendar.source.${source.kind}`, values: {} }

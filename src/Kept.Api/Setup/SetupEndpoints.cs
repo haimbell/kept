@@ -1,6 +1,7 @@
 using System.Data;
 using Kept.Api.Auth;
 using Kept.Api.Platform;
+using Kept.Api.Templates;
 using Kept.Core.Localisation;
 using Kept.Core.Organisations;
 using Kept.Infrastructure.Identity;
@@ -11,7 +12,10 @@ using Npgsql;
 
 namespace Kept.Api.Setup;
 
-/// <summary>First run: creates the organisation (or solo space) and its first admin. Works exactly once per install.</summary>
+/// <summary>
+/// First run: creates the organisation (or solo space), its defaults (see <see cref="TemplateWriter.SeedDefaultsAsync"/>) and its
+/// first admin. Works exactly once per install.
+/// </summary>
 public static class SetupEndpoints
 {
     public sealed record SetupStatus(bool NeedsSetup);
@@ -37,7 +41,9 @@ public static class SetupEndpoints
             KeptDbContext db,
             UserManager<KeptUser> users,
             RoleManager<IdentityRole<Guid>> roles,
-            SignInManager<KeptUser> signIn) =>
+            SignInManager<KeptUser> signIn,
+            ICurrentOrg currentOrg,
+            CancellationToken ct) =>
         {
             var errors = Validate(request, out var mode);
             if (errors.Count > 0)
@@ -62,6 +68,13 @@ public static class SetupEndpoints
                 };
                 db.Organisations.Add(org);
                 await db.SaveChangesAsync();
+
+                // Usable from the first minute: the org-wide healthy range and the default policies, all editable.
+                using (currentOrg.Use(org.Id))
+                {
+                    await TemplateWriter.SeedDefaultsAsync(db, org.Id, org.DefaultLanguage, ct);
+                    await db.SaveChangesAsync(ct);
+                }
 
                 foreach (var role in Roles.All)
                 {

@@ -10,7 +10,11 @@ using Kept.Api.Sources.ConnectorApps;
 namespace Kept.Api.Sources;
 
 /// <summary>A text in every UI language. The web app picks the one for the person's language.</summary>
-public sealed record Localized(string En, string He);
+public sealed record Localized(string En, string He)
+{
+    /// <summary>The text in <paramref name="language"/>; English for any language without one.</summary>
+    public string In(string? language) => language == "he" ? He : En;
+}
 
 /// <summary>One fact on the consent screen ("Access: Read-only").</summary>
 public sealed record ProviderFact(Localized Label, Localized Value);

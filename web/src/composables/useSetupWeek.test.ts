@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SetupWeek } from '../api/setup'
-import type { TeamTemplate, TemplatesResponse } from '../api/templates'
+import type { TeamTemplate, Templates } from '../api/templates'
 
 const { templatesApi, setupApi, memberApi } = vi.hoisted(() => ({
   templatesApi: { list: vi.fn(), applyTeam: vi.fn(), addConstant: vi.fn() },
@@ -28,7 +28,7 @@ const support: TeamTemplate = {
   ],
   policies: ['first-reply'],
 }
-const templates: TemplatesResponse = { policies: [], teams: [support], constants: support.constants }
+const templates: Templates = { policies: [], teams: [support], constants: support.constants }
 const week: SetupWeek = { days: ['sunday', 'monday'], start: '08:00', end: '16:00', timeZone: 'Asia/Jerusalem', language: 'he', recurring: [{ title: 'Payroll', minHours: 1, maxHours: 2 }] }
 
 beforeEach(() => {

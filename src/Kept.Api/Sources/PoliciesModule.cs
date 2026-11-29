@@ -213,7 +213,7 @@ public sealed class PoliciesModule : IEndpointModule
         });
     }
 
-    private static void Apply(ResponsePolicy policy, PolicyInput input)
+    internal static void Apply(ResponsePolicy policy, PolicyInput input)
     {
         policy.Status = input.Status;
         policy.Source = input.Source;
@@ -266,7 +266,7 @@ public sealed class PoliciesModule : IEndpointModule
         return errors;
     }
 
-    private static async Task<string> UniqueKeyAsync(KeptDbContext db, string slug, CancellationToken ct)
+    internal static async Task<string> UniqueKeyAsync(KeptDbContext db, string slug, CancellationToken ct)
     {
         var all = db.ResponsePolicies.IgnoreQueryFilters([KeptDbContext.OrgFilter]);
         var key = slug;

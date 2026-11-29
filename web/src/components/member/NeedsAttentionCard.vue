@@ -11,7 +11,7 @@ const props = defineProps<{ list: AttentionList; timeZone: string; now: string }
 const { t, locale } = useI18n()
 
 const when = (i: string) => (todayIn(props.timeZone, new Date(i)) === todayIn(props.timeZone) ? t('task.todayAt', { time: formatTime(i, props.timeZone, locale.value) }) : formatSlot(i, props.timeZone, locale.value))
-const source = (task: AttentionTask) => (task.trigger ? t(task.trigger.source === 'webhook' ? 'calendar.source.webhook' : 'calendar.source.email') : null)
+const source = (task: AttentionTask) => (task.trigger ? t(task.trigger.source === 'webhook' ? 'calendar.source.webhook' : task.trigger.source === 'slack' ? 'calendar.source.slack' : 'calendar.source.email') : null)
 
 function left(task: AttentionTask) {
   const at = task.targetAt ?? task.deadlineAt

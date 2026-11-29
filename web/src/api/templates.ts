@@ -1,18 +1,8 @@
-import { request } from './http'
-import type { Weekday } from './member'
-import type { PolicyFields } from './policies'
+import { query, request } from './http'
+import type { ConstantView, Weekday } from './member'
+import type { Policy, PolicyFields } from './policies'
 
-/** A constant a team template suggests (stand-up, lunch…), added with POST /api/templates/constants/{key}. */
-export interface ConstantTemplate {
-  key: string
-  name: string
-  durationMinutes: number
-  days: Weekday[]
-  /** "HH:mm" or null. */
-  windowStart: string | null
-  windowEnd: string | null
-}
-
+/** A ready-made response policy. Adding it makes an ordinary policy; applied: one from it exists now. */
 export interface PolicyTemplate {
   key: string
   name: string
@@ -21,6 +11,17 @@ export interface PolicyTemplate {
   applied: boolean
 }
 
+/** A personal constant Kept offers as a one-tap suggestion. Times are "HH:mm". */
+export interface ConstantTemplate {
+  key: string
+  name: string
+  durationMinutes: number
+  days: Weekday[]
+  windowStart: string | null
+  windowEnd: string | null
+}
+
+/** A department's starting point: healthy range and why, usual recurring work, constant suggestions, fitting policies (keys). */
 export interface TeamTemplate {
   key: string
   name: string
@@ -33,20 +34,32 @@ export interface TeamTemplate {
   policies: string[]
 }
 
-export interface TemplatesResponse {
+export interface Templates {
   policies: PolicyTemplate[]
   teams: TeamTemplate[]
   constants: ConstantTemplate[]
 }
 
+/** teamId: the team whose range to set; leave it out for the organisation's. recurring: add the work to your own week. */
 export interface ApplyTeamTemplate {
   teamId?: string
   recurring: boolean
   policies: boolean
 }
 
+/** lang: the UI language, so the catalog matches the screen even before the person's setting is saved. */
 export const templatesApi = {
-  list: () => request<TemplatesResponse>('GET', '/api/templates'),
-  applyTeam: (key: string, body: ApplyTeamTemplate) => request<void>('POST', `/api/templates/teams/${encodeURIComponent(key)}/apply`, body),
-  addConstant: (key: string) => request<ConstantTemplate>('POST', `/api/templates/constants/${encodeURIComponent(key)}`),
+  list: (lang?: string) => request<Templates>('GET', `/api/templates${query({ lang })}`),
+  addPolicy: (key: string, lang?: string) => request<Policy>('POST', `/api/templates/policies/${key}${query({ lang })}`),
+  applyTeam: (key: string, body: ApplyTeamTemplate, lang?: string) => request<void>('POST', `/api/templates/teams/${key}/apply${query({ lang })}`, body),
+  addConstant: (key: string, lang?: string) => request<ConstantView>('POST', `/api/templates/constants/${key}${query({ lang })}`),
+}
+
+const squash = (s: string) => s.toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+
+/** The team template a team's name suggests ("Customer Success", "Sales EMEA", "תמיכה"), else null. */
+export function templateForTeam(teamName: string, teams: TeamTemplate[]): TeamTemplate | null {
+  const name = squash(teamName)
+  if (!name) return null
+  return teams.find((t) => name.includes(squash(t.name)) || name.includes(squash(t.key))) ?? null
 }

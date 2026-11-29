@@ -91,7 +91,7 @@ export interface Mission {
   targetAt: string | null
   deadlineAt: string | null
   pastHalfWindow: boolean
-  source: 'email' | 'webhook' | null
+  source: 'email' | 'webhook' | 'slack' | null
 }
 
 export interface ClientEmails {

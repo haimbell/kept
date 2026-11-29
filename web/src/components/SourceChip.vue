@@ -19,6 +19,7 @@ const icon = computed<IconName>(() => {
     case 'person': return 'person'
     case 'email': return 'email'
     case 'webhook': return 'webhook'
+    case 'slack': return 'chat'
     case 'recurring': return 'recurring'
     case 'calendar': return 'calendar'
     default: return 'link'

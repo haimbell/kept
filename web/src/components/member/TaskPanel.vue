@@ -65,7 +65,7 @@ const sourceButton = computed(() => (openSource.value?.kind === 'email' ? t('tas
 const triggerChip = computed(() => {
   const p = panel.value
   if (!p?.trigger) return null
-  const kind = p.trigger.source === 'webhook' ? t('task.trigger.webhook') : t('task.trigger.email')
+  const kind = p.trigger.source === 'webhook' ? t('task.trigger.webhook') : p.trigger.source === 'slack' ? t('task.trigger.slack') : t('task.trigger.email')
   return p.trigger.clientTier ? `${kind} · ${p.trigger.clientTier}` : kind
 })
 
@@ -142,7 +142,7 @@ const historyLines = computed(() => {
   if (!p) return []
   const lines = p.history.map((h) => ({ at: h.at, text: historyText(h) }))
   if (p.trigger) {
-    const what = p.trigger.source === 'webhook' ? t('task.history.signupDetected') : t('task.history.emailDetected')
+    const what = p.trigger.source === 'webhook' ? t('task.history.signupDetected') : p.trigger.source === 'slack' ? t('task.history.slackDetected') : t('task.history.emailDetected')
     lines.unshift({ at: p.trigger.detectedAt, text: p.trigger.summary ? `${what} (${p.trigger.summary})` : what })
   }
   return lines.slice(-12)
