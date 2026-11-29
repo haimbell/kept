@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { authApi, isAdmin, isManager } from '../api/auth'
 import { useMenuButton } from '../composables/useMenuButton'
@@ -9,11 +9,12 @@ import { currentUser, signedOut } from '../session'
 
 /**
  * The avatar's profile menu (design: D · Today only): who you are, then My settings (hours, constants, connections,
- * chatbot, notifications, language), Admin for admins, and Sign out. A menu button: Enter, Space or ↓ opens it on the first item,
+ * chatbot, notifications, language), Admin for admins, then Change password and Sign out. A menu button: Enter, Space or ↓ opens it on the first item,
  * ↑ on the last; ↑ ↓ Home End move, Escape closes and returns to the button, Tab or a click outside just closes.
  */
 const { t } = useI18n()
 const router = useRouter()
+const route = useRoute()
 const { open, button, menu, hide, toggle, onButtonKey, onMenuKey } = useMenuButton()
 const id = `profile-${useId()}`
 
@@ -64,6 +65,8 @@ async function signOut() {
           <RouterLink v-for="s in sections.admin" :key="s.name" class="mi" role="menuitem" tabindex="-1" :to="{ name: s.name }" @click="hide()">{{ t(s.label) }}</RouterLink>
         </div>
         <div role="separator" class="sep"></div>
+        <!-- Back here after saving or cancelling. -->
+        <RouterLink class="mi" role="menuitem" tabindex="-1" :to="{ name: 'password', query: { next: route.fullPath } }" @click="hide()">{{ t('nav.changePassword') }}</RouterLink>
         <button class="mi out" type="button" role="menuitem" tabindex="-1" @click="signOut">{{ t('nav.signOut') }}</button>
       </div>
     </div>

@@ -91,6 +91,7 @@ try
     app.UseKeptRequestLogging();
     app.UseAuthentication();
     app.UseMiddleware<CurrentOrgMiddleware>();
+    app.UseMiddleware<PasswordChangeGate>();
     app.UseAuthorization();
 
     app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });

@@ -220,6 +220,7 @@ export const teamApi = {
   addPerson: (body: { displayName: string; email: string; jobRole?: string | null; access: Access }) =>
     request<{ person: Person; temporaryPassword: string }>('POST', '/api/people', body),
   updatePerson: (id: string, body: { jobRole: string | null; access?: Access }) => request<Person>('PUT', `/api/people/${id}`, body),
+  resetPassword: (id: string) => request<{ temporaryPassword: string }>('POST', `/api/people/${id}/reset-password`),
 
   load: (teamId: string, start?: string) => request<TeamLoad>('GET', `/api/teams/${teamId}/load${query({ start })}`),
   suggest: (teamId: string, taskId: string) => request<Suggestion>('GET', `/api/teams/${teamId}/missions/${taskId}/suggest`),

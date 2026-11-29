@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { isAdmin, isManager } from './api/auth'
 import { currentUser, requiredStop } from './session'
 import { isServerPath, safeNext } from './lib/next'
+import { passwordRedirect } from './lib/password'
 import { resumeStep, setupRedirect, setupUnfinished } from './lib/setupWizard'
 import { routes } from './routes'
 
@@ -16,6 +17,9 @@ router.beforeEach(async (to) => {
   const stop = await requiredStop()
   // Signed out: sign in, then come back here.
   if (stop && to.name !== stop) return stop === 'login' && to.name !== 'today' ? { name: stop, query: { next: to.fullPath } } : { name: stop }
+  // Signed in with a one-time password: their own password first, then on to where they were going.
+  const password = stop ? null : passwordRedirect(currentUser.value, to)
+  if (password) return password
   if (!stop && to.name === 'login') {
     const next = safeNext(to.query.next)
     if (next && isServerPath(next)) {

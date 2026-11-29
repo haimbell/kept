@@ -5,7 +5,7 @@ import { adminSettings, mySettings, nextMenuIndex, settingsSections } from './se
 const user = (roles: string[]): CurrentUser => ({
   id: 'u', displayName: 'Maya Cohen', email: 'maya@halden.example', language: 'en', timeZone: 'Asia/Jerusalem', roles,
   org: { id: 'o', name: 'Halden', mode: 'organisation' }, jobRole: 'Support', teams: [{ id: 't', name: 'Support', isManager: false }],
-  setup: { step: null, template: null, completedAt: '2026-11-01T00:00:00Z' },
+  setup: { step: null, template: null, completedAt: '2026-11-01T00:00:00Z' }, mustChangePassword: false,
 })
 
 describe('settingsSections', () => {

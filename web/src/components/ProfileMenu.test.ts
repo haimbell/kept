@@ -8,7 +8,7 @@ import ProfileMenu from './ProfileMenu.vue'
 const user = (roles: string[], over: Partial<CurrentUser> = {}): CurrentUser => ({
   id: 'u', displayName: 'Haim Bell', email: 'haim@halden.example', language: 'en', timeZone: 'Asia/Jerusalem', roles,
   org: { id: 'o', name: 'Halden', mode: 'organisation' }, jobRole: 'Support engineer', teams: [{ id: 't', name: 'Support', isManager: roles.includes('manager') }],
-  setup: { step: null, template: null, completedAt: '2026-11-01T00:00:00Z' }, ...over,
+  setup: { step: null, template: null, completedAt: '2026-11-01T00:00:00Z' }, mustChangePassword: false, ...over,
 })
 
 afterEach(() => (currentUser.value = null))
@@ -28,18 +28,19 @@ describe('ProfileMenu', () => {
     const html = await render(ProfileMenu, {})
     const t = text(html)
     expect(t).toContain('Haim Bell Support engineer · Support')
-    expect(t).toMatch(/My settings Hours and working days Constants My connections My chatbot Notifications Language Sign out/)
+    expect(t).toMatch(/My settings Hours and working days Constants My connections My chatbot Notifications Language Change password Sign out/)
     expect(t).not.toContain('Policies')
     expect(html).not.toContain('href="/settings-policies"')
-    expect(html.match(/role="menuitem"/g)).toHaveLength(7)
+    expect(html.match(/role="menuitem"/g)).toHaveLength(8)
     expect(html).toContain('href="/settings-hours"')
+    expect(html).toContain('href="/password?next=/today"')
   })
 
   it('adds the Admin section for admins', async () => {
     currentUser.value = user(['admin'])
     const t = text(await render(ProfileMenu, {}))
     expect(t).toContain('Haim Bell Admin · Support')
-    expect(t).toMatch(/Language Admin Policies Clients Connector apps AI and spend Teams and targets Sign out/)
+    expect(t).toMatch(/Language Admin Policies Clients Connector apps AI and spend Teams and targets Change password Sign out/)
   })
 
   it('speaks Hebrew', async () => {
@@ -48,6 +49,7 @@ describe('ProfileMenu', () => {
     expect(t).toContain('ההגדרות שלי')
     expect(t).toContain('שעות וימי עבודה')
     expect(t).toContain('ניהול')
+    expect(t).toContain('שינוי סיסמה')
     expect(t).toContain('התנתקות')
   })
 })

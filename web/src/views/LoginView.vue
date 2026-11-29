@@ -25,10 +25,13 @@ async function submit() {
   busy.value = true
   error.value = null
   try {
-    signedIn(await authApi.login(email.value, password.value))
-    // Back to where sign-in interrupted (the chatbot's OAuth consent, a page): local paths only.
+    const user = await authApi.login(email.value, password.value)
+    signedIn(user)
+    // Back to where sign-in interrupted (the chatbot's OAuth consent, a page): local paths only. A one-time
+    // password sets the person's own first, and that screen goes on there.
     const next = safeNext(route.query.next)
-    if (next && isServerPath(next)) window.location.assign(next)
+    if (user.mustChangePassword) await router.push({ name: 'password', query: next ? { next } : {} })
+    else if (next && isServerPath(next)) window.location.assign(next)
     else await router.push(next ?? { name: 'today' })
   } catch (e) {
     error.value = e instanceof ApiError && e.status === 401 ? t('login.failed') : t('errors.generic')

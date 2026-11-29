@@ -33,7 +33,7 @@ const user = (roles: string[], setup: Partial<SetupProgress> = {}): CurrentUser 
   org: { id: 'o-1', name: 'Halden', mode: 'organisation' },
   jobRole: null,
   teams: [],
-  setup: { step: null, template: null, completedAt: null, ...setup },
+  setup: { step: null, template: null, completedAt: null, ...setup }, mustChangePassword: false,
 })
 const admin = (setup: Partial<SetupProgress> = {}) => user(['admin', 'manager', 'member'], setup)
 const member = (setup: Partial<SetupProgress> = {}) => user(['member'], setup)

@@ -19,12 +19,15 @@ export interface CurrentUser {
   teams: TeamRef[]
   /** The setup wizard: where to resume, and whether it's finished. */
   setup: SetupProgress
+  /** Signed in with an admin's one-time password: they set their own before anything else. */
+  mustChangePassword: boolean
 }
 
 export const authApi = {
   login: (email: string, password: string) => request<CurrentUser>('POST', '/api/auth/login', { email, password }),
   logout: () => request<void>('POST', '/api/auth/logout'),
   me: () => request<CurrentUser>('GET', '/api/me'),
+  changePassword: (currentPassword: string, newPassword: string) => request<CurrentUser>('POST', '/api/auth/password', { currentPassword, newPassword }),
   providers: () => request<{ oidc: { name: string } | null }>('GET', '/api/auth/providers'),
 }
 

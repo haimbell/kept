@@ -6,7 +6,7 @@ import { localeFiles, mergeLocaleFiles } from '../i18n'
 
 const stub = { render: () => null }
 const names = [
-  'today', 'today-actual', 'team', 'login', 'settings-hours', 'settings-constants', 'settings-connections', 'settings-consent', 'settings-chatbot', 'settings-notifications', 'settings-language',
+  'today', 'today-actual', 'team', 'login', 'password', 'settings-hours', 'settings-constants', 'settings-connections', 'settings-consent', 'settings-chatbot', 'settings-notifications', 'settings-language',
   'settings-policies', 'settings-clients', 'settings-connector-apps', 'settings-ai-spend', 'settings-targets',
 ]
 

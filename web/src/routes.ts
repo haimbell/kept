@@ -57,5 +57,7 @@ export const routes: RouteRecordRaw[] = [
   // The wizard after the account: week, connect, ai (admins), chatbot, start. Reachable after finishing too.
   { path: '/setup/:step', name: 'setup-step', component: () => import('./views/SetupWizardView.vue'), props: true, meta: { bare: true } },
   { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { bare: true } },
+  // Set a new password: first, after signing in with a one-time one, or any time from the profile menu.
+  { path: '/password', name: 'password', component: () => import('./views/PasswordView.vue'), meta: { bare: true } },
   { path: '/:rest(.*)*', redirect: { name: 'today' } },
 ]
