@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Kept.Api.Sources.Confluence;
+using Kept.Api.Sources.GitHub;
 using Kept.Api.Sources.Google;
 using Kept.Api.Sources.Slack;
 
@@ -12,6 +13,8 @@ namespace Kept.Api.Sources.ConnectorApps;
 /// <param name="Section">Configuration section of the environment override (<c>Slack__ClientId</c> → "Slack").</param>
 /// <param name="ConsoleUrl">Where the admin creates the app.</param>
 /// <param name="ClientIdPattern">A loose shape check that catches a secret pasted into the id box.</param>
+/// <param name="SigningSecretField">The configuration field of the secret that verifies events (Slack's signing secret, GitHub's webhook secret).</param>
+/// <param name="FromManifest">Created by the provider from Kept's manifest (GitHub): nothing to paste, so PUT refuses it.</param>
 public sealed record ConnectorAppDefinition(
     string Key,
     string Section,
@@ -20,7 +23,9 @@ public sealed record ConnectorAppDefinition(
     string ConsoleUrl,
     IReadOnlyList<string> Scopes,
     Regex ClientIdPattern,
-    string ClientIdHint)
+    string ClientIdHint,
+    string SigningSecretField = "SigningSecret",
+    bool FromManifest = false)
 {
     public bool HasSigningSecret => EventsPath is not null;
 
@@ -39,7 +44,14 @@ public sealed record ConnectorAppDefinition(
         AtlassianScopes.All.Where(s => s != AtlassianScopes.Offline).ToList(),
         new Regex(@"^[A-Za-z0-9\-_]+$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)), "An Atlassian client ID is letters and digits.");
 
-    public static readonly IReadOnlyList<ConnectorAppDefinition> All = [Google, Slack, Atlassian];
+    /// <summary>The GitHub App: created through GitHub's App Manifest flow, so its id, key and secrets arrive by themselves.</summary>
+    public static readonly ConnectorAppDefinition GitHub = new(
+        "github", GitHubOptions.Section, GitHubOAuthModule.CallbackPath, GitHubWebhookModule.Path, "https://github.com/settings/apps",
+        GitHubManifest.Permissions.Select(p => $"{p.Key}:{p.Value}").ToList(),
+        new Regex(@"^Iv[A-Za-z0-9.]+$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)), "A GitHub App client ID starts with Iv.",
+        "WebhookSecret", FromManifest: true);
+
+    public static readonly IReadOnlyList<ConnectorAppDefinition> All = [Google, Slack, Atlassian, GitHub];
 
     public static ConnectorAppDefinition? Find(string? key) => All.FirstOrDefault(a => a.Key == key);
 }
