@@ -6,6 +6,8 @@ import { ApiError } from '../api/http'
 import { setupApi, type SetupRequest } from '../api/setup'
 import { locales, setLocale, type Locale } from '../i18n'
 import { signedIn } from '../session'
+import StepIndicator from '../components/setup/StepIndicator.vue'
+import { stepsFor } from '../lib/setupWizard'
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -31,8 +33,10 @@ async function submit() {
   errors.value = {}
   failed.value = false
   try {
-    signedIn(await setupApi.setup(form))
-    await router.push({ name: 'today' })
+    const user = await setupApi.setup(form)
+    signedIn(user)
+    // Step 1 done: on into the wizard (your team & week, connect, AI, chatbot, start).
+    await router.push({ name: 'setup-step', params: { step: stepsFor(user)[0]! } })
   } catch (e) {
     if (e instanceof ApiError && e.status === 400) errors.value = e.fieldErrors
     else if (e instanceof ApiError && e.status === 409) await router.push({ name: 'login' })
@@ -46,6 +50,7 @@ async function submit() {
 <template>
   <div class="page">
     <div class="brand">{{ t('app.name') }}</div>
+    <StepIndicator :steps="['account', 'week', 'connect', 'ai', 'chatbot', 'start']" current="account" />
     <form class="card form" novalidate @submit.prevent="submit">
       <div>
         <h1 class="h1">{{ t('setup.title') }}</h1>
