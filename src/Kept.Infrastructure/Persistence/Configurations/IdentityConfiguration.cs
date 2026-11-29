@@ -31,5 +31,6 @@ internal sealed class KeptUserConfiguration : IEntityTypeConfiguration<KeptUser>
         user.HasIndex(u => u.OrgId);
         user.HasOne<Organisation>().WithMany().HasForeignKey(u => u.OrgId).OnDelete(DeleteBehavior.Restrict);
         user.HasOne<KeptUser>().WithMany().HasForeignKey(u => u.BackupUserId).OnDelete(DeleteBehavior.SetNull);
+        user.HasOne<Team>().WithMany().HasForeignKey(u => u.SetupTeamId).OnDelete(DeleteBehavior.SetNull);
     }
 }
