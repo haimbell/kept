@@ -299,6 +299,9 @@ button.blk { cursor: pointer; }
 .cal.editable { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .blk.movable { cursor: grab; }
 .blk.dragging { opacity: 0.35; }
+/* A pinned block on top of a meeting, time off or another pinned block: a small dot at its top corner (the tooltip says what). */
+.blk .ov { position: absolute; inset-block-start: 5px; inset-inline-end: 5px; inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--risk); pointer-events: none; }
+.blk.overlapping { padding-inline-end: 16px; }
 .blk .grip { position: absolute; inset-inline: 0; inset-block-end: 0; block-size: 7px; cursor: ns-resize; }
 .blk .grip::after { content: ""; position: absolute; inset-inline-start: 50%; inset-block-end: 2px; inline-size: 24px; block-size: 3px; margin-inline-start: -12px; border-radius: 2px; background: currentColor; opacity: 0; }
 .blk:hover .grip::after, .blk:focus-visible .grip::after { opacity: 0.35; }

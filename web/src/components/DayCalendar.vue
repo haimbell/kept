@@ -5,6 +5,7 @@ import type { Span } from '../api/plan'
 import { useCalendarDrag, type DragColumn } from '../composables/useCalendarDrag'
 import { columns, MIN_BLOCK_PX, ONELINE_PX } from '../lib/calendarLayout'
 import type { DragMode } from '../lib/dragPlan'
+import { overlapWhat } from '../lib/overlaps'
 import { hourRange, sourceLabel, type CalendarItem, type CalendarVariant } from '../lib/planCalendar'
 import { formatMinutes, formatTime, minutesFrom } from '../lib/time'
 import SourceChip from './SourceChip.vue'
@@ -197,9 +198,15 @@ function hidden(item: CalendarItem): string {
   return parts.join(' · ')
 }
 
+/** "Overlaps Leadership sync" for a pinned block put on top of a meeting, time off or another pinned block. */
+function overlapNote(item: CalendarItem): string | null {
+  const overlaps = item.source.type === 'block' ? item.source.block.overlaps ?? [] : []
+  return overlaps.length ? t('planEdit.overlapMarker', { what: overlapWhat(overlaps, t) }) : null
+}
+
 function tooltip(p: { item: CalendarItem; oneline: boolean }): string {
   const range = `${time(p.item.start)}–${time(p.item.end)}`
-  const extra = p.oneline && !plain(p.item) ? hidden(p.item) : ''
+  const extra = [p.oneline && !plain(p.item) ? hidden(p.item) : '', overlapNote(p.item) ?? ''].filter(Boolean).join(' · ')
   return extra ? `${range} · ${extra}` : range
 }
 /** Shoulders and free slots say everything in their title; nothing is hidden. */
@@ -222,7 +229,7 @@ const plain = (item: CalendarItem) => item.variant === 'shoulder' || item.varian
         :type="selectable ? 'button' : undefined"
         role="listitem"
         class="blk"
-        :class="[p.item.variant, { oneline: p.oneline || plain(p.item), tight: p.tight && !plain(p.item), col: p.cols > 1, selected: p.item.key === selectedKey, movable: !!drag && resizable(p.item), dragging: p.item.key === draggingKey }]"
+        :class="[p.item.variant, { overlapping: !!overlapNote(p.item), oneline: p.oneline || plain(p.item), tight: p.tight && !plain(p.item), col: p.cols > 1, selected: p.item.key === selectedKey, movable: !!drag && resizable(p.item), dragging: p.item.key === draggingKey }]"
         :aria-pressed="selectable ? p.item.key === selectedKey : undefined"
         :style="{ insetBlockStart: `${p.top}px`, blockSize: `${p.height}px`, ...(p.cols > 1 ? { '--c': p.col, '--n': p.cols } : {}) }"
         :title="tooltip(p)"
@@ -255,6 +262,7 @@ const plain = (item: CalendarItem) => item.variant === 'shoulder' || item.varian
             </span>
           </template>
         </slot>
+        <template v-if="overlapNote(p.item)"><span class="ov" aria-hidden="true"></span><span class="sr-only">, {{ overlapNote(p.item) }}</span></template>
         <span v-if="drag && resizable(p.item)" class="grip" aria-hidden="true" @pointerdown.stop="press($event, p.item, 'resize')"></span>
       </component>
 

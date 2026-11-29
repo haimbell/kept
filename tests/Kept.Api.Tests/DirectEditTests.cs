@@ -164,4 +164,75 @@ public sealed class DirectEditTests(KeptApiFactory factory) : IClassFixture<Kept
         var summary = replan.GetProperty("replan");
         Assert.Equal((0, 0, 0), (summary.GetProperty("openTasks").GetInt32(), summary.GetProperty("moved").GetInt32(), summary.GetProperty("placed").GetInt32()));
     }
+    [Fact]
+    public async Task A_block_dropped_on_a_meeting_or_another_pinned_block_stays_there_and_says_what_it_overlaps()
+    {
+        var maya = await MayaAsync("maya.overlap@example.com");
+        var day = await Day(maya.Client);
+
+        var onCall = await (await Edit(maya.Client, BlockOf(day, "Write the report"), Local("13:30"), Local("14:30"))).Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var overlap = Assert.Single(onCall.GetProperty("overlaps").EnumerateArray());
+        Assert.Equal(("meeting", "Client call"), (overlap.GetProperty("kind").GetString(), overlap.GetProperty("title").GetString()));
+
+        day = await Day(maya.Client);
+        var report = BlockOf(day, "Write the report");
+        Assert.Equal((Local("13:30"), Local("14:30")), At(report));
+        Assert.Equal("Client call", Assert.Single(report.GetProperty("overlaps").EnumerateArray()).GetProperty("title").GetString());
+        Assert.Empty(BlockOf(day, "Research pricing options").GetProperty("overlaps").EnumerateArray());
+
+        // Onto the pinned report, clear of the call: it names the report; the report now names both.
+        var onBlock = await (await Edit(maya.Client, BlockOf(day, "Research pricing options"), Local("14:00"), Local("16:00"))).Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var hit = Assert.Single(onBlock.GetProperty("overlaps").EnumerateArray());
+        Assert.Equal(("block", "Write the report"), (hit.GetProperty("kind").GetString(), hit.GetProperty("title").GetString()));
+        Assert.Equal(2, BlockOf(await Day(maya.Client), "Write the report").GetProperty("overlaps").GetArrayLength());
+
+        // Moved clear of everything: nothing to say.
+        var clear = await (await Edit(maya.Client, BlockOf(await Day(maya.Client), "Write the report"), Local("16:00"), Local("17:00"))).Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Empty(clear.GetProperty("overlaps").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_new_task_pinned_to_a_time_stays_at_its_start_and_the_rest_plans_around_it()
+    {
+        var maya = await MayaAsync("maya.addpin@example.com");
+
+        var created = await maya.Client.PostAsJsonAsync("/api/tasks", new { title = "Call the bank", effortSeconds = 3600, pinAt = Local("09:30") }, Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var day = await Day(maya.Client);
+        var bank = BlockOf(day, "Call the bank");
+        Assert.Equal((Local("09:30"), Local("10:30")), At(bank));
+        Assert.True(bank.GetProperty("pinned").GetBoolean());
+        Assert.Single(day.GetProperty("blocks").EnumerateArray(), b => b.GetProperty("task").GetProperty("title").GetString() == "Call the bank");
+
+        // "Replan week" places everything else afresh, around it.
+        var replan = await (await maya.Client.PostAsJsonAsync("/api/plan/replan", new { date = "2026-12-03" }, Ct)).Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal((Local("09:30"), Local("10:30")), At(BlockOf(replan, "Call the bank")));
+        foreach (var b in replan.GetProperty("blocks").EnumerateArray().Where(b => b.GetProperty("task").GetProperty("title").GetString() != "Call the bank"))
+        {
+            var (start, end) = At(b);
+            Assert.True(end <= Local("09:30") || start >= Local("10:30"), $"{b.GetProperty("task").GetProperty("title")} sits on the pinned call");
+        }
+    }
+
+    [Fact]
+    public async Task Pinning_a_new_task_onto_a_meeting_asks_first_and_pin_anyway_keeps_it_there()
+    {
+        var maya = await MayaAsync("maya.addpinclash@example.com", tasks: false);
+
+        var clash = await maya.Client.PostAsJsonAsync("/api/tasks", new { title = "Draft the memo", effortSeconds = 5400, pinAt = Local("12:00") }, Ct);
+        Assert.Equal(HttpStatusCode.Conflict, clash.StatusCode);
+        var overlap = Assert.Single((await clash.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("overlaps").EnumerateArray());
+        Assert.Equal(("meeting", "Client call"), (overlap.GetProperty("kind").GetString(), overlap.GetProperty("title").GetString()));
+        Assert.Empty(await maya.Client.GetFromJsonAsync<JsonElement[]>("/api/tasks", Ct) ?? []);
+
+        var anyway = await maya.Client.PostAsJsonAsync("/api/tasks", new { title = "Draft the memo", effortSeconds = 5400, pinAt = Local("12:00"), pinAnyway = true }, Ct);
+        Assert.Equal(HttpStatusCode.Created, anyway.StatusCode);
+        var memo = BlockOf(await Day(maya.Client), "Draft the memo");
+        Assert.Equal((Local("12:00"), Local("13:30")), At(memo));
+        Assert.Equal("Client call", Assert.Single(memo.GetProperty("overlaps").EnumerateArray()).GetProperty("title").GetString());
+
+        // Not in the past, and not on someone else's week.
+        Assert.Equal(HttpStatusCode.BadRequest, (await maya.Client.PostAsJsonAsync("/api/tasks", new { title = "Late", effortSeconds = 1800, pinAt = Local("07:00") }, Ct)).StatusCode);
+    }
 }

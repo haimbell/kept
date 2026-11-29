@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DayView } from '../api/plan'
-import { fromLocalInput, moveSlots } from './moveSlots'
+import { fromLocalInput, moveSlots, toLocalInput } from './moveSlots'
 
 const day = (free: { start: string; end: string }[]) => ({ free }) as unknown as DayView
 
@@ -28,5 +28,12 @@ describe('fromLocalInput', () => {
   it('reads a local time in the person’s zone', () => {
     expect(fromLocalInput('2026-12-07T10:00', 'Asia/Jerusalem')).toBe('2026-12-07T08:00:00.000Z')
     expect(fromLocalInput('2026-07-07T10:00', 'Europe/Malta')).toBe('2026-07-07T08:00:00.000Z')
+  })
+})
+
+describe('toLocalInput', () => {
+  it('writes an instant as the person’s local date and time, and reads back the same', () => {
+    expect(toLocalInput('2026-12-07T08:00:00.000Z', 'Asia/Jerusalem')).toBe('2026-12-07T10:00')
+    expect(fromLocalInput(toLocalInput('2026-07-07T23:30:00.000Z', 'Europe/Malta'), 'Europe/Malta')).toBe('2026-07-07T23:30:00.000Z')
   })
 })
