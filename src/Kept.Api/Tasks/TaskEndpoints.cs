@@ -246,22 +246,19 @@ public static class TaskEndpoints
             return Results.Ok(TaskDto.From(item));
         });
 
-        // First to claim gets it. A capacity check before claiming is POST /api/plan/fit.
-        tasks.MapPost("/{id:guid}/claim", async (Guid id, ClaimsPrincipal principal, KeptDbContext db, UserManager<KeptUser> users) =>
+        // The same rule as POST /api/attention/missions/{id}/claim: room in the window first, then first claim wins.
+        tasks.MapPost("/{id:guid}/claim", async (Guid id, ClaimsPrincipal principal, KeptDbContext db, UserManager<KeptUser> users,
+            Planning.PlanningService planning, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
-            var now = DateTimeOffset.UtcNow;
-            var claimed = await db.WorkItems
-                .Where(i => i.Id == id && i.OwnerId == null && i.Status == WorkStatus.Open)
-                .ExecuteUpdateAsync(set => set.SetProperty(i => i.OwnerId, me.Id).SetProperty(i => i.UpdatedAt, now));
-            if (claimed == 0)
+            var result = await Attention.MissionClaim.ClaimAsync(db, planning, me, id, clock, ct);
+            return result.Outcome switch
             {
-                return await db.WorkItems.AnyAsync(i => i.Id == id) ? Results.Conflict() : Results.NotFound();
-            }
-
-            db.PlanEvents.Add(new PlanEvent { OrgId = me.OrgId, WorkItemId = id, ActorId = me.Id, Kind = PlanEventKind.Claimed });
-            await db.SaveChangesAsync();
-            return Results.Ok(TaskDto.From(await db.WorkItems.AsNoTracking().SingleAsync(i => i.Id == id)));
+                Attention.ClaimOutcome.NotFound => Results.NotFound(),
+                Attention.ClaimOutcome.Taken => Results.Conflict(new { code = "taken" }),
+                Attention.ClaimOutcome.NoRoom => Results.Conflict(new { code = "noRoom", fit = result.Fit }),
+                _ => Results.Ok(TaskDto.From(await db.WorkItems.AsNoTracking().SingleAsync(i => i.Id == id, ct))),
+            };
         });
 
         tasks.MapGet("/{id:guid}/history", async (Guid id, ClaimsPrincipal principal, KeptDbContext db, UserManager<KeptUser> users) =>

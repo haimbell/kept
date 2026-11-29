@@ -1,0 +1,35 @@
+using System.Text.Json;
+
+namespace Kept.Api.Sources.Slack;
+
+/// <summary>
+/// Where the next Slack pull starts (as Slack ts strings). DMs go round every DM and group DM in id order; a round
+/// interrupted by a rate limit resumes after <see cref="DmAfter"/>. Mentions advance only when a search pass finished.
+/// </summary>
+/// <param name="DmOldest">Messages after this are new in this DM round.</param>
+/// <param name="DmRoundStart">When the current round started: the next round's <see cref="DmOldest"/>.</param>
+/// <param name="DmAfter">The last DM done in the current round.</param>
+/// <param name="MentionsOldest">Mentions after this are new.</param>
+public sealed record SlackCursor(string? DmOldest = null, string? DmRoundStart = null, string? DmAfter = null, string? MentionsOldest = null)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+
+    public string ToJson() => JsonSerializer.Serialize(this, Json);
+
+    public static SlackCursor Parse(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return new();
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<SlackCursor>(json, Json) ?? new();
+        }
+        catch (JsonException)
+        {
+            return new();
+        }
+    }
+}

@@ -1,0 +1,34 @@
+{
+  "name": "Slack",
+  "connect": "Connect Slack",
+  "notConfigured": "Slack isn't set up for this workspace yet. Ask your admin to add the Slack app.",
+  "consent": {
+    "title": "What Kept reads in your Slack",
+    "reads": "Direct messages and group DMs where someone is waiting for your reply, @mentions of you or your groups in channels you're in, and your own Slack reminders.",
+    "keeps": "Kept keeps a short excerpt, the sender, the channel and a link. Never the conversation itself.",
+    "never": "Kept never posts, reacts or marks anything as read. It uses your own token, only for your own messages.",
+    "manager": "Your manager sees that Slack is connected, nothing else.",
+    "disconnect": "Disconnecting revokes Kept's access in Slack straight away.",
+    "agree": "I agree, connect my Slack"
+  },
+  "result": {
+    "invalid": "That Slack sign-in expired. Try connecting again.",
+    "denied": "Slack wasn't connected.",
+    "failed": "Slack didn't answer. Try again in a minute.",
+    "scope": "Kept needs every permission on Slack's screen to find what's waiting on you. Nothing was saved.",
+    "taken": "This Slack account is already connected by someone else in Kept."
+  },
+  "settings": {
+    "title": "Slack",
+    "ignoredChannels": "Channels to ignore",
+    "ignoredChannelsHint": "Mentions here never become work, e.g. #random. One per line.",
+    "countBots": "Count messages from bots and integrations",
+    "reminders": "Turn people's Slack reminders into work",
+    "saved": "Slack settings saved"
+  },
+  "kinds": {
+    "dm": "DM awaiting your reply",
+    "mention": "Mention",
+    "reminder": "Slack reminder"
+  }
+}

@@ -61,6 +61,26 @@ google:
   key: google-client-secret
   redirectUri: ""
 
+# Slack, connected by each person (user token, read-only). Redirect URL: https://<host>/api/connections/slack/callback
+# Events API request URL (optional): https://<host>/api/hooks/slack/events
+slack:
+  clientId: ""
+  # Or put both in a Secret: existingSecret + clientSecretKey / signingSecretKey.
+  clientSecret: ""
+  signingSecret: ""
+  existingSecret: ""
+  clientSecretKey: slack-client-secret
+  signingSecretKey: slack-signing-secret
+# Confluence Cloud (Atlassian OAuth 2.0 3LO), connected by each person. Callback URL to register:
+# https://<host>/api/connections/confluence/callback
+atlassian:
+  clientId: ""
+  # Or put it in a Secret: existingSecret + key.
+  clientSecret: ""
+  existingSecret: ""
+  key: atlassian-client-secret
+  redirectUri: ""
+
 env: []
 #  - name: Logging__LogLevel__Default
 #    value: Information

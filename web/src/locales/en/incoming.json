@@ -1,0 +1,45 @@
+{
+  "title": "Incoming",
+  "today": "{n} today",
+  "empty": "Nothing came in yet today. Work from your connected tools shows up here, with what Kept did with it.",
+  "doneInSource": "Looks done in {source}.",
+  "markDone": "Mark done",
+  "keepOpen": "Keep open",
+  "correct": "Correct what Kept did",
+  "actions": {
+    "notMine": "Not mine",
+    "notNow": "Not now",
+    "wrong": "Wrong"
+  },
+  "effects": {
+    "dropped": "Dropped. Kept will skip things like this from now on.",
+    "deferred": "Moved to when there is room. Kept will do the same next time.",
+    "created": "Planned after all. Kept will plan things like this from now on.",
+    "policyOwned": "Noted. A response policy owns this one; your manager can reassign it.",
+    "recorded": "Thanks, noted for next time.",
+    "done": "Marked done.",
+    "keptOpen": "Kept open.",
+    "failed": "That didn't go through. Try again."
+  },
+  "youSaid": {
+    "notMine": "You said: not mine",
+    "notNow": "You said: not now",
+    "wrong": "You said: wrong"
+  },
+  "showAll": "Show all {n}",
+  "showFewer": "Show fewer",
+  "outcome": {
+    "elsewhere": "Given to a teammate by policy",
+    "created": "Added to your plan",
+    "linked": "Linked to existing work",
+    "done": "Done: {title}",
+    "dropped": "Dropped: {title}",
+    "linkedPlanned": "Linked to “{title}”, planned {when}",
+    "linkedTo": "Linked to “{title}”",
+    "plannedAt": "Planned at {when}",
+    "notPlanned": "Added to your plan, not placed yet",
+    "ignored": "Ignored",
+    "calendar": "On your calendar as busy time",
+    "pending": "Being sorted"
+  }
+}

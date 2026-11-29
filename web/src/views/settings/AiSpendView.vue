@@ -1,11 +1,244 @@
 <script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import PagePlaceholder from '../../components/PagePlaceholder.vue'
+import { aiApi, aiFeatures, type AiProvider, type AiProviderKind, type AiSettings, type AiSpend, type SpendRow } from '../../api/ai'
+import { ApiError } from '../../api/http'
 
-// Placeholder: the owning slice replaces this file with the real screen (see NOTES-foundation.md).
-const { t } = useI18n()
+/**
+ * AI spend (design: AiSpend): the last 30 days against the monthly budget, spend by week, by feature (intake
+ * included), by person and by model; the providers (bring your own key) and the budget rules. Every AI call is
+ * recorded, so these are real numbers, not estimates; only the chatbot load is estimated.
+ */
+const { t, locale } = useI18n()
+const spend = ref<AiSpend | null>(null)
+const providers = ref<AiProvider[]>([])
+const settings = ref<AiSettings | null>(null)
+const message = ref<{ text: string; bad: boolean } | null>(null)
+const tab = ref<'feature' | 'user' | 'model'>('feature')
+
+async function load() {
+  const [s, p, st] = await Promise.all([aiApi.spend(30), aiApi.providers(), aiApi.settings()])
+  spend.value = s
+  providers.value = p
+  settings.value = st
+  budgetText.value = st.monthlyBudget?.toString() ?? ''
+  perUserText.value = st.perUserMonthlyBudget?.toString() ?? ''
+}
+onMounted(() => load().catch(() => (message.value = { text: t('aiSpend.loadFailed'), bad: true })))
+
+const money = (n: number) => new Intl.NumberFormat(locale.value, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(n)
+const whole = (n: number) => new Intl.NumberFormat(locale.value, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n)
+const count = (n: number) => new Intl.NumberFormat(locale.value).format(n)
+const compact = (n: number) => new Intl.NumberFormat(locale.value, { notation: 'compact', maximumFractionDigits: 1 }).format(n)
+
+const budgetPct = computed(() => (spend.value?.monthlyBudget ? Math.min(100, Math.round((spend.value.monthSpent / spend.value.monthlyBudget) * 100)) : null))
+const weekMax = computed(() => Math.max(...(spend.value?.byWeek.map((w) => w.cost) ?? [0]), 0.0001))
+const weekLabel = (iso: string) => new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`))
+
+/** By feature lists every feature, intake first, so a feature with no spend yet still shows (at zero). */
+const featureRows = computed<SpendRow[]>(() => {
+  const rows = spend.value?.byFeature ?? []
+  const known = aiFeatures.map((f) => rows.find((r) => r.key === f) ?? { key: f, label: f, cost: 0, calls: 0 })
+  return [...known, ...rows.filter((r) => !(aiFeatures as readonly string[]).includes(r.key))].sort((a, b) => b.cost - a.cost)
+})
+const rows = computed<SpendRow[]>(() => (tab.value === 'feature' ? featureRows.value : tab.value === 'user' ? spend.value?.byUser ?? [] : spend.value?.byModel ?? []))
+const rowMax = computed(() => Math.max(...rows.value.map((r) => r.cost), 0.0001))
+const rowLabel = (r: SpendRow) =>
+  tab.value === 'feature' ? t(`aiSpend.features.${r.key}`, r.key) : tab.value === 'user' ? r.label || t('aiSpend.system') : r.label
+
+// ---- Providers ----
+const adding = ref(false)
+const form = ref({ kind: 'anthropic' as AiProviderKind, name: '', endpoint: '', apiKey: '', models: '', features: [...aiFeatures] as string[] })
+const formErrors = ref<Record<string, string[]>>({})
+async function addProvider() {
+  formErrors.value = {}
+  try {
+    await aiApi.addProvider({
+      kind: form.value.kind,
+      name: form.value.name.trim(),
+      endpoint: form.value.endpoint.trim() || null,
+      apiKey: form.value.apiKey.trim() || null,
+      models: form.value.models.split(',').map((m) => m.trim()).filter(Boolean),
+      enabledFeatures: form.value.features,
+    })
+    adding.value = false
+    form.value = { kind: 'anthropic', name: '', endpoint: '', apiKey: '', models: '', features: [...aiFeatures] }
+    providers.value = await aiApi.providers()
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 400) formErrors.value = e.fieldErrors
+    else message.value = { text: t('aiSpend.saveFailed'), bad: true }
+  }
+}
+async function toggle(p: AiProvider) {
+  await aiApi.updateProvider(p.id, { kind: p.kind, name: p.name, endpoint: p.endpoint, models: p.models, enabledFeatures: p.enabledFeatures, prices: p.prices, enabled: !p.enabled })
+  providers.value = await aiApi.providers()
+}
+async function removeProvider(p: AiProvider) {
+  if (!window.confirm(t('aiSpend.confirmRemove', { name: p.name }))) return
+  await aiApi.removeProvider(p.id)
+  providers.value = await aiApi.providers()
+}
+
+// ---- Budget rules ----
+const budgetText = ref('')
+const perUserText = ref('')
+const number = (s: string) => (s.trim() === '' ? null : Number(s))
+async function saveSettings() {
+  if (!settings.value) return
+  try {
+    settings.value = await aiApi.saveSettings({ ...settings.value, monthlyBudget: number(budgetText.value), perUserMonthlyBudget: number(perUserText.value) })
+    spend.value = await aiApi.spend(30)
+    message.value = { text: t('aiSpend.saved'), bad: false }
+  } catch {
+    message.value = { text: t('aiSpend.saveFailed'), bad: true }
+  }
+}
+async function dismiss(id: string) {
+  await aiApi.dismissAlert(id)
+  spend.value = await aiApi.spend(30)
+}
 </script>
 
 <template>
-  <PagePlaceholder :title="t('aiSpend.title')" />
+  <p v-if="message" class="banner" :class="{ bad: message.bad }" role="status">{{ message.text }}</p>
+  <p v-for="a in spend?.alerts ?? []" :key="a.id" class="banner bad alert">
+    <span>{{ a.userName ? t('aiSpend.alertPerson', { name: a.userName, pct: a.percent, spent: money(a.spent), budget: money(a.budget) }) : t('aiSpend.alertOrg', { pct: a.percent, spent: money(a.spent), budget: money(a.budget) }) }}</span>
+    <button class="link" type="button" @click="dismiss(a.id)">{{ t('aiSpend.dismiss') }}</button>
+  </p>
+
+  <template v-if="spend">
+    <div class="stats">
+      <div class="card stat">
+        <span class="s">{{ t('aiSpend.last30') }}</span><span class="v">{{ money(spend.total) }}</span>
+        <template v-if="spend.monthlyBudget && budgetPct !== null">
+          <div class="bar" role="progressbar" :aria-valuenow="budgetPct" aria-valuemin="0" aria-valuemax="100"><span :style="{ inlineSize: `${budgetPct}%` }"></span></div>
+          <span class="s">{{ t('aiSpend.ofBudget', { pct: budgetPct, budget: whole(spend.monthlyBudget) }) }}</span>
+        </template>
+        <span v-else class="s">{{ t('aiSpend.noBudget') }}</span>
+      </div>
+      <div class="card stat"><span class="s">{{ t('aiSpend.perPerson') }}</span><span class="v">{{ money(spend.perActivePerson) }}</span><span class="s">{{ t('aiSpend.people', { n: spend.activePeople }) }}</span></div>
+      <div class="card stat"><span class="s">{{ t('aiSpend.calls') }}</span><span class="v">{{ count(spend.calls) }}</span><span class="s">{{ t('aiSpend.everyCall') }}</span></div>
+      <div class="card stat"><span class="s">{{ t('aiSpend.chatbotLoad') }}</span><span class="v">{{ t('aiSpend.tokens', { n: compact(spend.chatbotTokens) }) }}</span><span class="s">{{ t('aiSpend.chatbotNote', { calls: count(spend.chatbotCalls) }) }}</span></div>
+    </div>
+
+    <div class="sections">
+      <section class="card sect" :aria-label="t('aiSpend.byWeek')">
+        <p class="ch">{{ t('aiSpend.byWeek') }}</p>
+        <div class="cols">
+          <div v-for="w in spend.byWeek" :key="w.weekStart" class="col">
+            <span class="v">{{ whole(w.cost) }}</span>
+            <div class="b" :class="{ part: w.partial }" :style="{ blockSize: `${Math.max(2, (w.cost / weekMax) * 100)}%` }"></div>
+          </div>
+        </div>
+        <div class="xl"><span v-for="w in spend.byWeek" :key="w.weekStart">{{ w.partial ? t('aiSpend.soFar', { week: weekLabel(w.weekStart) }) : weekLabel(w.weekStart) }}</span></div>
+      </section>
+
+      <section class="card sect" :aria-label="t('aiSpend.usage')">
+        <div class="sect-head">
+          <p class="ch">{{ t('aiSpend.usage') }}</p>
+          <div class="seg" role="group" :aria-label="t('aiSpend.usageBy')">
+            <button v-for="k in (['feature', 'user', 'model'] as const)" :key="k" type="button" :class="{ on: tab === k }" :aria-pressed="tab === k" @click="tab = k">{{ t(`aiSpend.by.${k}`) }}</button>
+          </div>
+        </div>
+        <p v-if="!rows.length" class="s">{{ t('aiSpend.nothingYet') }}</p>
+        <div v-for="r in rows" :key="r.key || 'system'" class="hb">
+          <span class="lbl">{{ rowLabel(r) }}</span>
+          <div class="tr"><span :style="{ inlineSize: `${(r.cost / rowMax) * 100}%` }"></span></div>
+          <span class="n">{{ money(r.cost) }}</span>
+          <span class="c s">{{ t('aiSpend.callsN', { n: count(r.calls) }) }}</span>
+        </div>
+      </section>
+
+      <section class="card sect" :aria-label="t('aiSpend.providers')">
+        <p class="ch">{{ t('aiSpend.providers') }}</p>
+        <p v-if="!providers.length" class="s">{{ t('aiSpend.noProviders') }}</p>
+        <div v-for="p in providers" :key="p.id" class="kv">
+          <span><b>{{ p.name }}</b> · {{ t(`aiSpend.kinds.${p.kind}`) }}<template v-if="p.keyHint"> · {{ t('aiSpend.keyEnding', { hint: p.keyHint }) }}</template><template v-if="p.models.length"> · <span dir="ltr">{{ p.models.join(', ') }}</span></template></span>
+          <span class="prov-acts">
+            <button class="chip" :class="{ ok: p.enabled }" type="button" :aria-pressed="p.enabled" @click="toggle(p)">{{ p.enabled ? t('aiSpend.on') : t('aiSpend.off') }}</button>
+            <button class="link" type="button" @click="removeProvider(p)">{{ t('aiSpend.remove') }}</button>
+          </span>
+        </div>
+        <form v-if="adding" class="prov-form" @submit.prevent="addProvider">
+          <div class="row">
+            <label class="field">{{ t('aiSpend.kind') }}
+              <select v-model="form.kind"><option v-for="k in (['anthropic', 'openAi', 'openAiCompatible'] as const)" :key="k" :value="k">{{ t(`aiSpend.kinds.${k}`) }}</option></select>
+            </label>
+            <label class="field">{{ t('aiSpend.providerName') }}<input v-model="form.name" required maxlength="200" /><small v-if="formErrors.name" class="error">{{ formErrors.name[0] }}</small></label>
+          </div>
+          <div class="row">
+            <label class="field">{{ t('aiSpend.endpoint') }}<input v-model="form.endpoint" type="url" dir="ltr" :placeholder="form.kind === 'openAiCompatible' ? 'http://ollama:11434/v1' : ''" /><small v-if="formErrors.endpoint" class="error">{{ formErrors.endpoint[0] }}</small></label>
+            <label class="field">{{ t('aiSpend.apiKey') }}<input v-model="form.apiKey" type="password" autocomplete="off" dir="ltr" /></label>
+          </div>
+          <label class="field">{{ t('aiSpend.models') }}<input v-model="form.models" dir="ltr" :placeholder="t('aiSpend.modelsPlaceholder')" /><small v-if="formErrors.models" class="error">{{ formErrors.models[0] }}</small></label>
+          <fieldset class="field">
+            <legend>{{ t('aiSpend.featuresLabel') }}</legend>
+            <div class="pills"><label v-for="f in aiFeatures" :key="f" class="chk"><input v-model="form.features" type="checkbox" :value="f" />{{ t(`aiSpend.features.${f}`) }}</label></div>
+          </fieldset>
+          <div class="row-btns"><button class="btn" type="button" @click="adding = false">{{ t('aiSpend.cancel') }}</button><button class="btn pri" type="submit">{{ t('aiSpend.add') }}</button></div>
+        </form>
+        <div v-else class="row-btns"><button class="btn" type="button" @click="adding = true">{{ t('aiSpend.addProvider') }}</button></div>
+      </section>
+
+      <section v-if="settings" class="card sect" :aria-label="t('aiSpend.rules')">
+        <p class="ch">{{ t('aiSpend.rules') }}</p>
+        <form class="rules" @submit.prevent="saveSettings">
+          <div class="row">
+            <label class="field">{{ t('aiSpend.monthly') }}<input v-model="budgetText" type="number" min="0" step="1" inputmode="decimal" :placeholder="t('aiSpend.noLimit')" /></label>
+            <label class="field">{{ t('aiSpend.perUser') }}<input v-model="perUserText" type="number" min="0" step="1" inputmode="decimal" :placeholder="t('aiSpend.noLimit')" /></label>
+          </div>
+          <div class="row">
+            <label class="field">{{ t('aiSpend.alertAt') }}<input v-model.number="settings.alertPercent" type="number" min="1" max="99" /></label>
+            <label class="field">{{ t('aiSpend.atLimit') }}
+              <select v-model="settings.atLimit"><option v-for="a in (['notifyOnly', 'cheaperModel', 'pauseNonEssential'] as const)" :key="a" :value="a">{{ t(`aiSpend.actions.${a}`) }}</option></select>
+            </label>
+          </div>
+          <label class="chk"><input v-model="settings.keepTextOutOfPrompts" type="checkbox" />{{ t('aiSpend.keepText') }}</label>
+          <div class="kv"><span class="s">{{ t('aiSpend.at', { pct: settings.alertPercent }) }}</span><span>{{ t('aiSpend.alertAdmins') }}</span></div>
+          <div class="kv"><span class="s">{{ t('aiSpend.at', { pct: 100 }) }}</span><span>{{ t(`aiSpend.actionsLong.${settings.atLimit}`) }}</span></div>
+          <div class="row-btns"><button class="btn pri" type="submit">{{ t('aiSpend.save') }}</button></div>
+        </form>
+      </section>
+    </div>
+  </template>
+  <p v-else-if="!message" class="muted">{{ t('common.loading') }}</p>
 </template>
+
+<style scoped>
+.alert { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.alert .link { margin: 0; }
+.stats { display: flex; flex-wrap: wrap; gap: 16px; margin-block-end: 16px; }
+.stat { flex: 1 1 200px; display: flex; flex-direction: column; gap: 4px; }
+.stat .v { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+.bar { block-size: 8px; border-radius: 4px; background: var(--line-soft); overflow: hidden; }
+.bar span { display: block; block-size: 100%; background: var(--accent); }
+.sections { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.sect { flex: 1 1 420px; min-inline-size: 0; display: flex; flex-direction: column; gap: 6px; }
+.sect-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; margin-block-end: 8px; }
+.sect-head .ch { margin: 0; }
+.cols { display: flex; align-items: flex-end; gap: 16px; block-size: 160px; padding-inline: 4px; border-block-end: 1px solid var(--line); }
+.col { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 6px; justify-content: flex-end; block-size: 100%; }
+.col .b { inline-size: 100%; max-inline-size: 56px; background: var(--accent); border-start-start-radius: 4px; border-start-end-radius: 4px; }
+.col .b.part { background: repeating-linear-gradient(135deg, #93c5fd 0 4px, var(--focus) 4px 8px); }
+.col .v { font-size: 12px; font-weight: 600; }
+.xl { display: flex; gap: 16px; padding: 6px 4px 0; }
+.xl span { flex: 1 1 0; text-align: center; font-size: 12px; color: var(--muted); }
+.hb { display: grid; grid-template-columns: 160px minmax(0, 1fr) 72px 72px; align-items: center; gap: 12px; padding-block: 6px; font-size: 13px; }
+.lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr { block-size: 10px; border-radius: 5px; background: var(--line-soft); overflow: hidden; }
+.tr span { display: block; block-size: 100%; background: var(--accent); border-radius: 5px; }
+.n { text-align: end; font-variant-numeric: tabular-nums; }
+.c { text-align: end; }
+.prov-acts { display: inline-flex; gap: 10px; align-items: center; }
+.prov-acts .link { margin: 0; }
+button.chip { border: 0; cursor: pointer; font: inherit; font-size: 12px; font-weight: 500; }
+.prov-form, .rules { display: flex; flex-direction: column; gap: 12px; margin-block-start: 8px; }
+.row-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
+@media (max-width: 720px) {
+  .hb { grid-template-columns: minmax(0, 1fr) 72px; }
+  .hb .tr { grid-column: 1 / -1; grid-row: 2; }
+  .hb .c { display: none; }
+  .cols { gap: 8px; }
+  .xl { gap: 8px; }
+}
+</style>

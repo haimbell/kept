@@ -39,6 +39,146 @@ The bundled Postgres is for trying Kept out. In production, set `postgres.enable
 
 Images are published to `ghcr.io/haimbell/kept`: `:main` follows main, and release tags `v1.2.3` publish `:1.2.3` and `:latest`.
 
+## Connect your tools
+
+Work comes into Kept from the tools people already use. Each person connects their own accounts (calendar, mailbox, chat, docs) under **Settings → Connections**, after a consent screen that says exactly what Kept reads. Managers see who connected, never what Kept read. An admin sets up each OAuth app once and connects the org-level sources (CRM, shared inboxes, webhooks).
+
+The background runner syncs every connection: `Sources__RunnerEnabled` (default `true`), `Sources__PollSeconds` (30), `Sources__SyncIntervalMinutes` (5), `Sources__PolicyTickSeconds` (60) and `Sources__MailLookbackDays` (14). Its lease lives in the `job_leases` table and is taken with `FOR UPDATE SKIP LOCKED`, so it is safe across replicas.
+
+### Google
+
+Google Calendar and Gmail; each person connects their own.
+
+1. In the Google Cloud console, create or pick a project.
+2. Under **APIs & Services → Library**, enable the **Google Calendar API** and the **Gmail API**.
+3. Set up the **OAuth consent screen**:
+   - User type **Internal** for a Workspace org. **External** works too, but then add test users while the app is in testing.
+   - Add the scopes `openid`, `email`, `https://www.googleapis.com/auth/calendar.events.readonly` and `https://www.googleapis.com/auth/gmail.readonly`.
+   - `gmail.readonly` is a *restricted* scope: an External app in production needs Google's verification. Internal apps don't.
+4. Under **Credentials → Create credentials → OAuth client ID**, choose **Web application** and add the authorised redirect URI `https://<your Kept host>/api/connections/google/callback` (for local use, also `http://localhost:8080/api/connections/google/callback`).
+5. Set the client on the server:
+   - Compose: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and, when the public URL differs from what Kept sees, `GOOGLE_REDIRECT_URI` in `.env`.
+   - Helm: `google.clientId`, either `google.clientSecret` or `google.existingSecret` plus `google.key`, and `google.redirectUri`.
+   - Anything else: `Google__ClientId`, `Google__ClientSecret`, `Google__RedirectUri`.
+   - Behind a TLS proxy, set `KEPT_BEHIND_PROXY=true` so the redirect URI uses https.
+6. People connect from **Settings → Connections**: Google Calendar directly, Gmail after its consent screen. An admin connects a shared inbox (support@…) from the Company section.
+
+Kept reads Gmail with `format=metadata` and only fetches threads from known clients and the senders a policy names. Disconnecting Gmail deletes the stored token but does not revoke the Google grant, because that would also drop the calendar grant.
+
+### Twenty
+
+The CRM: clients, account owners and the client tier. Org-level; an admin connects it.
+
+1. In Twenty, go to **Settings → APIs & Webhooks → Create API key**.
+2. In Kept, open **Settings → Connections → Company → Twenty CRM**, enter the workspace address (`https://api.twenty.com` or your self-hosted URL), the API key and the tier field (any company or person field, e.g. `tier`).
+   - Or call `PUT /api/connections/twenty {baseUrl, apiKey, tierField, tierMap}`. `tierMap` is optional (`{"KEY_ACCOUNT": "Key account"}`); values missing from it fall back to the domain rules in **Response policies → Client tiers**.
+3. Account owners are matched to Kept users by the Twenty workspace member's email.
+
+### Slack
+
+Each person connects their own Slack (read-only user token, no bot). Kept picks up DMs and @mentions waiting for their reply, and their own reminders; a reply in Slack suggests done.
+
+1. https://api.slack.com/apps → **Create New App** → **From a manifest** → pick the workspace → paste this, with your host:
+
+```yaml
+display_information:
+  name: Kept
+  description: Finds the Slack messages waiting on you and plans them into your day. Read-only.
+  background_color: "#1f2a44"
+features: {}
+oauth_config:
+  redirect_urls:
+    - https://kept.example.com/api/connections/slack/callback
+    - http://localhost:8080/api/connections/slack/callback
+  scopes:
+    user:
+      - search:read
+      - channels:read
+      - groups:read
+      - im:read
+      - mpim:read
+      - channels:history
+      - groups:history
+      - im:history
+      - mpim:history
+      - users:read
+      - usergroups:read
+      - reminders:read
+settings:
+  event_subscriptions:
+    request_url: https://kept.example.com/api/hooks/slack/events
+    user_events:
+      - message.im
+      - message.mpim
+      - message.channels
+      - message.groups
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false
+```
+
+   - Without the Events API (Kept not reachable from the internet), delete the `event_subscriptions` block; polling alone works.
+   - Slack verifies the request URL when you save it, so Kept must already be running with the signing secret.
+   - Token rotation may be turned on; Kept refreshes with the refresh token (not tested against real Slack).
+2. **Basic Information** → copy Client ID, Client Secret, Signing Secret.
+3. **Install App**: no bot token is needed. People connect from Kept; a workspace that requires admin approval for apps must approve "Kept" once.
+4. Env vars:
+   - `Slack__ClientId`, `Slack__ClientSecret`, `Slack__SigningSecret` (Events only), optional `Slack__RedirectUri`, `Slack__MaxWaitSeconds` (30), `Slack__LookbackDays` (7, first sync).
+   - Compose: `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`, `SLACK_REDIRECT_URI` in `.env`.
+   - Helm: `slack.clientId`, `slack.clientSecret`, `slack.signingSecret` (or `slack.existingSecret` + `clientSecretKey`/`signingSecretKey`), `slack.redirectUri`.
+   - Behind TLS, `KEPT_BEHIND_PROXY=true` as for Google.
+- **Rate-limit caveat**: Slack's May 2025 change limits `conversations.history`/`replies` to 1 req/min for *commercially distributed non-Marketplace* apps. A self-hosted org's own app installed in its own workspace is an internal app and keeps Tier 3. Distributing one Kept app across workspaces would hit this.
+
+### Confluence
+
+Each person connects their own Atlassian account (Confluence Cloud, read-only). Kept picks up open action items assigned to them, @mentions and comments addressed to them; ticking the task or replying suggests done. Review requests and Data Center/Server are not supported yet.
+
+1. Go to https://developer.atlassian.com/console/myapps/ and sign in with an Atlassian account that can admin the app (any account works; the app is not tied to one site).
+2. **Create**, then **OAuth 2.0 integration**. Name it "Kept" and accept the terms.
+3. **Permissions**:
+   - Next to **User identity API**, click **Add**, then **Configure**, then **Edit scopes**. Tick `read:me`.
+   - Next to **Confluence API**, click **Add**, then **Configure**. Open the **Granular scopes** tab and tick exactly these:
+     - `read:page:confluence`
+     - `read:blogpost:confluence`
+     - `read:comment:confluence`
+     - `read:task:confluence`
+     - `read:user:confluence`
+     - `read:space:confluence`
+     - `read:content-details:confluence`
+     - `search:confluence`
+   - Tick nothing that writes. `offline_access` is not in the console: Kept asks for it in the authorize URL, and that is how refresh tokens are issued.
+4. **Authorization**, then OAuth 2.0 (3LO), then **Configure**. Set the **Callback URL** to:
+   - `https://<your-kept-host>/api/connections/confluence/callback`
+   - For local use, add a second app or swap in `http://localhost:8080/api/connections/confluence/callback` (the console allows one callback URL per app; register the public one in production).
+5. **Settings**: copy the **Client ID** and **Secret**.
+6. **Distribution**: while the app is "Not sharing", only the app owner's account can consent. For a team, open Distribution, then **Edit**. Choose **Sharing**, fill in the vendor and privacy fields, and answer "Does your app store personal data?" with **Yes** (Kept stores account id, name, email, titles and snippets). Save.
+7. Set the env vars:
+   - `Atlassian__ClientId`, `Atlassian__ClientSecret`, and optionally `Atlassian__RedirectUri` when the public URL differs from what Kept sees. `Atlassian__MaxRetryWaitSeconds` (default 30) is the longest one 429 is waited out inside a sync.
+   - Compose: `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET` and `ATLASSIAN_REDIRECT_URI` in `.env`.
+   - Helm: `atlassian.clientId`, then either `atlassian.clientSecret` or `atlassian.existingSecret` plus `atlassian.key` (default `atlassian-client-secret`), then `atlassian.redirectUri`.
+   - Behind a TLS proxy, set `KEPT_BEHIND_PROXY=true` so the callback URL uses https.
+
+## Connect your chatbot
+
+Kept is an MCP server at `https://<your Kept host>/mcp` (Streamable HTTP, stateless). **Settings → Connect your chatbot** shows the exact URL, lets each person create and revoke personal access tokens, and lists the chatbots they approved.
+
+- **Claude Code, OAuth:** `claude mcp add --transport http kept https://<your Kept host>/mcp`, then run `/mcp` and authenticate. Claude Code registers itself (dynamic client registration); you sign in to Kept in the browser and approve on the consent page.
+- **Claude Code, token:** create a token under **Settings → Connect your chatbot** (or `POST /api/mcp/tokens {"name":"Claude Code"}` while signed in), then `claude mcp add --transport http kept https://<your Kept host>/mcp --header "Authorization: Bearer kept_pat_..."`.
+- **claude.ai custom connector:** needs a public HTTPS URL. For a local Kept, use a tunnel (`cloudflared tunnel --url http://localhost:8080`, or ngrok) and set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the metadata URLs come out as https. In claude.ai, open **Settings → Connectors → Add custom connector** with `https://<tunnel>/mcp`; OAuth runs the same way.
+- **Other clients** (Cursor, VS Code, ChatGPT developer mode): the same URL, with OAuth or a Bearer token header.
+- **Metadata:** `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`.
+
+`/mcp` accepts only bearer tokens, never the browser cookie.
+
+## AI providers
+
+Kept plans with rules alone; AI is optional and bring-your-own-key. An admin adds providers under **Settings → AI spend → Providers**: Anthropic, OpenAI, or any OpenAI-compatible endpoint (for example a local Ollama at `http://ollama:11434/v1`), and picks which features each one serves (intake triage, needs-reply check, recap, estimate hints, search embeddings, goal breakdown, push messages, speech).
+
+- Every call is metered and shown on the AI spend screen by feature, person and model.
+- Budgets: a monthly budget, an optional per-person budget, an alert at a chosen percentage, and what happens at 100% (alert only, a cheaper model, or pause non-essential features; planning and reply checks keep working).
+- **Keep work text out of AI prompts** turns off AI for anything that would send work text; intake then falls back to its rules.
+- With an embedding provider, search also matches by meaning; `POST /api/search/reindex` (admin) rebuilds the index.
+
 ## Develop
 
 Requires the .NET 11 SDK, Node 26 and Docker.

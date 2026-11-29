@@ -78,7 +78,10 @@ public static class AiFeatures
     public const string Push = "push";
     public const string Speech = "speech";
 
-    public static readonly string[] All = [Recap, EstimateHint, Embedding, GoalBreakdown, NeedsReply, Push, Speech];
+    /// <summary>The intake agent: what an incoming signal means for the person's plan. Pauses to the rules-only fallback.</summary>
+    public const string Intake = "intake";
+
+    public static readonly string[] All = [Recap, EstimateHint, Embedding, GoalBreakdown, NeedsReply, Push, Speech, Intake];
 
     public static bool IsEssential(string feature) => feature is NeedsReply or Push;
 }

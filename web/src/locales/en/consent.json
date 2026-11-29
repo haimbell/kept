@@ -1,3 +1,16 @@
 {
-  "title": "Mailbox consent"
+  "title": "Consent",
+  "unknown": "This source isn't available on this Kept.",
+  "heading": "Connect {name}",
+  "intro": "{org} uses Kept so work that reaches you in {name} gets onto your plan on time. Connecting is your choice, and you can disconnect at any time.",
+  "reads": "What Kept reads",
+  "never": "What Kept never does",
+  "managerSees": "Your manager sees",
+  "managerSeesValue": "That you connected; never what Kept read",
+  "youSee": "You see",
+  "youSeeValue": "Everything Kept acted on, in Today's Incoming feed",
+  "agree": "I understand what Kept reads and agree to connect my {name}.",
+  "failed": "Couldn't start the sign-in. Try again.",
+  "notNow": "Not now",
+  "continue": "Continue to {name} sign-in"
 }

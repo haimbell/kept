@@ -70,6 +70,44 @@ spec:
             {{- end }}
             {{- end }}
             {{- end }}
+            {{- with .Values.slack }}
+            {{- if .clientId }}
+            - { name: Slack__ClientId, value: {{ .clientId | quote }} }
+            {{- if .redirectUri }}
+            - { name: Slack__RedirectUri, value: {{ .redirectUri | quote }} }
+            {{- end }}
+            {{- if or .existingSecret .clientSecret }}
+            - name: Slack__ClientSecret
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret | default (printf "%s-db" (include "kept.fullname" $)) }}
+                  key: {{ ternary .clientSecretKey "slack-client-secret" (not (empty .existingSecret)) }}
+            {{- end }}
+            {{- if or .existingSecret .signingSecret }}
+            - name: Slack__SigningSecret
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret | default (printf "%s-db" (include "kept.fullname" $)) }}
+                  key: {{ ternary .signingSecretKey "slack-signing-secret" (not (empty .existingSecret)) }}
+                  optional: true
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- with .Values.atlassian }}
+            {{- if .clientId }}
+            - { name: Atlassian__ClientId, value: {{ .clientId | quote }} }
+            {{- if .redirectUri }}
+            - { name: Atlassian__RedirectUri, value: {{ .redirectUri | quote }} }
+            {{- end }}
+            {{- if or .existingSecret .clientSecret }}
+            - name: Atlassian__ClientSecret
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret | default (printf "%s-db" (include "kept.fullname" $)) }}
+                  key: {{ ternary .key "atlassian-client-secret" (not (empty .existingSecret)) }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
             {{- with .Values.env }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

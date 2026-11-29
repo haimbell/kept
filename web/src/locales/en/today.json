@@ -42,5 +42,7 @@
     "deadline": "At {time}, {title}. It's due at {due}.",
     "block": "At {time}, {title}, for {duration}.",
     "free": "You have {duration} free."
-  }
+  },
+  "askChatbot": "Ask your chatbot",
+  "addLabel": "Add a task by hand"
 }

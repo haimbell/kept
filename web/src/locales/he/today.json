@@ -42,5 +42,7 @@
     "deadline": "ב־{time}, {title}. צריך לסיים עד {due}.",
     "block": "ב־{time}, {title}, למשך {duration}.",
     "free": "יש לך {duration} פנויים."
-  }
+  },
+  "askChatbot": "שאלו את הצ'טבוט",
+  "addLabel": "הוספת משימה ידנית"
 }

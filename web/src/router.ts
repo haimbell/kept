@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { isAdmin, isManager } from './api/auth'
 import { currentUser, requiredStop } from './session'
+import { isServerPath, safeNext } from './lib/next'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -33,6 +34,7 @@ export const routes: RouteRecordRaw[] = [
       { path: 'policies', name: 'settings-policies', component: () => import('./views/settings/PoliciesView.vue'), meta: { role: 'admin' } },
       { path: 'connections', name: 'settings-connections', component: () => import('./views/settings/ConnectionsView.vue') },
       { path: 'connections/consent', name: 'settings-consent', component: () => import('./views/settings/ConsentView.vue') },
+      { path: 'chatbot', name: 'settings-chatbot', component: () => import('./views/settings/ChatbotView.vue') },
       { path: 'constants', name: 'settings-constants', component: () => import('./views/settings/ConstantsView.vue') },
       { path: 'targets', name: 'settings-targets', component: () => import('./views/settings/TargetsView.vue'), meta: { role: 'admin' } },
       { path: 'ai-spend', name: 'settings-ai-spend', component: () => import('./views/settings/AiSpendView.vue'), meta: { role: 'admin' } },
@@ -47,8 +49,17 @@ export const router = createRouter({ history: createWebHistory(), routes })
 
 router.beforeEach(async (to) => {
   const stop = await requiredStop()
-  if (stop && to.name !== stop) return { name: stop }
-  if (!stop && (to.name === 'setup' || to.name === 'login')) return { name: 'today' }
+  // Signed out: sign in, then come back here.
+  if (stop && to.name !== stop) return stop === 'login' && to.name !== 'today' ? { name: stop, query: { next: to.fullPath } } : { name: stop }
+  if (!stop && to.name === 'login') {
+    const next = safeNext(to.query.next)
+    if (next && isServerPath(next)) {
+      window.location.assign(next)
+      return false
+    }
+    return next ?? { name: 'today' }
+  }
+  if (!stop && to.name === 'setup') return { name: 'today' }
   const role = to.meta.role
   if (role === 'manager' && !isManager(currentUser.value)) return { name: 'today' }
   if (role === 'admin' && !isAdmin(currentUser.value)) return { name: 'today' }

@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n'
-import PagePlaceholder from '../components/PagePlaceholder.vue'
+import { useRouter } from 'vue-router'
+import SearchPalette from '../components/SearchPalette.vue'
 
-// Placeholder: the owning slice replaces this file with the real screen (see NOTES-foundation.md).
-const { t } = useI18n()
+/** /search: the same palette as Ctrl K, for a link or a bookmark. Closing it goes back. */
+const router = useRouter()
+function close() {
+  if (window.history.length > 1) router.back()
+  else void router.push({ name: 'today' })
+}
 </script>
 
 <template>
-  <PagePlaceholder :title="t('search.title')" />
+  <SearchPalette @close="close" />
 </template>

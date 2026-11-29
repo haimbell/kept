@@ -32,6 +32,8 @@ public sealed class MailboxTests(KeptApiFactory factory) : IClassFixture<KeptApi
 
     private async Task PoliciesAsync()
     {
+        // The org exists whichever test runs first.
+        await factory.ManagerAsync();
         await _host.AsOrgAsync(async (_, db) =>
         {
             if (await db.ResponsePolicies.AnyAsync(p => p.Name == "Client email · key accounts", Ct)) return;
@@ -67,7 +69,7 @@ public sealed class MailboxTests(KeptApiFactory factory) : IClassFixture<KeptApi
 
         await _host.AsOrgAsync(async (_, db) =>
         {
-            var connection = await db.Connections.SingleAsync(c => c.Provider == "gmail", Ct);
+            var connection = await db.Connections.SingleAsync(c => c.Provider == "gmail" && c.UserId == maya.Id, Ct);
             Assert.Equal((ConnectionScope.User, (Guid?)maya.Id, "maya.consent@example.com"), (connection.Scope, connection.UserId, connection.DisplayName));
             Assert.DoesNotContain("rt-maya", connection.CredentialsCiphertext);
             Assert.True(await db.JobLeases.AnyAsync(j => j.ConnectionId == connection.Id, Ct));

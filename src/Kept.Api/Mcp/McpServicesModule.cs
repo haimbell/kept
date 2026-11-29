@@ -20,7 +20,7 @@ public sealed class McpServicesModule : IServiceModule
         services.AddAuthorizationBuilder().AddPolicy(Policy, p => p.AddAuthenticationSchemes(KeptTokenHandler.SchemeName).RequireAuthenticatedUser());
         services.AddMcpServer(o => o.ServerInfo = new() { Name = "Kept", Version = "1.0.0" })
             .WithHttpTransport(o => o.Stateless = true)
-            .WithTools([typeof(KeptTools)])
+            .WithTools([typeof(KeptTools), typeof(Intake.IntakeTools)])
             .WithResources([typeof(KeptResources)])
             .WithPrompts([typeof(KeptPrompts)]);
     }

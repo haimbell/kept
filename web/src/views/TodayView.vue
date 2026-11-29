@@ -11,7 +11,13 @@ import DayAgenda from '../components/member/DayAgenda.vue'
 import MoveDialog from '../components/member/MoveDialog.vue'
 import NeedsAttentionCard from '../components/member/NeedsAttentionCard.vue'
 import TaskPanel from '../components/member/TaskPanel.vue'
+import IncomingFeed from '../components/today/IncomingFeed.vue'
+import SourcesStrip from '../components/today/SourcesStrip.vue'
 import { useDay } from '../composables/useDay'
+import { useIncoming } from '../composables/useIncoming'
+import { paletteOpen } from '../lib/palette'
+import type { IncomingItem } from '../api/incoming'
+import type { FeedbackKind } from '../lib/incoming'
 import { dayItems, type CalendarItem } from '../lib/planCalendar'
 import { canSpeak, daySpeech, speak } from '../lib/readAloud'
 import { addDays, formatDay, formatMinutes, formatTime, minutesFrom } from '../lib/time'
@@ -19,7 +25,8 @@ import { addDays, formatDay, formatMinutes, formatTime, minutesFrom } from '../l
 /**
  * Today (design: Main). The day is a calendar, never a list; at phone width the same items become an agenda
  * (design: Mobile). Clicking a block opens its panel (design: Block) in place of the side cards; ?task= keeps it
- * linkable, so Week and Needs attention can open a task here.
+ * linkable, so Week and Needs attention can open a task here. Work arrives from connectors: the Sources strip shows each
+ * one's state and the Incoming feed what came in today and what intake did; Add is only a small fallback.
  */
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -52,8 +59,24 @@ async function loadAttention() {
 }
 onMounted(loadAttention)
 
+const openSearch = () => (paletteOpen.value = true)
+
+// ---- Sources strip and Incoming feed ----
+const incoming = useIncoming()
+onMounted(incoming.load)
+const nowDate = computed(() => (now.value ? new Date(now.value) : new Date()))
+function openTask(id: string) {
+  void router.replace({ query: { ...route.query, task: id } })
+}
+async function afterFeedback(result: Promise<unknown>) {
+  if ((await result) !== 'failed') await Promise.all([load(), loadAttention()])
+}
+const onFeedback = (item: IncomingItem, kind: FeedbackKind) => afterFeedback(incoming.feedback(item, kind))
+const onDone = (item: IncomingItem) => afterFeedback(incoming.confirmDone(item))
+const onKeepOpen = (item: IncomingItem) => void incoming.keepOpen(item)
+
 async function refresh() {
-  await Promise.all([load(), loadAttention()])
+  await Promise.all([load(), loadAttention(), incoming.load()])
   panelRef.value?.reload()
 }
 
@@ -115,12 +138,15 @@ function readAloud() {
       <RouterLink :to="{ name: 'today-actual', query: { date: route.query.date } }">{{ t('today.actual') }}</RouterLink>
     </div>
     <div class="spacer"></div>
-    <RouterLink class="search" :to="{ name: 'search' }"><Icon name="search" />{{ t('common.search') }}<span class="kbd">{{ t('common.searchKey') }}</span></RouterLink>
+    <button class="search" type="button" @click="openSearch"><Icon name="search" />{{ t('common.search') }}<span class="kbd">{{ t('common.searchKey') }}</span></button>
     <button v-if="canSpeak()" class="btn read" type="button" :aria-label="t('today.readAloudLabel')" :aria-pressed="speaking" @click="readAloud">
       <Icon name="speaker" /><span class="label">{{ t('today.readAloud') }}</span>
     </button>
-    <button class="btn pri add" type="button" :aria-label="t('today.add')" @click="adding = true"><Icon name="plus" :stroke="2" /><span class="label">{{ t('today.add') }}</span></button>
+    <RouterLink class="ask s" :to="{ name: 'settings-chatbot' }">{{ t('today.askChatbot') }}</RouterLink>
+    <button class="btn sm add" type="button" :aria-label="t('today.addLabel')" :title="t('today.addLabel')" @click="adding = true"><Icon name="plus" :stroke="2" /><span class="label">{{ t('today.add') }}</span></button>
   </div>
+
+  <SourcesStrip v-if="incoming.status.value" :sources="incoming.status.value.sources" :now="nowDate" />
 
   <p v-if="failed" class="card error" role="alert">{{ t('today.failed') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
   <div v-else-if="day" class="layout">
@@ -152,6 +178,8 @@ function readAloud() {
           <button class="btn sm" type="button" :disabled="busy" @click="moveNow">{{ t('task.move') }}</button>
         </div>
       </div>
+      <IncomingFeed :items="incoming.items.value" :time-zone="day.timeZone" :now="nowDate" :busy="incoming.busy.value" :effects="incoming.effects.value"
+        @feedback="onFeedback" @done="onDone" @keep-open="onKeepOpen" @open="openTask" />
       <NeedsAttentionCard v-if="attention" :list="attention" :time-zone="day.timeZone" :now="now ?? new Date().toISOString()" />
       <div class="card">
         <p class="ch">{{ t('today.summary') }}</p>
@@ -175,6 +203,8 @@ function readAloud() {
 .now-until { margin-block-end: 12px; }
 .now-actions { gap: 8px; }
 .phone { display: none; }
+.ask { color: var(--muted); text-decoration: none; }
+.ask:hover { color: var(--link); }
 
 @media (max-width: 720px) {
   .wide { display: none; }
@@ -183,5 +213,6 @@ function readAloud() {
   .today-top .search { min-inline-size: 0; flex: 1 1 100%; order: 10; }
   .today-top .label { display: none; }
   .today-top .read, .today-top .add { inline-size: 44px; block-size: 44px; padding: 0; }
+  .today-top .ask { display: none; }
 }
 </style>

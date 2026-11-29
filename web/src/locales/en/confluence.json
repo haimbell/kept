@@ -1,0 +1,27 @@
+{
+  "name": "Confluence",
+  "description": "Tasks assigned to you, @mentions and comments addressed to you in Confluence Cloud.",
+  "consent": {
+    "title": "Connect your Confluence",
+    "reads": "Kept reads, with your own Atlassian account only: open tasks assigned to you (with their due dates), pages and comments that @mention you, replies to your comments, and new comments on pages you own.",
+    "keeps": "Kept keeps the page title, a link, who wrote it, when, and a short snippet. Never the full page.",
+    "manager": "Your manager sees only whether Confluence is connected, never what came in.",
+    "agree": "I agree, connect Confluence"
+  },
+  "pickSite": {
+    "title": "Pick your Confluence site",
+    "hint": "Your Atlassian account can open several sites. Kept reads one.",
+    "save": "Use this site"
+  },
+  "result": {
+    "connected": "Confluence is connected. The first sync runs in a moment.",
+    "pickSite": "Connected. Pick which Confluence site Kept reads.",
+    "denied": "You cancelled on Atlassian's screen. Nothing was connected.",
+    "scope": "A permission was left out on Atlassian's screen, so nothing was stored. Connect again and keep every permission.",
+    "noSite": "Your Atlassian account has no Confluence Cloud site.",
+    "failed": "Atlassian didn't answer as expected. Try again in a minute.",
+    "invalid": "That sign-in link expired. Start again from this page.",
+    "notConfigured": "Your admin hasn't set up the Atlassian app yet."
+  },
+  "disconnectHint": "Disconnecting deletes Kept's tokens and stops syncing. To remove the grant on Atlassian's side too, open id.atlassian.com, Connected apps."
+}
