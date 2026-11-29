@@ -37,7 +37,7 @@ public sealed class TemplateDefaultsTests(KeptApiFactory factory) : IClassFixtur
         Assert.StartsWith("ברירת המחדל של Kept", org.GetProperty("note").GetString());
 
         var policies = (await admin.GetFromJsonAsync<JsonElement>("/api/policies", Ct)).EnumerateArray().ToList();
-        Assert.Equal(["מייל מלקוח מפתח", "מייל מלקוח", "הודעת Slack שמחכה"], policies.Select(p => p.GetProperty("name").GetString()));
+        Assert.Equal(["אימייל מלקוח מפתח", "אימייל מלקוח", "הודעת Slack שמחכה"], policies.Select(p => p.GetProperty("name").GetString()));
         Assert.All(policies, p => Assert.Equal("on", p.GetProperty("status").GetString()));
         Assert.Equal(["mailbox", "mailbox", "slack"], policies.Select(p => p.GetProperty("source").GetString()));
         var key = policies[0];
