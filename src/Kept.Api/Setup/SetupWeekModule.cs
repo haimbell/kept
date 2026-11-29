@@ -29,7 +29,7 @@ public sealed class SetupWeekModule : IEndpointModule
         {
             var me = await Actor.LoadAsync(principal, users, db);
             var user = await db.Users.AsNoTracking().SingleAsync(u => u.Id == me.Id);
-            var periods = await db.WorkingHours.Where(h => h.UserId == me.Id).Select(h => h.Periods).SingleOrDefaultAsync() ?? WorkingPeriod.DefaultWeek();
+            var periods = await db.WorkingHours.AsNoTracking().Where(h => h.UserId == me.Id).Select(h => h.Periods).SingleOrDefaultAsync() ?? WorkingPeriod.DefaultWeek();
             var recurring = await db.RecurringWork.AsNoTracking().Where(r => r.OwnerId == me.Id && r.Active).OrderBy(r => r.CreatedAt)
                 .Select(r => new RecurringRange(r.Title, r.MinMinutes / 60m, r.MaxMinutes / 60m)).ToListAsync();
             return new SetupWeekDto(
