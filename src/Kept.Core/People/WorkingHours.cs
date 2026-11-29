@@ -11,6 +11,7 @@ public sealed class WorkingHours : IOrgScoped
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public Guid OrgId { get; init; }
     public Guid UserId { get; init; }
-    public List<WorkingPeriod> Periods { get; set; } = WorkingPeriod.DefaultWeek();
+    // Empty, not a default week: EF adds the stored periods to whatever the constructor put here.
+    public List<WorkingPeriod> Periods { get; set; } = [];
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
