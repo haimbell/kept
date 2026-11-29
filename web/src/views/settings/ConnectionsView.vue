@@ -14,7 +14,7 @@ import ConnectorAppCard from '../../components/sources/ConnectorAppCard.vue'
 import SideDrawer from '../../components/sources/SideDrawer.vue'
 import SourcePanel from '../../components/sources/SourcePanel.vue'
 import { providerIcon, useProviders } from '../../composables/useProviders'
-import { ago, sourceRows, stateChip, type SourceRow } from '../../lib/connections'
+import { twentyTasksLine, ago, sourceRows, stateChip, type SourceRow } from '../../lib/connections'
 import { countKey, groupOrder, orgInstances, sourceTile, tileChip, tileState, twentyKeysUrl, userInstances, type Instance, type Tile, callbackOutcome, scopeGroups } from '../../lib/gallery'
 import { currentUser } from '../../session'
 
@@ -219,6 +219,15 @@ const twentyTierLine = computed(() => {
   // Before the first sync nothing has been looked for yet.
   return twentyConnection.value?.lastSyncedAt ? t('connections.noTierField') : ''
 })
+const twentyTasks = computed(() => twentyConnection.value?.twenty?.tasks ?? null)
+const twentyTasksText = computed(() => twentyTasksLine(twentyTasks.value))
+const toggleTwentyTasks = () =>
+  act('twenty', async () => {
+    const enabled = !twentyTasks.value?.enabled
+    await sourcesApi.twentyTasks(enabled)
+    await load()
+    message.value = { text: t(enabled ? 'connections.tasksOnSaved' : 'connections.tasksOffSaved'), bad: false }
+  })
 function editTwenty() {
   const s = twentyConnection.value?.twenty
   twenty.value = { baseUrl: s?.baseUrl ?? 'https://api.twenty.com', apiKey: '', tierField: s?.tierField ?? '', tierMap: s?.tierMap ?? null }
@@ -378,8 +387,13 @@ async function copy(text: string) {
             <template v-if="twentyConnection.lastSyncedAt"> · {{ t('connections.lastSync', { when: ago(twentyConnection.lastSyncedAt, now, locale) }) }}</template>
           </div>
           <p v-if="twentyConnection.lastError" class="s err">{{ t('connections.error', { error: twentyConnection.lastError }) }}</p>
+          <div class="s tasks" :class="{ err: twentyTasks?.error }" data-testid="twenty-tasks">{{ t(twentyTasksText.key, twentyTasksText.values) }}</div>
+          <p v-if="twentyTasks?.enabled" class="s">{{ t('connections.tasksHint') }}</p>
           <div v-if="!twentyOpen" class="acts">
             <button class="btn sm" type="button" @click="editTwenty">{{ t('connections.edit') }}</button>
+            <button class="btn sm" type="button" :disabled="busy === 'twenty'" data-testid="twenty-tasks-toggle" @click="toggleTwentyTasks">
+              {{ t(twentyTasks?.enabled ? 'connections.tasksTurnOff' : 'connections.tasksTurnOn') }}
+            </button>
             <button class="btn sm" type="button" :disabled="busy === 'twenty'" @click="syncConnection('twenty', twentyConnection.id)">{{ t('connections.syncNow') }}</button>
             <button class="btn sm" type="button" :disabled="busy === 'twenty'" @click="disconnectConnection('twenty', twentyConnection.id, catalog.name('twenty'))">{{ t('connections.disconnect') }}</button>
           </div>
