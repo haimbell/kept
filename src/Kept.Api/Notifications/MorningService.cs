@@ -28,7 +28,7 @@ public sealed class MorningService(KeptDbContext db, PlanningService planning, P
             .ToListAsync(ct);
         // Projected, not loaded as entities: a loaded WorkingHours adds the stored periods to its default week.
         var hours = (await db.WorkingHours.AsNoTracking().Select(h => new { h.UserId, h.Periods }).ToListAsync(ct)).ToDictionary(h => h.UserId, h => h.Periods);
-        var business = await db.Organisations.AsNoTracking().Where(o => o.Id == orgId).Select(o => o.BusinessHours).SingleAsync(ct);
+        var business = (await db.Organisations.AsNoTracking().SingleAsync(o => o.Id == orgId, ct)).Week();
         var utcDay = DateOnly.FromDateTime(now.UtcDateTime);
         var made = (await db.MorningMessages.AsNoTracking().Where(m => m.Date >= utcDay.AddDays(-1) && m.Date <= utcDay.AddDays(1))
             .Select(m => new { m.UserId, m.Date }).ToListAsync(ct)).Select(m => (m.UserId, m.Date)).ToHashSet();
@@ -38,7 +38,7 @@ public sealed class MorningService(KeptDbContext db, PlanningService planning, P
             var zone = TimeZoneInfo.TryFindSystemTimeZoneById(p.TimeZone, out var z) ? z : TimeZoneInfo.Utc;
             var local = TimeZoneInfo.ConvertTime(now, zone);
             var today = DateOnly.FromDateTime(local.DateTime);
-            var periods = hours.GetValueOrDefault(p.Id) ?? (business.Count > 0 ? business : WorkingPeriod.DefaultWeek());
+            var periods = hours.GetValueOrDefault(p.Id) ?? business;
             if (made.Contains((p.Id, today)) || !DayStarted(periods, local)
                 || await db.CalendarEvents.AnyAsync(e => e.UserId == p.Id && e.Kind == CalendarEventKind.Leave && e.Start <= now && e.End > now, ct))
             {
