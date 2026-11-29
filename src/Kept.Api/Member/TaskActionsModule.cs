@@ -62,187 +62,29 @@ public sealed class TaskActionsModule : IEndpointModule
         tasks.MapPost("/start", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
-            var item = await db.WorkItems.SingleOrDefaultAsync(i => i.Id == id && i.OwnerId == me.Id, ct);
-            if (item is null)
-            {
-                return Results.NotFound();
-            }
-
-            if (item.Status != WorkStatus.Open)
-            {
-                return Results.Conflict();
-            }
-
-            var now = clock.GetUtcNow();
-            var open = await db.TimeEntries.Where(e => e.UserId == me.Id && e.End == null).ToListAsync(ct);
-            if (open.FirstOrDefault(e => e.WorkItemId == id) is { } running)
-            {
-                return Results.Ok(new { startedAt = running.Start });
-            }
-
-            // One thing at a time: starting this stops whatever else was running.
-            foreach (var entry in open)
-            {
-                entry.End = now;
-            }
-
-            db.TimeEntries.Add(new TimeEntry { OrgId = me.OrgId, UserId = me.Id, WorkItemId = id, Start = now, Source = TimeEntrySource.Prompt });
-            db.PlanEvents.Add(new PlanEvent { OrgId = me.OrgId, WorkItemId = id, UserId = me.Id, ActorId = me.Id, Kind = PlanEventKind.Started, At = now });
-            await db.SaveChangesAsync(ct);
-            return Results.Ok(new { startedAt = now });
+            var result = await TaskActions.StartAsync(me, id, db, clock.GetUtcNow(), ct);
+            return result.Ok ? Results.Ok(new { startedAt = result.Value }) : result.ToHttp();
         });
 
         tasks.MapPost("/done", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, PlanningService planning, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
-            var item = await me.FindVisibleTaskAsync(db, id);
-            if (item is null)
-            {
-                return Results.NotFound();
-            }
-
-            if (!me.CanEdit(item))
-            {
-                return Results.Forbid();
-            }
-
-            var now = clock.GetUtcNow();
-            if (item.Status != WorkStatus.Done)
-            {
-                item.Status = WorkStatus.Done;
-                item.CompletedAt = now;
-                item.UpdatedAt = now;
-                foreach (var entry in await db.TimeEntries.Where(e => e.WorkItemId == id && e.End == null).ToListAsync(ct))
-                {
-                    entry.End = now;
-                }
-
-                foreach (var commitment in await db.Commitments.Where(c => c.WorkItemId == id && c.State == CommitmentState.Open).ToListAsync(ct))
-                {
-                    commitment.State = commitment.DueAt >= now ? CommitmentState.Kept : CommitmentState.Missed;
-                    commitment.ClosedAt = now;
-                }
-
-                db.PlanEvents.Add(new PlanEvent { OrgId = me.OrgId, WorkItemId = id, UserId = item.OwnerId, ActorId = me.Id, Kind = PlanEventKind.Completed, At = now });
-                await db.SaveChangesAsync(ct);
-                if (item.OwnerId == me.Id)
-                {
-                    await MemberWork.ReplanAsync(planning, me.Id, ct, me.Today(clock));
-                }
-            }
-
-            return Results.Ok(TaskDto.From(item));
+            var result = await TaskActions.DoneAsync(me, id, db, planning, clock, ct);
+            return result.Ok ? Results.Ok(TaskDto.From(result.Value!)) : result.ToHttp();
         });
 
         // "Not done" at its slot: the time it had doesn't count as worked, and it goes back into the plan after that slot.
         tasks.MapPost("/not-done", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, PlanningService planning, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
-            var item = await db.WorkItems.SingleOrDefaultAsync(i => i.Id == id && i.OwnerId == me.Id && i.Status == WorkStatus.Open, ct);
-            if (item is null)
-            {
-                return Results.NotFound();
-            }
-
-            var now = clock.GetUtcNow();
-            var current = await db.ScheduledBlocks
-                .Where(b => b.UserId == me.Id && b.WorkItemId == id && b.Start <= now && b.End > now.AddHours(-12))
-                .OrderByDescending(b => b.Start).FirstOrDefaultAsync(ct);
-            var after = current is { } c && c.End > now ? c.End : now.AddMinutes(30);
-            if (current is not null)
-            {
-                db.ScheduledBlocks.Remove(current);
-            }
-
-            foreach (var entry in await db.TimeEntries.Where(e => e.WorkItemId == id && e.End == null).ToListAsync(ct))
-            {
-                entry.End = now;
-            }
-
-            item.NotBefore = after;
-            item.UpdatedAt = now;
-            db.PlanEvents.Add(new PlanEvent
-            {
-                OrgId = me.OrgId, WorkItemId = id, UserId = me.Id, ActorId = me.Id, Kind = PlanEventKind.NotDone, At = now,
-                Before = current is null ? null : MemberWork.Spans([new SpanDto(current.Start, current.End)]),
-            });
-            await db.SaveChangesAsync(ct);
-            await MemberWork.ReplanAsync(planning, me.Id, ct, me.Today(clock));
-            return Results.Ok(TaskDto.From(item));
+            var result = await TaskActions.NotDoneAsync(me, id, db, planning, clock, ct);
+            return result.Ok ? Results.Ok(TaskDto.From(result.Value!)) : result.ToHttp();
         });
 
         tasks.MapPost("/move", async (Guid id, MoveRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, PlanningService planning, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
-            var item = await db.WorkItems.SingleOrDefaultAsync(i => i.Id == id && i.OwnerId == me.Id && i.Status == WorkStatus.Open, ct);
-            if (item is null)
-            {
-                return Results.NotFound();
-            }
-
-            var now = clock.GetUtcNow();
-            var start = request.Start.ToUniversalTime();
-            if (start < now.AddMinutes(-1) || start > now.AddDays(60) || request.Minutes is < 1 or > 24 * 60)
-            {
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["start"] = ["Pick a time from now up to 60 days ahead."] });
-            }
-
-            var blocks = await db.ScheduledBlocks.Where(b => b.UserId == me.Id && b.WorkItemId == id && b.End > now).OrderBy(b => b.Start).ToListAsync(ct);
-            var planned = blocks.Sum(b => (int)((b.End - (b.Start > now ? b.Start : now)).TotalMinutes));
-            var remaining = planned > 0 ? planned : (int)Math.Ceiling(item.EffectiveEffortSeconds / 60.0);
-            var minutes = Math.Max(1, Math.Min(remaining, request.Minutes ?? remaining));
-            var end = start.AddMinutes(minutes);
-
-            var commitment = await db.Commitments.Where(c => c.WorkItemId == id && c.State == CommitmentState.Open).OrderBy(c => c.CreatedAt).FirstOrDefaultAsync(ct);
-            var windowEnd = MoveReasons.WindowEnd(item.DeadlineAt, commitment?.DueAt);
-            var pastWindow = MoveReasons.IsPastWindow(end, windowEnd);
-            var code = string.IsNullOrWhiteSpace(request.ReasonCode) ? null : request.ReasonCode;
-            if (MoveReasons.Validate(pastWindow, code, request.Note) is { } problem)
-            {
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["reasonCode"] = [problem] });
-            }
-
-            var before = blocks.Select(b => new SpanDto(b.Start, b.End)).ToList();
-            foreach (var b in blocks)
-            {
-                if (b.Start < now)
-                {
-                    b.End = now; // the part already under way stays as it was
-                }
-                else
-                {
-                    db.ScheduledBlocks.Remove(b);
-                }
-            }
-
-            // Placed by hand: the scheduler keeps it there, and plans anything left over after it.
-            db.ScheduledBlocks.Add(new ScheduledBlock { OrgId = me.OrgId, UserId = me.Id, WorkItemId = id, Start = start, End = end, Pinned = true, PlannedAt = now });
-            item.NotBefore = start;
-            item.UpdatedAt = now;
-
-            if (commitment is not null && end > commitment.DueAt)
-            {
-                commitment.State = CommitmentState.Renegotiated;
-                commitment.ClosedAt = now;
-                db.Commitments.Add(new Commitment { OrgId = me.OrgId, WorkItemId = id, CommittedById = me.Id, DueAt = end, EstimateSeconds = commitment.EstimateSeconds, State = CommitmentState.Open, CreatedAt = now });
-            }
-
-            db.PlanEvents.Add(new PlanEvent
-            {
-                OrgId = me.OrgId,
-                WorkItemId = id,
-                UserId = me.Id,
-                ActorId = me.Id,
-                Kind = pastWindow ? PlanEventKind.MovedPastWindow : PlanEventKind.Moved,
-                ReasonCode = code,
-                Reason = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
-                Before = MemberWork.Spans(before),
-                After = MemberWork.Spans([new SpanDto(start, end)]),
-                At = now,
-            });
-            await db.SaveChangesAsync(ct);
-            await MemberWork.ReplanAsync(planning, me.Id, ct, me.Today(clock), MemberWork.LocalDate(start, me.TimeZone));
-            return Results.Ok(new MoveResultDto(pastWindow, windowEnd, new SpanDto(start, end)));
+            return (await TaskActions.MoveAsync(me, id, request, db, planning, clock, ct)).ToHttp();
         });
 
         tasks.MapPut("/tags", async (Guid id, TagsRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>

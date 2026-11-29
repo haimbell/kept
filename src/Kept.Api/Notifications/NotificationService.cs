@@ -1,5 +1,6 @@
 using Kept.Api.Attention;
 using Kept.Api.Platform;
+using Kept.Api.Sources.Slack;
 using Kept.Core.Alerts;
 using Kept.Core.Calendar;
 using Kept.Core.Notifications;
@@ -18,6 +19,26 @@ public sealed record NotifyPerson(Guid Id, string Language, string ZoneId, IRead
     public TimeZoneInfo Zone => TimeZoneInfo.TryFindSystemTimeZoneById(ZoneId, out var z) ? z : TimeZoneInfo.Utc;
 
     public bool Working(DateTimeOffset at) => WorkingClock.IsWorking(at, Periods, Zone);
+
+    /// <summary>The person's language, zone and working week (the company's business hours until they set their own).</summary>
+    public static async Task<NotifyPerson> LoadAsync(KeptDbContext db, Guid userId, CancellationToken ct)
+    {
+        var user = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => new { u.Language, u.TimeZone }).SingleAsync(ct);
+        var periods = await db.WorkingHours.AsNoTracking().Where(h => h.UserId == userId).Select(h => h.Periods).SingleOrDefaultAsync(ct);
+        if (periods is null)
+        {
+            var org = await db.Organisations.AsNoTracking().SingleAsync(o => o.Id == db.CurrentOrgId, ct);
+            periods = org.Week();
+        }
+
+        return new NotifyPerson(userId, user.Language, user.TimeZone, periods);
+    }
+}
+
+/// <summary>How a person is reached now: by push (they chose it, or Slack isn't available to them) and/or by Slack DM.</summary>
+public sealed record NotifyRoute(bool Push, bool Slack)
+{
+    public bool Any => Push || Slack;
 }
 
 public sealed record TestPushResult(int Delivered, int Failed, int Removed);
@@ -25,15 +46,19 @@ public sealed record TestPushResult(int Delivered, int Failed, int Removed);
 /// <summary>
 /// The notify job for the current org (run by the job runner every few seconds) and the test push.
 /// <list type="number">
-/// <item>Finds what is new for each person with a device: their unread Act now alerts (a key-client task, an
+/// <item>Finds what is new for each person who can be reached (a push device, or Slack DMs chosen and available): their unread Act now alerts (a key-client task, an
 /// escalation step, a target passed or at risk, a mission nobody claimed) and what Today's "need you" strip would
 /// list (a mission to claim, a task to accept, a missed commitment). Each becomes a <see cref="Notification"/> once.</item>
 /// <item>Sends what is pending as one push per person, once a burst has settled. Outside the person's working hours
 /// (their zone and week) or on leave it waits, except an Act now whose policy may interrupt. Anything handled in the
 /// meantime is dropped, and a type the person turned off is never sent.</item>
+/// <item>Asks the person's check-ins (<see cref="CheckInService"/>) and sends each at once, with its answer buttons.</item>
 /// </list>
+/// Each goes where the person chose: push, a Slack DM from the Kept bot, or both. Someone who chose Slack while Slack
+/// isn't available to them (no bot, not connected) still gets pushes.
 /// </summary>
-public sealed class NotificationService(KeptDbContext db, IPushSender sender, IOptions<PushOptions> options, TimeProvider clock)
+public sealed class NotificationService(KeptDbContext db, IPushSender sender, IOptions<PushOptions> options, TimeProvider clock, SlackDm slack, CheckInService checkIns,
+    ILogger<NotificationService> log)
 {
     private static readonly TimeSpan Keep = TimeSpan.FromDays(30);
 
@@ -41,15 +66,44 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
     {
         var now = clock.GetUtcNow();
         var lookback = now.AddHours(-Math.Max(1, options.Value.LookbackHours));
-        var people = await db.PushDevices.GroupBy(d => d.UserId).Select(g => new { UserId = g.Key, Since = g.Min(d => d.CreatedAt) }).ToListAsync(ct);
-        foreach (var p in people)
+        var people = (await db.PushDevices.GroupBy(d => d.UserId).Select(g => new { UserId = g.Key, Since = g.Min(d => d.CreatedAt) }).ToListAsync(ct))
+            .ToDictionary(p => p.UserId, p => p.Since);
+        if (slack.BotReady)
         {
-            await EnqueueAsync(p.UserId, p.Since > lookback ? p.Since : lookback, now, ct);
+            // Slack DMs chosen: from when they chose it (or got a device, whichever came first).
+            foreach (var s in await db.NotificationSettings.AsNoTracking().Where(s => s.Channel != NotificationChannel.Push).Select(s => new { s.UserId, s.UpdatedAt }).ToListAsync(ct))
+            {
+                people[s.UserId] = people.TryGetValue(s.UserId, out var since) && since < s.UpdatedAt ? since : s.UpdatedAt;
+            }
+        }
+
+        foreach (var (userId, since) in people)
+        {
+            var settings = await SettingsAsync(userId, ct);
+            var route = await RouteAsync(userId, settings, ct);
+            if (!route.Any)
+            {
+                continue;
+            }
+
+            await EnqueueAsync(userId, since > lookback ? since : lookback, now, ct);
+            await db.SaveChangesAsync(ct);
+            try
+            {
+                await checkIns.TickAsync(await PersonAsync(userId, ct), settings.CheckIns, now, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // One person's check-in failing must not hold up everyone's notifications.
+                log.LogWarning(e, "Check-ins for {User} failed", userId);
+                db.ChangeTracker.Clear();
+            }
         }
 
         await db.SaveChangesAsync(ct);
         await DeliverAsync(now, ct);
         await db.Notifications.Where(n => n.CreatedAt < now - Keep).ExecuteDeleteAsync(ct);
+        await db.CheckIns.Where(c => c.CreatedAt < now - Keep).ExecuteDeleteAsync(ct);
     }
 
     /// <summary>Sends the test push to every device of the person now, quiet hours or not.</summary>
@@ -169,25 +223,86 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
             // Quiet hours: outside the person's working time, or on leave. An Act now may break the first if its policy says so.
             var away = await db.CalendarEvents.AnyAsync(e => e.UserId == group.Key && e.Kind == CalendarEventKind.Leave && e.Start <= now && e.End > now, ct);
             var working = !away && person.Working(now);
-            var due = live.Where(n => working || (!away && n.Type == NotificationType.ActNow && n.OutsideHours)).ToList();
+            // A check-in is asked only while the person is working, and goes out at once.
+            var questions = live.Where(n => n.Type == NotificationType.CheckIn).ToList();
+            var due = live.Where(n => n.Type != NotificationType.CheckIn && (working || (!away && n.Type == NotificationType.ActNow && n.OutsideHours))).ToList();
 
             // A burst becomes one push: wait for it to settle, but not forever.
             var settling = due.Count > 0 && due.Max(n => n.At) > now - debounce && due.Min(n => n.CreatedAt) > now - maxWait;
-            if (due.Count > 0 && !settling)
+            if (questions.Count > 0 || (due.Count > 0 && !settling))
             {
-                var devices = await db.PushDevices.Where(d => d.UserId == group.Key).ToListAsync(ct);
+                var route = await RouteAsync(group.Key, settings, ct);
+                var devices = route.Push ? await db.PushDevices.Where(d => d.UserId == group.Key).ToListAsync(ct) : [];
                 var text = new NotificationText(person.Language, person.Zone);
+                foreach (var n in questions)
+                {
+                    Close(n, await AskAsync(n, route, devices, text, now, ct) ? NotificationOutcome.Sent : NotificationOutcome.NotDelivered, now);
+                }
+
                 // The morning message is its own push; everything else goes out together.
-                foreach (var batch in due.GroupBy(n => n.Type == NotificationType.Morning))
+                foreach (var batch in settling ? [] : due.GroupBy(n => n.Type == NotificationType.Morning))
                 {
                     var items = batch.ToList();
-                    var (delivered, _) = await SendToAsync(devices, text.Compose(items), items.Any(n => n.Type == NotificationType.ActNow), now, ct);
+                    var payload = text.Compose(items);
+                    var delivered = route.Push ? (await SendToAsync(devices, payload, items.Any(n => n.Type == NotificationType.ActNow), now, ct)).Delivered : 0;
+                    if (route.Slack && await slack.SendAsync(group.Key, $"{payload.Title}\n{payload.Body}", DmBlocks(payload, text), ct) is not null)
+                    {
+                        delivered++;
+                    }
+
                     items.ForEach(n => Close(n, delivered > 0 ? NotificationOutcome.Sent : NotificationOutcome.NotDelivered, now));
                 }
             }
 
             await db.SaveChangesAsync(ct);
         }
+    }
+
+    /// <summary>A check-in: a fresh single-use token, then the push with its buttons and/or the Slack DM with its buttons.</summary>
+    private async Task<bool> AskAsync(Notification n, NotifyRoute route, List<PushDevice> devices, NotificationText text, DateTimeOffset now, CancellationToken ct)
+    {
+        var id = Guid.Parse(n.Key["checkin:".Length..]);
+        var c = await db.CheckIns.SingleOrDefaultAsync(x => x.Id == id && x.State == CheckInState.Pending, ct);
+        if (c is null)
+        {
+            return false;
+        }
+
+        var token = CheckInService.IssueToken(c);
+        await db.SaveChangesAsync(ct);
+        var delivered = route.Push ? (await SendToAsync(devices, CheckInService.Push(c, n, token, text), urgent: true, now, ct)).Delivered : 0;
+        if (route.Slack)
+        {
+            var (dmText, blocks) = checkIns.Slack(c, n, token, text);
+            if (await slack.SendAsync(n.UserId, dmText, blocks, ct) is { } posted)
+            {
+                c.SlackChannel = posted.Channel;
+                c.SlackTs = posted.Ts;
+                delivered++;
+            }
+        }
+
+        return delivered > 0;
+    }
+
+    /// <summary>An alert or the morning message as a Slack DM: the same words as the push, and a link into Kept.</summary>
+    private System.Text.Json.Nodes.JsonArray DmBlocks(PushPayload payload, NotificationText text)
+    {
+        var blocks = new System.Text.Json.Nodes.JsonArray(SlackDm.Section(payload.Title), SlackDm.Context(payload.Body));
+        if (slack.Link(payload.Url) is { } link)
+        {
+            blocks.Add(SlackDm.LinkContext(link, text.S("openKept")));
+        }
+
+        return blocks;
+    }
+
+    /// <summary>Where the person's notifications go now: Slack when they chose it and it is available to them, push when they chose it or Slack isn't.</summary>
+    public async Task<NotifyRoute> RouteAsync(Guid userId, NotificationSettings settings, CancellationToken ct)
+    {
+        var bySlack = settings.BySlack && slack.BotReady && await slack.SlackUserAsync(userId, ct) is not null;
+        var byPush = (settings.ByPush || !bySlack) && await db.PushDevices.AnyAsync(d => d.UserId == userId, ct);
+        return new NotifyRoute(byPush, bySlack);
     }
 
     /// <summary>Sends to each device; a device the push service says is gone is deleted (and taken off the list).</summary>
@@ -235,6 +350,7 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
             "mission" => await AttentionItems.Unassigned(db, me).AnyAsync(i => i.Id == id, ct),
             "accept" => await AttentionItems.ToAccept(db, me).AnyAsync(i => i.Id == id, ct),
             "missed" => await AttentionItems.Missed(db, me, now).AnyAsync(c => c.Id == id, ct),
+            "checkin" => await db.CheckIns.AnyAsync(c => c.Id == id && c.State == CheckInState.Pending, ct),
             _ => true,
         };
     }
@@ -262,16 +378,5 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
         await db.NotificationSettings.SingleOrDefaultAsync(s => s.UserId == userId, ct) ?? new NotificationSettings { UserId = userId };
 
     /// <summary>The person's language, zone and working week (the company's business hours until they set their own).</summary>
-    public async Task<NotifyPerson> PersonAsync(Guid userId, CancellationToken ct)
-    {
-        var user = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => new { u.Language, u.TimeZone }).SingleAsync(ct);
-        var periods = await db.WorkingHours.AsNoTracking().Where(h => h.UserId == userId).Select(h => h.Periods).SingleOrDefaultAsync(ct);
-        if (periods is null)
-        {
-            var org = await db.Organisations.AsNoTracking().SingleAsync(o => o.Id == db.CurrentOrgId, ct);
-            periods = org.Week();
-        }
-
-        return new NotifyPerson(userId, user.Language, user.TimeZone, periods);
-    }
+    public Task<NotifyPerson> PersonAsync(Guid userId, CancellationToken ct) => NotifyPerson.LoadAsync(db, userId, ct);
 }

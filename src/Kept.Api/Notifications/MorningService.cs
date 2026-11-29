@@ -12,7 +12,7 @@ namespace Kept.Api.Notifications;
 /// (their first working period today, in their zone, on a working day, not on leave) and they have no message for
 /// that date yet, it brings their plan up to date as opening Today would, compares it with the snapshot of what they
 /// last saw (<see cref="MorningDiff"/>) and writes one <see cref="MorningMessage"/>: only the changes, or the first
-/// block, or that nothing is planned. It is pushed when the person has Morning on, and Today shows it once.
+/// block, or that nothing is planned. It is pushed (or sent as a Slack DM) when the person has Morning on, and Today shows it once.
 /// One per person and date (a unique index), so reruns and replicas never send a second.
 /// </summary>
 public sealed class MorningService(KeptDbContext db, PlanningService planning, PlanEntries entries, NotificationService notifications,
@@ -84,7 +84,7 @@ public sealed class MorningService(KeptDbContext db, PlanningService planning, P
 
         db.MorningMessages.Add(new MorningMessage { UserId = userId, Date = today, Text = line, Changed = changes.Count > 0, CreatedAt = now });
         var settings = await notifications.SettingsAsync(userId, ct);
-        if (settings.Morning && await db.PushDevices.AnyAsync(d => d.UserId == userId, ct))
+        if (settings.Morning && (await notifications.RouteAsync(userId, settings, ct)).Any)
         {
             db.Notifications.Add(new Notification
             {

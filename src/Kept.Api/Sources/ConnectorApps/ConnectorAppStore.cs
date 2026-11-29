@@ -31,6 +31,11 @@ public sealed record ResolvedApp(string Key, AppValue ClientId, AppValue ClientS
     public AppValue Slug { get; init; } = AppValue.None;
     public AppValue PrivateKey { get; init; } = AppValue.None;
 
+    /// <summary>Slack only: the Kept bot's token (DMs check-ins and alerts) and the public address saved with the app.</summary>
+    public AppValue BotToken { get; init; } = AppValue.None;
+
+    public AppValue PublicUrl { get; init; } = AppValue.None;
+
     /// <summary>People can connect. A GitHub App also needs its id and key, to list where it is installed.</summary>
     public bool Configured => ClientId.IsSet && ClientSecret.IsSet && (Key != ConnectorAppDefinition.GitHub.Key || (AppId.IsSet && PrivateKey.IsSet));
 }
@@ -136,6 +141,11 @@ public sealed class ConnectorAppStore(IConfiguration configuration, IServiceScop
             Field("ClientSecret", Decrypt(row?.ClientSecretCiphertext)),
             app.HasSigningSecret ? Field(app.SigningSecretField, Decrypt(row?.SigningSecretCiphertext)) : AppValue.None,
             row?.UpdatedAt);
+        if (key == ConnectorAppDefinition.Slack.Key)
+        {
+            return resolved with { BotToken = Field("BotToken", Decrypt(row?.BotTokenCiphertext)), PublicUrl = Field("PublicUrl", row?.PublicUrl) };
+        }
+
         return key != ConnectorAppDefinition.GitHub.Key ? resolved : resolved with
         {
             AppId = Field("AppId", row?.AppId),

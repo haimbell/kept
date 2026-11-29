@@ -15,7 +15,14 @@ using Microsoft.Extensions.Options;
 namespace Kept.Api.Sources.ConnectorApps;
 
 /// <summary>Where each credential of an app comes from: "environment", "database" or null (unset).</summary>
-public sealed record ConnectorAppSources(string? ClientId, string? ClientSecret, string? SigningSecret);
+public sealed record ConnectorAppSources(string? ClientId, string? ClientSecret, string? SigningSecret, string? BotToken = null);
+
+/// <summary>
+/// Slack's optional Kept bot, which DMs people the check-ins and alerts they chose to get in Slack.
+/// <paramref name="InteractivityUrl"/>: the Interactivity request URL to paste in the Slack app.
+/// <paramref name="Reachable"/>: Kept's address is public https, which Slack needs to deliver button clicks.
+/// </summary>
+public sealed record SlackBotView(bool HasBotToken, string InteractivityUrl, string PublicUrl, bool Reachable, IReadOnlyList<string> Scopes);
 
 /// <summary>
 /// An OAuth app as the admin sees it. Never carries a secret: only whether one is set and where from.
@@ -39,10 +46,11 @@ public sealed record ConnectorAppView(
     string Docs,
     string ConsoleUrl,
     DateTimeOffset? UpdatedAt,
-    ConnectorAppAssist? Assist);
+    ConnectorAppAssist? Assist,
+    SlackBotView? Bot = null);
 
-/// <summary>Empty or missing clientSecret / signingSecret keeps the saved one; clientId likewise.</summary>
-public sealed record ConnectorAppInput(string? ClientId, string? ClientSecret, string? SigningSecret);
+/// <summary>Empty or missing clientSecret / signingSecret / botToken keeps the saved one; clientId likewise. removeBotToken drops the saved bot token.</summary>
+public sealed record ConnectorAppInput(string? ClientId, string? ClientSecret, string? SigningSecret, string? BotToken = null, bool RemoveBotToken = false);
 
 /// <summary>
 /// <c>/api/connector-apps</c> (admins): the Slack app, Google Cloud OAuth client and Atlassian app the org's people
@@ -73,7 +81,7 @@ public sealed class ConnectorAppsModule : IEndpointModule
 
         group.MapPut("/{key}", async (string key, ConnectorAppInput input, HttpContext http, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db,
             ConnectorAppStore store, ISecretProtector secrets, IEnumerable<ConnectorApp> apps, IEnumerable<ProviderInfo> infos, IEnumerable<SourceDescriptor> descriptors,
-            TimeProvider clock, CancellationToken ct) =>
+            ISlackBot bot, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(p, users, db);
             if (!me.IsAdmin) return Results.Forbid();
@@ -84,12 +92,15 @@ public sealed class ConnectorAppsModule : IEndpointModule
             var clientId = Clean(input.ClientId);
             var clientSecret = Clean(input.ClientSecret);
             var signingSecret = Clean(input.SigningSecret);
+            var botToken = Clean(input.BotToken);
+            var isSlack = def == ConnectorAppDefinition.Slack;
 
             // The environment wins: a field set there can't be changed here, and saying so beats silently ignoring it.
             var locked = new List<string>();
             if (clientId is not null && store.Environment(def, "ClientId") is not null) locked.Add("clientId");
             if (clientSecret is not null && store.Environment(def, "ClientSecret") is not null) locked.Add("clientSecret");
             if (signingSecret is not null && def.HasSigningSecret && store.Environment(def, "SigningSecret") is not null) locked.Add("signingSecret");
+            if ((botToken is not null || input.RemoveBotToken) && isSlack && store.Environment(def, "BotToken") is not null) locked.Add("botToken");
             if (locked.Count > 0) return Results.Conflict(new { error = "setByEnvironment", fields = locked });
 
             var errors = new Dictionary<string, string[]>();
@@ -101,6 +112,21 @@ public sealed class ConnectorAppsModule : IEndpointModule
             if (clientSecret is not null && !Plain(clientSecret)) errors["clientSecret"] = ["Paste the secret exactly as the provider shows it, without spaces."];
             if (signingSecret is not null && !def.HasSigningSecret) errors["signingSecret"] = ["Only the Slack app has a signing secret."];
             else if (signingSecret is not null && !Plain(signingSecret)) errors["signingSecret"] = ["Paste the signing secret exactly as Slack shows it, without spaces."];
+
+            if (botToken is not null && !isSlack) errors["botToken"] = ["Only the Slack app has a bot token."];
+            else if (botToken is not null && (!Plain(botToken) || !botToken.StartsWith("xoxb-", StringComparison.Ordinal)))
+            {
+                errors["botToken"] = ["Paste the Bot User OAuth Token from OAuth & Permissions; it starts with xoxb-."];
+            }
+            else if (botToken is not null)
+            {
+                // Checked with Slack before it is kept, so a typo shows here and not as missing DMs later.
+                try { await bot.TeamOfAsync(botToken, ct); }
+                catch (Exception e) when (e is SlackAuthException or SlackApiException or SlackRateLimitedException or HttpRequestException)
+                {
+                    errors["botToken"] = ["Slack didn't accept this bot token. Install the app to the workspace and copy the Bot User OAuth Token again."];
+                }
+            }
 
             var current = await store.GetAsync(def.Key, ct);
             if (errors.Count == 0 && clientId is null && !current.ClientId.IsSet) errors["clientId"] = ["Enter the client ID."];
@@ -117,6 +143,10 @@ public sealed class ConnectorAppsModule : IEndpointModule
             if (clientId is not null) row.ClientId = clientId;
             if (clientSecret is not null) row.ClientSecretCiphertext = secrets.Protect(clientSecret);
             if (signingSecret is not null) row.SigningSecretCiphertext = secrets.Protect(signingSecret);
+            if (botToken is not null) row.BotTokenCiphertext = secrets.Protect(botToken);
+            else if (input.RemoveBotToken) row.BotTokenCiphertext = null;
+            // Where Slack and people reach Kept, for links and buttons in DMs: the address the admin is using now.
+            if (isSlack) row.PublicUrl = Clip(http.RequestServices.GetRequiredService<SlackDm>().PublicUrlFor(http), 300);
             row.UpdatedAt = clock.GetUtcNow();
             row.UpdatedById = me.Id;
             await db.SaveChangesAsync(ct);
@@ -140,6 +170,8 @@ public sealed class ConnectorAppsModule : IEndpointModule
         });
     }
 
+    private static string Clip(string value, int max) => value.Length <= max ? value : value[..max];
+
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static bool Plain(string value) => value.Length <= ConnectorAppCredentials.MaxLength && !value.Any(char.IsWhiteSpace) && !value.Any(char.IsControl);
@@ -148,6 +180,12 @@ public sealed class ConnectorAppsModule : IEndpointModule
     {
         var registered = descriptors.Select(d => d.Provider).ToHashSet();
         return infos.GroupBy(i => i.Provider).Select(g => g.Last()).Where(i => i.App == key && registered.Contains(i.Provider)).Select(i => i.Provider).ToList();
+    }
+
+    private static SlackBotView SlackBot(HttpContext http, ResolvedApp app)
+    {
+        var publicUrl = http.RequestServices.GetRequiredService<SlackDm>().PublicUrlFor(http);
+        return new SlackBotView(app.BotToken.IsSet, publicUrl + SlackInteractivityModule.Path, publicUrl, PublicAddress.LooksPublic(publicUrl), SlackBotScopes.All);
     }
 
     private static ConnectorAppView View(ConnectorAppDefinition def, ResolvedApp app, HttpContext http, IEnumerable<ConnectorApp> apps, IReadOnlyList<string> providers)
@@ -172,13 +210,15 @@ public sealed class ConnectorAppsModule : IEndpointModule
             app.ClientId.Value,
             app.ClientSecret.IsSet,
             def.HasSigningSecret ? app.SigningSecret.IsSet : null,
-            new ConnectorAppSources(app.ClientId.Source, app.ClientSecret.Source, def.HasSigningSecret ? app.SigningSecret.Source : null),
+            new ConnectorAppSources(app.ClientId.Source, app.ClientSecret.Source, def.HasSigningSecret ? app.SigningSecret.Source : null,
+                def == ConnectorAppDefinition.Slack ? app.BotToken.Source : null),
             redirect,
             def.EventsPath is { } events ? baseUrl + events : null,
             def.Scopes,
             meta?.Docs ?? "README.md",
             def.ConsoleUrl,
             app.UpdatedAt,
-            ConnectorAppAssistSource.For(def.Key, http, services.GetServices<ConnectorAppAssistSource>()));
+            ConnectorAppAssistSource.For(def.Key, http, services.GetServices<ConnectorAppAssistSource>()),
+            def == ConnectorAppDefinition.Slack ? SlackBot(http, app) : null);
     }
 }

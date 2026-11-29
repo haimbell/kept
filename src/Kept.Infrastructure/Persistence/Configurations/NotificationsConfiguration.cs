@@ -45,6 +45,26 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
     }
 }
 
+internal sealed class CheckInConfiguration : IEntityTypeConfiguration<CheckIn>
+{
+    public void Configure(EntityTypeBuilder<CheckIn> c)
+    {
+        c.OrgTable("check_ins");
+        c.Property(x => x.Key).HasMaxLength(CheckIn.MaxKeyLength);
+        c.Property(x => x.Answer).HasMaxLength(CheckIn.MaxAnswerLength);
+        c.Property(x => x.AnsweredVia).HasMaxLength(10);
+        c.Property(x => x.TokenHash).HasMaxLength(64);
+        c.Property(x => x.SlackChannel).HasMaxLength(CheckIn.MaxSlackIdLength);
+        c.Property(x => x.SlackTs).HasMaxLength(CheckIn.MaxSlackIdLength);
+        // The same moment is asked about once, even when the notify job runs twice.
+        c.HasIndex(x => new { x.UserId, x.Key }).IsUnique();
+        c.HasIndex(x => x.TokenHash).IsUnique().HasFilter("token_hash IS NOT NULL");
+        c.HasIndex(x => new { x.UserId, x.State });
+        c.User(x => x.UserId);
+        c.HasOne<Kept.Core.Planning.WorkItem>().WithMany().HasForeignKey(x => x.WorkItemId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 internal sealed class VapidKeysConfiguration : IEntityTypeConfiguration<VapidKeys>
 {
     public void Configure(EntityTypeBuilder<VapidKeys> v)

@@ -31,6 +31,15 @@ public sealed class ConnectorAppCredentials : IOrgScoped
     /// <summary>GitHub only: the App's private key (PEM), which signs the App JWT.</summary>
     public string? PrivateKeyCiphertext { get; set; }
 
+    /// <summary>
+    /// Slack only, optional: the Kept bot's token (xoxb-, scopes chat:write and im:write), which sends each person the
+    /// check-ins and alerts they chose to get in Slack, as a DM. Never posts in channels or as a person.
+    /// </summary>
+    public string? BotTokenCiphertext { get; set; }
+
+    /// <summary>Slack only: the address Kept was reached at when the admin last saved the app (for links and buttons in DMs).</summary>
+    public string? PublicUrl { get; set; }
+
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? UpdatedById { get; set; }
 }

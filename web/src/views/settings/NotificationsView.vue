@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { notificationsApi, type NotificationSettings, type NotificationsInfo, type PushDevice } from '../../api/notifications'
+import { notificationsApi, type NotificationChannel, type NotificationSettings, type NotificationsInfo, type PushDevice } from '../../api/notifications'
+import { slackNote } from '../../lib/push'
 import { currentEnvironment, deviceLabel, keyBytes, pushBlock, registerServiceWorker } from '../../lib/push'
 import { currentUser } from '../../session'
 
 /**
  * Notifications (My settings): Web Push to this phone or computer. Turning it on asks the browser's permission only
- * on that click. Then: which kinds to send (Act now, Needs you, the morning message), the devices that get them with Remove, and a test
+ * on that click. Then: which kinds to send (Act now, Needs you, the morning message, check-ins), where they go (push,
+ * a Slack DM from the Kept bot, or both, with what Slack still needs), the devices that get them with Remove, and a test
  * push. Pushes wait outside the person's working hours. Where push can't work (no HTTPS, an iPhone outside the Home
  * Screen app, an old iOS) the page says what to do instead.
  */
@@ -19,7 +21,7 @@ const message = ref<{ kind: 'ok' | 'error'; text: string } | null>(null)
 /** This browser's push endpoint, when it has a subscription. */
 const endpoint = ref<string | null>(null)
 const permission = ref<NotificationPermission | 'unsupported'>('default')
-const settings = reactive<NotificationSettings>({ actNow: true, needsYou: true, morning: true })
+const settings = reactive<NotificationSettings>({ actNow: true, needsYou: true, morning: true, checkIns: true, channel: 'push' })
 
 const env = currentEnvironment()
 const block = pushBlock(env, navigator.maxTouchPoints > 1)
@@ -111,7 +113,9 @@ async function test() {
   }
 }
 
-async function save(key: keyof NotificationSettings, value: boolean) {
+type Kind = 'actNow' | 'needsYou' | 'morning' | 'checkIns'
+
+async function save<K extends Kind | 'channel'>(key: K, value: NotificationSettings[K]) {
   const before = settings[key]
   settings[key] = value
   busy.value = 'settings'
@@ -126,11 +130,15 @@ async function save(key: keyof NotificationSettings, value: boolean) {
 }
 
 const when = (iso: string) => new Intl.DateTimeFormat(locale.value, { timeZone: zone.value, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso))
-const kinds: { key: keyof NotificationSettings; hint: string }[] = [
+const kinds: { key: Kind; hint: string }[] = [
   { key: 'actNow', hint: 'notifications.actNowHint' },
   { key: 'needsYou', hint: 'notifications.needsYouHint' },
   { key: 'morning', hint: 'notifications.morningHint' },
+  { key: 'checkIns', hint: 'notifications.checkInsHint' },
 ]
+const channels: NotificationChannel[] = ['push', 'slack', 'both']
+/** What Slack still needs before DMs work for this person, or null when they do. */
+const slack = computed(() => (info.value ? slackNote(info.value.slack) : null))
 </script>
 
 <template>
@@ -183,6 +191,27 @@ const kinds: { key: keyof NotificationSettings; hint: string }[] = [
       </label>
     </section>
 
+    <section class="card mine" aria-labelledby="where-h">
+      <div>
+        <h2 id="where-h" class="h2">{{ t('notifications.whereTitle') }}</h2>
+        <p class="s">{{ t('notifications.whereLead') }}</p>
+      </div>
+      <div class="where" role="radiogroup" :aria-labelledby="'where-h'">
+        <label v-for="c in channels" :key="c" class="tog kind">
+          <input type="radio" name="channel" :value="c" :checked="settings.channel === c"
+            :disabled="busy === 'settings' || (c !== 'push' && slack === 'noBot')" @change="save('channel', c)" />
+          <span><b>{{ t(`notifications.channel.${c}`) }}</b></span>
+        </label>
+      </div>
+      <div v-if="slack && (settings.channel !== 'push' || slack !== 'noBot')" class="banner" :class="{ warn: settings.channel !== 'push' }" role="note">
+        <b>{{ t(`notifications.slack.${slack}.title`) }}</b>
+        <span>
+          {{ t(`notifications.slack.${slack}.text`, { url: info.slack.publicUrl ?? '' }) }}
+          <RouterLink v-if="slack === 'notConnected'" :to="{ name: 'settings-connections' }">{{ t('settings.connections') }}</RouterLink>
+        </span>
+      </div>
+    </section>
+
     <section class="card mine" aria-labelledby="devices-h">
       <h2 id="devices-h" class="h2">{{ t('notifications.devices') }}</h2>
       <p v-if="info.devices.length === 0" class="s">{{ t('notifications.noDevices') }}</p>
@@ -218,6 +247,7 @@ const kinds: { key: keyof NotificationSettings; hint: string }[] = [
 .kind input { flex: none; inline-size: 16px; block-size: 16px; margin: 2px 0 0; }
 .kind > span { display: flex; flex-direction: column; gap: 2px; }
 .kind .s { margin: 0; }
+.where { display: flex; flex-wrap: wrap; gap: 16px; }
 .devices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .devices li { display: flex; align-items: center; gap: 12px; padding-block: 12px; border-block-start: 1px solid var(--line-soft); }
 .devices li:first-child { border-block-start: 0; padding-block-start: 0; }
