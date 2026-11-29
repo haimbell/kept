@@ -19,6 +19,7 @@ public sealed class SourcesServicesModule : IServiceModule
         services.AddScoped<GoogleCalendarConnector>();
         services.AddScoped<GmailConnector>();
         services.AddScoped<TwentyConnector>();
+        services.AddScoped<TwentyTasks>();
 
         services.AddScoped<ClientResolver>();
         services.AddScoped<PolicyPeople>();

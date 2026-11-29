@@ -96,7 +96,13 @@ export interface Connection {
   lastSyncedAt: string | null
   lastError: string | null
   /** tierField: the admin's pick, null when Kept detects it (detectedTierField; null there too: the CRM has none). */
-  twenty: { baseUrl: string; tierField: string | null; tierMap: Record<string, string> | null; detectedTierField: string | null } | null
+  twenty: {
+    baseUrl: string
+    tierField: string | null
+    tierMap: Record<string, string> | null
+    detectedTierField: string | null
+    tasks: TwentyTasks
+  } | null
   /** A Google account's name ("Work", "Personal"); null for other connections. */
   label?: string | null
   /** What comes through it is the person's alone: others see only busy time. */
@@ -113,6 +119,18 @@ export interface ConnectionUpdate {
 export interface ConnectOptions {
   account?: string
   another?: boolean
+}
+
+/** Twenty tasks for the admin: on or off for the org, and what the last read found (null until tasks were read). */
+export interface TwentyTasks {
+  enabled: boolean
+  /** Open tasks in the workspace, assigned or not. */
+  open: number | null
+  /** Of those, the ones assigned to people in Kept: each is that person's work. */
+  assigned: number | null
+  readAt: string | null
+  /** Why the last tasks read failed; clients still synced. */
+  error: string | null
 }
 
 export interface WebhookKey {
@@ -137,6 +155,8 @@ export interface TwentyInput {
   /** Empty: Kept finds it, and a CRM without one is fine. */
   tierField?: string | null
   tierMap?: Record<string, string> | null
+  /** Tasks on or off; left out keeps what was set (on for a new connection). */
+  tasks?: boolean
 }
 
 export const sourcesApi = {
@@ -160,4 +180,5 @@ export const sourcesApi = {
   sync: (connectionId: string) => request<{ error: string | null }>('POST', `/api/connections/${connectionId}/sync`),
   disconnect: (connectionId: string) => request<void>('DELETE', `/api/connections/${connectionId}`),
   twenty: (input: TwentyInput) => request<Connection>('PUT', '/api/connections/twenty', input),
+  twentyTasks: (enabled: boolean) => request<Connection>('PUT', '/api/connections/twenty/tasks', { enabled }),
 }
