@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129035831_ConnectorApps";
+    public override string LastMigrationId => "20261129043804_M3SetupProgress";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2982,6 +2982,20 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("SecurityStamp")
                     .HasColumnType("text")
                     .HasColumnName("security_stamp");
+
+                b.Property<DateTimeOffset?>("SetupCompletedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("setup_completed_at");
+
+                b.Property<string>("SetupStep")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("setup_step");
+
+                b.Property<string>("SetupTemplate")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("setup_template");
 
                 b.Property<string>("TimeZone")
                     .IsRequired()
