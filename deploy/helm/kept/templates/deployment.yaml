@@ -91,6 +91,17 @@ spec:
                   key: {{ ternary .signingSecretKey "slack-signing-secret" (not (empty .existingSecret)) }}
                   optional: true
             {{- end }}
+            {{- if or .existingSecret .botToken }}
+            - name: Slack__BotToken
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret | default (printf "%s-db" (include "kept.fullname" $)) }}
+                  key: {{ ternary .botTokenKey "slack-bot-token" (not (empty .existingSecret)) }}
+                  optional: true
+            {{- end }}
+            {{- if .publicUrl }}
+            - { name: Slack__PublicUrl, value: {{ .publicUrl | quote }} }
+            {{- end }}
             {{- end }}
             {{- end }}
             {{- with .Values.atlassian }}

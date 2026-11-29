@@ -57,9 +57,15 @@ export interface TaskFields {
   sourceUrl?: string | null
 }
 
+/**
+ * pinAt: put it on your calendar at that start, pinned, for its whole effort. When that overlaps a meeting, time off or
+ * a pinned block the answer is 409 with { overlaps } (ApiError.body), unless pinAnyway.
+ */
 export interface NewTask extends TaskFields {
   unassigned?: boolean
   ownerId?: string
+  pinAt?: string
+  pinAnyway?: boolean
 }
 
 export const tasksApi = {

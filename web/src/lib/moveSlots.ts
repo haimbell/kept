@@ -51,3 +51,11 @@ export function fromLocalInput(value: string, timeZone: string): string {
   const asZone = Date.parse(`${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:00Z`)
   return new Date(guess - (asZone - guess)).toISOString()
 }
+
+/** An instant as a datetime-local value ("2026-12-07T10:00") in the given time zone; the inverse of fromLocalInput. */
+export function toLocalInput(instant: string, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(instant))
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00'
+  return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`
+}

@@ -45,7 +45,7 @@ public sealed class WebPushSender(HttpClient http, VapidKeyStore keys, IServiceS
         var subscription = new PushSubscription { Endpoint = device.Endpoint };
         subscription.SetKey(PushEncryptionKeyName.P256DH, device.P256dh);
         subscription.SetKey(PushEncryptionKeyName.Auth, device.Auth);
-        var message = new PushMessage(JsonSerializer.Serialize(new { payload.Title, payload.Body, payload.Url, payload.Tag, Type = payload.Type?.ToString() }, Json))
+        var message = new PushMessage(Serialize(payload))
         {
             // Act now is worth waking a phone for and stale after an hour; the rest can wait for the device.
             Urgency = urgent ? PushMessageUrgency.High : PushMessageUrgency.Normal,
@@ -66,6 +66,21 @@ public sealed class WebPushSender(HttpClient http, VapidKeyStore keys, IServiceS
             return PushResult.Failed;
         }
     }
+
+    /// <summary>
+    /// What the service worker reads (public/sw.js): title, body, url, tag, type ("ActNow", "CheckIn"…), and for a
+    /// check-in its token and buttons ([{ action, title, open? }]).
+    /// </summary>
+    public static string Serialize(PushPayload payload) => JsonSerializer.Serialize(new
+    {
+        payload.Title,
+        payload.Body,
+        payload.Url,
+        payload.Tag,
+        Type = payload.Type?.ToString(),
+        payload.Token,
+        Actions = payload.Actions?.Select(a => a.Open is null ? (object)new { a.Action, a.Title } : new { a.Action, a.Title, a.Open }),
+    }, Json);
 
     /// <summary>Push__Subject, else the first admin's email (push services want a contact for the sender).</summary>
     private async Task<string> SubjectAsync(CancellationToken ct)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allFromEnvironment, appFields, appState, hasSaved, type ConnectorAppView } from '../../api/connectorApps'
+import { allFromEnvironment, appFields, appState, fieldIsSet, hasSaved, type ConnectorAppView } from '../../api/connectorApps'
 import { render, text } from '../../test/render'
 import ConnectorAppCard from './ConnectorAppCard.vue'
 
@@ -34,6 +34,28 @@ describe('connector app helpers', () => {
     const env = google({ configured: true, clientId: 'x', hasSecret: true, sources: { clientId: 'environment', clientSecret: 'environment', signingSecret: null } })
     expect(allFromEnvironment(env)).toBe(true)
     expect(hasSaved(env)).toBe(false)
+  })
+})
+
+const bot = { hasBotToken: false, interactivityUrl: 'https://kept.example.com/api/hooks/slack/interactivity', publicUrl: 'https://kept.example.com', reachable: true, scopes: ['chat:write', 'im:write'] }
+
+describe('the Slack bot token', () => {
+  it('is an optional last field of the Slack app only', () => {
+    expect(appFields(slack({ bot }))).toEqual(['clientId', 'clientSecret', 'signingSecret', 'botToken'])
+    expect(fieldIsSet(slack({ bot }), 'botToken')).toBe(false)
+    expect(fieldIsSet(slack({ bot: { ...bot, hasBotToken: true } }), 'botToken')).toBe(true)
+  })
+
+  it('shows the interactivity URL, what the bot may do, and a warning when Slack can\'t reach Kept', async () => {
+    const ok = text(await render(ConnectorAppCard, { app: slack({ bot }), usedBy: 'Slack' }))
+    expect(ok).toContain('https://kept.example.com/api/hooks/slack/interactivity')
+    expect(ok).toContain('chat:write, im:write only')
+    expect(ok).toContain('never posts in channels or as anyone')
+    expect(ok).toContain('Bot token (optional)')
+    expect(ok).not.toContain('public https address')
+
+    const local = text(await render(ConnectorAppCard, { app: slack({ bot: { ...bot, reachable: false, publicUrl: 'http://localhost:8080' } }), usedBy: 'Slack' }))
+    expect(local).toContain('Slack can only deliver button clicks to a public https address, and Kept is at http://localhost:8080')
   })
 })
 

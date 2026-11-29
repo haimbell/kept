@@ -15,6 +15,7 @@ internal sealed class ConnectorAppCredentialsConfiguration : IEntityTypeConfigur
         s.Property(x => x.ClientId).HasMaxLength(ConnectorAppCredentials.MaxLength);
         s.Property(x => x.AppId).HasMaxLength(32);
         s.Property(x => x.Slug).HasMaxLength(100);
+        s.Property(x => x.PublicUrl).HasMaxLength(300);
         s.User(x => x.UpdatedById, DeleteBehavior.SetNull);
     }
 }

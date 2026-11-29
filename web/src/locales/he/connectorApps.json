@@ -21,7 +21,7 @@
       "מדביקים כאן את ה-Client ID ואת ה-Client secret."
     ],
     "slack": [
-      "ב-api.slack.com/apps בוחרים Create New App ← From a manifest (הקובץ נמצא במדריך), או From scratch ומוסיפים את הרשאות ה-user token שלמטה. בלי הרשאות בוט.",
+      "ב-api.slack.com/apps בוחרים Create New App ← From a manifest (הקובץ נמצא במדריך), או From scratch ומוסיפים את הרשאות ה-user token שלמטה. הרשאות הבוט היחידות הן chat:write ו-im:write, להודעות הפרטיות האופציונליות.",
       "OAuth & Permissions ← Redirect URLs: מוסיפים את כתובת החזרה שלמטה.",
       "Basic Information: מדביקים כאן את ה-Client ID, ה-Client Secret וה-Signing Secret, ושומרים.",
       "לא חובה, לעדכון כמעט מיידי: Event Subscriptions ← Request URL שלמטה, עם אירועי המשתמש message.im,‏ message.mpim,‏ message.channels ו-message.groups. Slack בודק את הכתובת מיד, לכן שומרים קודם את ה-Signing Secret."
@@ -53,5 +53,10 @@
   "failed": "השמירה לא הצליחה. נסו שוב.",
   "check": "בדיקה",
   "checkReady": "{name} מוכן. אפשר להתחבר עכשיו.",
-  "checkMissing": "{name} עדיין לא מוכן: הדביקו את ה-client ID וה-secret ושמרו."
+  "checkMissing": "{name} עדיין לא מוכן: הדביקו את ה-client ID וה-secret ושמרו.",
+  "botToken": "טוקן בוט (אופציונלי)",
+  "botTokenHint": "לבדיקות והתראות ב-Slack. באפליקציה ב-Slack: Install App ← Install to Workspace, ואז מעתיקים את ה-Bot User OAuth Token ‏(xoxb-…) מ-OAuth & Permissions.",
+  "interactivityUrl": "כתובת אינטראקטיביות (לכפתורי התשובה)",
+  "botLead": "לבוט יש רק {scopes}. הוא שולח לכל אחד, בהודעה פרטית, רק את הבדיקות וההתראות שהפעיל. Kept עדיין קורא רק עם הטוקן של כל אחד, ולעולם לא כותב בערוצים או בשם מישהו.",
+  "botNotReachable": "Slack יכול לשלוח לחיצות על כפתורים רק לכתובת https ציבורית, ו-Kept נמצא ב-{url}. עד שהוא נגיש, ההודעות ב-Slack יכילו קישור לענות ב-Kept במקום כפתורים."
 }

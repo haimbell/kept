@@ -56,6 +56,13 @@ export interface BlockRecurring {
 
 export type BlockType = 'deadline' | 'focus' | 'recurring'
 
+/** Something a pinned block sits on: a meeting, time off, a holiday, or another pinned block. */
+export interface Overlap extends Span {
+  kind: 'meeting' | 'leave' | 'holiday' | 'block'
+  id: string
+  title: string
+}
+
 export interface Block extends Span {
   id: string | null
   blockType: BlockType
@@ -64,6 +71,8 @@ export interface Block extends Span {
   partCount: number
   task: BlockTask | null
   recurring: BlockRecurring | null
+  /** What this pinned block sits on (empty when nothing). */
+  overlaps?: Overlap[]
 }
 
 export type ShoulderKind = 'switch' | 'prep' | 'wrapUp'
@@ -202,8 +211,11 @@ export const planApi = {
   day: (date?: string) => request<DayView>('GET', `/api/day${query({ date })}`),
   week: (start?: string) => request<WeekView>('GET', `/api/week${query({ start })}`),
   replan: (body: { date?: string; interrupt?: boolean } = {}) => request<DayView>('POST', '/api/plan/replan', body),
-  /** Move or resize one of your blocks. Resizing a task's only block sets its estimate (effortSeconds in the answer). */
+  /**
+   * Move or resize one of your blocks. Resizing a task's only block sets its estimate (effortSeconds in the answer);
+   * overlaps says what a pinned block now sits on (allowed, but worth saying).
+   */
   editBlock: (id: string, body: BlockEdit) =>
-    request<{ id: string; start: string; end: string; pinned: boolean; effortSeconds: number | null }>('PUT', `/api/plan/blocks/${id}`, body),
+    request<{ id: string; start: string; end: string; pinned: boolean; effortSeconds: number | null; overlaps?: Overlap[] }>('PUT', `/api/plan/blocks/${id}`, body),
   fit: (body: FitRequest) => request<FitView>('POST', '/api/plan/fit', body),
 }

@@ -88,6 +88,7 @@ public sealed class KeptDbContext(DbContextOptions<KeptDbContext> options, ICurr
     public DbSet<Kept.Core.Notifications.VapidKeys> VapidKeys => Set<Kept.Core.Notifications.VapidKeys>();
     public DbSet<Kept.Core.Notifications.PlanSnapshot> PlanSnapshots => Set<Kept.Core.Notifications.PlanSnapshot>();
     public DbSet<Kept.Core.Notifications.MorningMessage> MorningMessages => Set<Kept.Core.Notifications.MorningMessage>();
+    public DbSet<Kept.Core.Notifications.CheckIn> CheckIns => Set<Kept.Core.Notifications.CheckIn>();
 
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 

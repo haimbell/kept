@@ -116,11 +116,15 @@ public sealed class SampleDataService(KeptDbContext db, ISecretProtector protect
         var alertIds = await db.Alerts.Where(a => (a.WorkItemId != null && plan.Tasks.Contains(a.WorkItemId.Value)) || (a.TriggerEventId != null && plan.Triggers.Contains(a.TriggerEventId.Value)))
             .Select(a => a.Id).ToListAsync(ct);
         var commitmentIds = await db.Commitments.Where(c => plan.Tasks.Contains(c.WorkItemId)).Select(c => c.Id).ToListAsync(ct);
+        var checkInIds = await CheckInsAsync(plan, ct);
         var keys = alertIds.Select(id => $"alert:{id}")
             .Concat(plan.Tasks.SelectMany(id => new[] { $"mission:{id}", $"accept:{id}" }))
-            .Concat(commitmentIds.Select(id => $"missed:{id}")).ToList();
+            .Concat(commitmentIds.Select(id => $"missed:{id}"))
+            .Concat(checkInIds.Select(id => $"checkin:{id}")).ToList();
         await db.Notifications.Where(n => keys.Contains(n.Key)).ExecuteDeleteAsync(ct);
         await db.Alerts.Where(a => alertIds.Contains(a.Id)).ExecuteDeleteAsync(ct);
+        // Check-ins about a sample task ("starting now?", or "running over?" with a sample task next) go with it.
+        await db.CheckIns.Where(c => checkInIds.Contains(c.Id)).ExecuteDeleteAsync(ct);
 
         // Plan history the person wrote on a sample task is indexed for search; the task's own entry goes with the task below.
         var planEvents = await db.PlanEvents.Where(e => e.WorkItemId != null && plan.Tasks.Contains(e.WorkItemId.Value)).Select(e => e.Id).ToListAsync(ct);
@@ -202,10 +206,17 @@ public sealed class SampleDataService(KeptDbContext db, ISecretProtector protect
         var clients = await db.CrmRecords.CountAsync(r => plan.Connections.Contains(r.ConnectionId), ct);
         var alertIds = await db.Alerts.Where(a => (a.WorkItemId != null && plan.Tasks.Contains(a.WorkItemId.Value)) || (a.TriggerEventId != null && plan.Triggers.Contains(a.TriggerEventId.Value)))
             .Select(a => a.Id).ToListAsync(ct);
-        var keys = alertIds.Select(id => $"alert:{id}").Concat(plan.Tasks.SelectMany(id => new[] { $"mission:{id}", $"accept:{id}" })).ToList();
+        var checkInIds = await CheckInsAsync(plan, ct);
+        var keys = alertIds.Select(id => $"alert:{id}").Concat(plan.Tasks.SelectMany(id => new[] { $"mission:{id}", $"accept:{id}" }))
+            .Concat(checkInIds.Select(id => $"checkin:{id}")).ToList();
         var notifications = await db.Notifications.CountAsync(n => keys.Contains(n.Key), ct);
         return new SampleCounts(plan.Connections.Count, plan.Signals.Count, plan.Tasks.Count, meetings, clients, alertIds.Count, notifications);
     }
+
+    /// <summary>The check-ins about a sample task, or with one as the next task.</summary>
+    private Task<List<Guid>> CheckInsAsync(Plan plan, CancellationToken ct) =>
+        db.CheckIns.Where(c => plan.Tasks.Contains(c.WorkItemId) || (c.NextWorkItemId != null && plan.Tasks.Contains(c.NextWorkItemId.Value)))
+            .Select(c => c.Id).ToListAsync(ct);
 
     private Connection New(string provider, ConnectionScope scope, Guid? userId, Guid by, DateTimeOffset now, string credentials) => new()
     {

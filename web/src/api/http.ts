@@ -3,6 +3,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly fieldErrors: Record<string, string[]> = {},
+    /** The JSON answer, for errors that say more than field errors (a 409's { overlaps }). */
+    readonly body: unknown = undefined,
   ) {
     super(`API ${status}`)
   }
@@ -17,7 +19,7 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   })
   if (!response.ok) {
     const problem = response.headers.get('content-type')?.includes('json') ? await response.json() : {}
-    throw new ApiError(response.status, problem.errors ?? {})
+    throw new ApiError(response.status, problem.errors ?? {}, problem)
   }
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T)
 }

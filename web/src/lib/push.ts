@@ -98,3 +98,15 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
 export function appPath(url: unknown): string | null {
   return typeof url === 'string' && url.startsWith('/') && !url.startsWith('//') ? url : null
 }
+
+/**
+ * What Slack DMs still need for this person, or null when they work with buttons: no Kept bot yet (an admin adds it),
+ * their own Slack not connected, or Kept not on a public https address (DMs then link to Kept instead of buttons).
+ */
+export type SlackNote = 'noBot' | 'notConnected' | 'notReachable' | null
+
+export function slackNote(s: { bot: boolean; connected: boolean; interactive: boolean }): SlackNote {
+  if (!s.bot) return 'noBot'
+  if (!s.connected) return 'notConnected'
+  return s.interactive ? null : 'notReachable'
+}

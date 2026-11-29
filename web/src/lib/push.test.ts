@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appPath, deviceLabel, iosVersion, keyBytes, pushBlock, type PushEnvironment } from './push'
+import { appPath, deviceLabel, iosVersion, keyBytes, pushBlock, slackNote, type PushEnvironment } from './push'
 
 const chromeMac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'
 const iphone = (v: string) => `Mozilla/5.0 (iPhone; CPU iPhone OS ${v} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1`
@@ -57,5 +57,14 @@ describe('appPath', () => {
     expect(appPath('//evil.example.com')).toBeNull()
     expect(appPath('https://evil.example.com')).toBeNull()
     expect(appPath(42)).toBeNull()
+  })
+})
+
+describe('slackNote', () => {
+  it('says what Slack DMs still need, in order: the bot, the person\'s Slack, a public address for the buttons', () => {
+    expect(slackNote({ bot: false, connected: true, interactive: false })).toBe('noBot')
+    expect(slackNote({ bot: true, connected: false, interactive: true })).toBe('notConnected')
+    expect(slackNote({ bot: true, connected: true, interactive: false })).toBe('notReachable')
+    expect(slackNote({ bot: true, connected: true, interactive: true })).toBeNull()
   })
 })

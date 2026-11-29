@@ -14,8 +14,8 @@ using NpgsqlTypes;
 namespace Kept.Infrastructure.Migrations;
 
 [DbContext(typeof(KeptDbContext))]
-[Migration("20261129150229_SampleSources")]
-partial class _20261129150229_SampleSources
+[Migration("20261129150808_SampleSources")]
+partial class _20261129150808_SampleSources
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1152,6 +1152,10 @@ partial class _20261129150229_SampleSources
                     .HasColumnType("character varying(32)")
                     .HasColumnName("app_id");
 
+                b.Property<string>("BotTokenCiphertext")
+                    .HasColumnType("text")
+                    .HasColumnName("bot_token_ciphertext");
+
                 b.Property<string>("ClientId")
                     .HasMaxLength(512)
                     .HasColumnType("character varying(512)")
@@ -1164,6 +1168,11 @@ partial class _20261129150229_SampleSources
                 b.Property<string>("PrivateKeyCiphertext")
                     .HasColumnType("text")
                     .HasColumnName("private_key_ciphertext");
+
+                b.Property<string>("PublicUrl")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("public_url");
 
                 b.Property<string>("SigningSecretCiphertext")
                     .HasColumnType("text")
@@ -1528,6 +1537,128 @@ partial class _20261129150229_SampleSources
                 b.ToTable("slack_settings");
             });
 
+        modelBuilder.Entity("Kept.Core.Notifications.CheckIn", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Answer")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("answer");
+
+                b.Property<DateTimeOffset?>("AnsweredAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("answered_at");
+
+                b.Property<string>("AnsweredVia")
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)")
+                    .HasColumnName("answered_via");
+
+                b.Property<DateTimeOffset>("BlockEnd")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("block_end");
+
+                b.Property<DateTimeOffset>("BlockStart")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("block_start");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("expires_at");
+
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)")
+                    .HasColumnName("key");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("kind");
+
+                b.Property<DateTimeOffset?>("NextEnd")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("next_end");
+
+                b.Property<DateTimeOffset?>("NextStart")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("next_start");
+
+                b.Property<Guid?>("NextWorkItemId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("next_work_item_id");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<DateTimeOffset?>("ProposedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("proposed_at");
+
+                b.Property<string>("SlackChannel")
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)")
+                    .HasColumnName("slack_channel");
+
+                b.Property<string>("SlackTs")
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)")
+                    .HasColumnName("slack_ts");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("state");
+
+                b.Property<string>("TokenHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("token_hash");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<Guid>("WorkItemId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("work_item_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_check_ins");
+
+                b.HasIndex("OrgId")
+                    .HasDatabaseName("ix_check_ins_org_id");
+
+                b.HasIndex("TokenHash")
+                    .IsUnique()
+                    .HasDatabaseName("ix_check_ins_token_hash")
+                    .HasFilter("token_hash IS NOT NULL");
+
+                b.HasIndex("WorkItemId")
+                    .HasDatabaseName("ix_check_ins_work_item_id");
+
+                b.HasIndex("UserId", "Key")
+                    .IsUnique()
+                    .HasDatabaseName("ix_check_ins_user_id_key");
+
+                b.HasIndex("UserId", "State")
+                    .HasDatabaseName("ix_check_ins_user_id_state");
+
+                b.ToTable("check_ins");
+            });
+
         modelBuilder.Entity("Kept.Core.Notifications.MorningMessage", b =>
             {
                 b.Property<Guid>("Id")
@@ -1671,6 +1802,16 @@ partial class _20261129150229_SampleSources
                 b.Property<bool>("ActNow")
                     .HasColumnType("boolean")
                     .HasColumnName("act_now");
+
+                b.Property<string>("Channel")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("channel");
+
+                b.Property<bool>("CheckIns")
+                    .HasColumnType("boolean")
+                    .HasColumnName("check_ins");
 
                 b.Property<bool>("Morning")
                     .HasColumnType("boolean")
@@ -4160,6 +4301,30 @@ partial class _20261129150229_SampleSources
                     .HasForeignKey("UpdatedById")
                     .OnDelete(DeleteBehavior.SetNull)
                     .HasConstraintName("fk_slack_settings_asp_net_users_updated_by_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Notifications.CheckIn", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_check_ins_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_check_ins_asp_net_users_user_id");
+
+                b.HasOne("Kept.Core.Planning.WorkItem", null)
+                    .WithMany()
+                    .HasForeignKey("WorkItemId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_check_ins_work_items_work_item_id");
             });
 
         modelBuilder.Entity("Kept.Core.Notifications.MorningMessage", b =>

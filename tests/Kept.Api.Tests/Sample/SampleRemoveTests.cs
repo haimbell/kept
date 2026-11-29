@@ -49,6 +49,25 @@ public sealed class SampleRemoveTests(KeptApiFactory factory) : IClassFixture<Ke
         var during = await SnapshotAsync();
         Assert.True(during.Signals > 0 && during.Tasks > before.Tasks && during.Events > 0 && during.Crm > 0 && during.Alerts > 0 && during.Triggers > 0);
 
+        // Check-ins about a sample task ("starting now?"), or with one next ("running over?"), and their notifications.
+        var checkIns = await _host.AsOrgAsync(async (_, db) =>
+        {
+            var sampleTask = await db.IncomingSignals.Where(s => s.UserId == mayaId && s.WorkItemId != null).Select(s => s.WorkItemId!.Value).FirstAsync(Ct);
+            var now = factory.Clock.GetUtcNow();
+            var about = new Kept.Core.Notifications.CheckIn { UserId = mayaId, Kind = Kept.Core.Notifications.CheckInKind.Start, Key = "start:sample", WorkItemId = sampleTask,
+                BlockStart = now, BlockEnd = now.AddHours(1), CreatedAt = now, ExpiresAt = now.AddHours(1) };
+            var next = new Kept.Core.Notifications.CheckIn { UserId = mayaId, Kind = Kept.Core.Notifications.CheckInKind.Late, Key = "late:own", WorkItemId = ownId,
+                NextWorkItemId = sampleTask, BlockStart = now, BlockEnd = now.AddHours(1), CreatedAt = now, ExpiresAt = now.AddHours(1) };
+            db.CheckIns.AddRange(about, next);
+            foreach (var c in new[] { about, next })
+            {
+                db.Notifications.Add(new Kept.Core.Notifications.Notification { UserId = mayaId, Type = Kept.Core.Notifications.NotificationType.CheckIn,
+                    Key = $"checkin:{c.Id}", Title = "Starting now?", Body = "", Url = "/today", At = now, CreatedAt = now });
+            }
+
+            return new[] { about.Id, next.Id };
+        });
+
         // The confirmation lists what goes.
         var preview = await maya.GetFromJsonAsync<JsonElement>("/api/sample-data/preview", Ct);
         Assert.Equal(5, preview.GetProperty("connections").GetInt32());
@@ -73,6 +92,8 @@ public sealed class SampleRemoveTests(KeptApiFactory factory) : IClassFixture<Ke
             Assert.False(await db.TriggerThreads.AnyAsync(Ct));
             Assert.False(await db.SearchDocuments.AnyAsync(d => d.EntityType == Kept.Core.Search.SearchEntity.Task && d.EntityId != ownId
                 && !db.WorkItems.Any(w => w.Id == d.EntityId), Ct));
+            Assert.False(await db.CheckIns.AnyAsync(c => checkIns.Contains(c.Id), Ct));
+            Assert.False(await db.Notifications.AnyAsync(n => n.Key.StartsWith("checkin:"), Ct));
             Assert.Equal("Asia/Jerusalem", (await db.Users.SingleAsync(u => u.Id == mayaId, Ct)).TimeZone);
         });
         Assert.False((await maya.GetFromJsonAsync<JsonElement>("/api/sample-data", Ct)).GetProperty("on").GetBoolean());

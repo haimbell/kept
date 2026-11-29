@@ -21,7 +21,7 @@
       "Paste the client ID and client secret here."
     ],
     "slack": [
-      "At api.slack.com/apps, Create New App → From a manifest (the manifest is in the guide), or From scratch and add the user token scopes below. No bot scopes.",
+      "At api.slack.com/apps, Create New App → From a manifest (the manifest is in the guide), or From scratch and add the user token scopes below. The only bot scopes are chat:write and im:write, for the optional DMs.",
       "OAuth & Permissions → Redirect URLs: add the redirect URL below.",
       "Basic Information: paste the Client ID, Client Secret and Signing Secret here, then save.",
       "Optional, for near-real-time: Event Subscriptions → Request URL below, with the user events message.im, message.mpim, message.channels and message.groups. Slack checks the URL at once, so save the signing secret first."
@@ -53,5 +53,10 @@
   "failed": "Saving didn't work. Try again.",
   "check": "Check",
   "checkReady": "{name} is ready. People can connect now.",
-  "checkMissing": "{name} isn't ready yet: paste the client ID and secret, then save."
+  "checkMissing": "{name} isn't ready yet: paste the client ID and secret, then save.",
+  "botToken": "Bot token (optional)",
+  "botTokenHint": "For check-ins and alerts in Slack. In the Slack app: Install App → Install to Workspace, then copy the Bot User OAuth Token (xoxb-…) from OAuth & Permissions.",
+  "interactivityUrl": "Interactivity request URL (for the answer buttons)",
+  "botLead": "The bot has {scopes} only. It sends each person, as a DM, just the check-ins and alerts they turned on. Kept still reads with each person’s own token, and never posts in channels or as anyone.",
+  "botNotReachable": "Slack can only deliver button clicks to a public https address, and Kept is at {url}. Until it is reachable, Slack DMs carry a link to answer in Kept instead of buttons."
 }
