@@ -5,7 +5,18 @@ using Kept.Core.Notifications;
 namespace Kept.Api.Notifications;
 
 /// <summary>A push as the browser shows it: title, one line, where a click goes, and the tag that replaces an older one.</summary>
-public sealed record PushPayload(string Title, string Body, string Url, string Tag, NotificationType? Type);
+public sealed record PushPayload(string Title, string Body, string Url, string Tag, NotificationType? Type)
+{
+    /// <summary>Check-ins: the answer buttons, in order (browsers show two or three; iOS none, a tap opens <see cref="Url"/>).</summary>
+    public IReadOnlyList<PushAction>? Actions { get; init; }
+
+    /// <summary>Check-ins: the single-use token the service worker posts back with the chosen action.</summary>
+    public string? Token { get; init; }
+}
+
+/// <param name="Action">The action id posted back ("start", "later15"…).</param>
+/// <param name="Open">A path to open instead of posting the answer ("Pick another time").</param>
+public sealed record PushAction(string Action, string Title, string? Open = null);
 
 /// <summary>
 /// What a push says, in the person's language and time zone: short, in Kept's own words, with the task title as data.
@@ -53,6 +64,33 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
         ["src:email"] = ("email", "מייל"),
         ["src:webhook"] = ("webhooks", "webhook"),
         ["src:recurring"] = ("routines", "שגרות"),
+        ["ciStart"] = ("{0} — starting now?", "{0} — מתחילים עכשיו?"),
+        ["ciStartBody"] = ("Planned {0}–{1}", "מתוכנן {0}–{1}"),
+        ["ciEnd"] = ("Done with {0}?", "סיימת עם {0}?"),
+        ["ciEndBody"] = ("Planned until {0}", "היה מתוכנן עד {0}"),
+        ["ciLate"] = ("Running over — push {0} to {1}?", "חורגים מהזמן — לדחות את {0} ל-{1}?"),
+        ["ciLateBody"] = ("{0} was planned until {1}", "{0} היה מתוכנן עד {1}"),
+        ["a:start"] = ("Start", "להתחיל"),
+        ["a:later15"] = ("In 15 min", "בעוד 15 דק׳"),
+        ["a:skip"] = ("Skip today", "לדלג היום"),
+        ["a:done"] = ("Done", "סיימתי"),
+        ["a:more30"] = ("Need 30 more", "צריך עוד 30"),
+        ["a:later"] = ("Move to later", "להזיז למאוחר יותר"),
+        ["a:push"] = ("Yes", "כן"),
+        ["a:pick"] = ("Pick another time", "לבחור זמן אחר"),
+        ["openKept"] = ("Open in Kept", "לפתוח ב-Kept"),
+        ["answerInKept"] = ("Answer in Kept", "לענות ב-Kept"),
+        ["r:start"] = ("✓ Started {0}", "✓ התחלת ב-{0}"),
+        ["r:later15"] = ("✓ Moved to {0}", "✓ הוזז ל-{0}"),
+        ["r:after"] = ("✓ Back in the plan after {0}", "✓ חוזר לתוכנית אחרי {0}"),
+        ["r:skip"] = ("✓ Skipped today", "✓ דילגת היום"),
+        ["r:done"] = ("✓ Done {0}", "✓ הסתיים ב-{0}"),
+        ["r:more30"] = ("✓ 30 more minutes, until {0}", "✓ עוד 30 דקות, עד {0}"),
+        ["r:later"] = ("✓ Moved to later", "✓ הוזז למאוחר יותר"),
+        ["r:push"] = ("✓ {0} pushed to {1}", "✓ {0} נדחה ל-{1}"),
+        ["r:couldNot"] = ("Couldn't do that from here — open Kept to choose.", "לא הצלחנו לעשות את זה מכאן — פתחו את Kept כדי לבחור."),
+        ["r:used"] = ("Already answered.", "כבר נענה."),
+        ["r:closed"] = ("No longer needed.", "כבר לא רלוונטי."),
         ["testTitle"] = ("Kept notifications are on", "ההתראות של Kept פעילות"),
         ["testBody"] = ("This is what an Act now looks like on this device.", "כך תיראה התראת \"לפעול עכשיו\" במכשיר הזה."),
     };

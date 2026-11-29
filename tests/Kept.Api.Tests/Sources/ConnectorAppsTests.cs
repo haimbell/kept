@@ -241,10 +241,13 @@ public sealed class ConnectorAppsTests(KeptApiFactory factory) : IClassFixture<K
             manifest.GetProperty("oauth_config").GetProperty("redirect_urls").EnumerateArray().Select(u => u.GetString()).ToArray());
         var scopes = manifest.GetProperty("oauth_config").GetProperty("scopes");
         Assert.Equal(SlackScopes.All, scopes.GetProperty("user").EnumerateArray().Select(x => x.GetString()!).ToArray());
-        // Kept acts only as the person: no bot scopes, so no bot user.
-        Assert.False(scopes.TryGetProperty("bot", out _));
-        Assert.False(manifest.TryGetProperty("features", out _));
+        // Reading is only ever as the person. The bot can only DM (chat:write, im:write), and nobody can write to it.
+        Assert.Equal(["chat:write", "im:write"], scopes.GetProperty("bot").EnumerateArray().Select(x => x.GetString()!).ToArray());
+        Assert.True(manifest.GetProperty("features").GetProperty("app_home").GetProperty("messages_tab_read_only_enabled").GetBoolean());
+        Assert.Equal("Kept", manifest.GetProperty("features").GetProperty("bot_user").GetProperty("display_name").GetString());
         var settings = manifest.GetProperty("settings");
+        // A public https address: Slack can deliver the buttons' clicks.
+        Assert.Equal("https://kept.example.com/api/hooks/slack/interactivity", settings.GetProperty("interactivity").GetProperty("request_url").GetString());
         Assert.False(settings.GetProperty("socket_mode_enabled").GetBoolean());
         // Slack checks the events URL while it creates the app, before Kept has the signing secret: a later step adds it.
         Assert.False(settings.TryGetProperty("event_subscriptions", out _));
@@ -254,6 +257,8 @@ public sealed class ConnectorAppsTests(KeptApiFactory factory) : IClassFixture<K
         Assert.Equal(string.Join(", ", SlackScopes.All), ValueOf(assist, "User token scopes"));
         Assert.Equal("message.im, message.mpim, message.channels, message.groups", ValueOf(assist, "User events"));
         Assert.Equal("Kept", ValueOf(assist, "App name"));
+        Assert.Equal("chat:write, im:write", ValueOf(assist, "Bot token scopes"));
+        Assert.Equal("https://kept.example.com/api/hooks/slack/interactivity", ValueOf(assist, "Interactivity request URL"));
         Assert.All(assist.GetProperty("steps").EnumerateArray(), s => Assert.False(string.IsNullOrWhiteSpace(s.GetProperty("he").GetString())));
     }
 

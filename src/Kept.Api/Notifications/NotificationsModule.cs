@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Kept.Api.Platform;
+using Kept.Api.Sources.Slack;
 using Kept.Core.Notifications;
 using Kept.Infrastructure.Identity;
 using Kept.Infrastructure.Persistence;
@@ -8,17 +9,27 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kept.Api.Notifications;
 
-public sealed record NotificationSettingsDto(bool ActNow, bool NeedsYou, bool Morning);
+public sealed record NotificationSettingsDto(bool ActNow, bool NeedsYou, bool Morning, bool CheckIns, NotificationChannel Channel);
+
+/// <summary>The switches as saved; checkIns and channel may be left out (older clients) and keep what is saved.</summary>
+public sealed record NotificationSettingsInput(bool ActNow, bool NeedsYou, bool Morning, bool? CheckIns = null, NotificationChannel? Channel = null);
+
+/// <summary>
+/// Whether Slack DMs can reach this person. bot: the admin added the Kept bot. connected: they connected their Slack.
+/// interactive: Kept is on a public https address with the signing secret, so the buttons work; publicUrl: that address.
+/// </summary>
+public sealed record SlackDeliveryDto(bool Bot, bool Connected, bool Interactive, string? PublicUrl);
 
 public sealed record PushDeviceDto(Guid Id, string Label, string Endpoint, DateTimeOffset CreatedAt, DateTimeOffset? LastSuccessAt, DateTimeOffset? LastFailureAt, int Failures);
 
 /// <summary>The settings page: the key a browser subscribes with, the person's choices and their devices.</summary>
-public sealed record NotificationsDto(string PublicKey, NotificationSettingsDto Settings, IReadOnlyList<PushDeviceDto> Devices);
+public sealed record NotificationsDto(string PublicKey, NotificationSettingsDto Settings, IReadOnlyList<PushDeviceDto> Devices, SlackDeliveryDto Slack);
 
 public sealed record DeviceInput(string? Endpoint, string? P256dh, string? Auth, string? Label);
 
 /// <summary>
-/// My settings → Notifications: GET /api/notifications, PUT /api/notifications/settings (the per-type switches),
+/// My settings → Notifications: GET /api/notifications, PUT /api/notifications/settings (the per-type switches, check-ins
+/// included, and where they go: push, Slack or both),
 /// POST /api/notifications/devices (this browser's push subscription; subscribing again replaces it),
 /// DELETE /api/notifications/devices/{id} and POST /api/notifications/test (a push to every device now).
 /// </summary>
@@ -28,13 +39,15 @@ public sealed class NotificationsModule : IEndpointModule
     {
         var group = app.MapGroup("/api/notifications").RequireAuthorization();
 
-        group.MapGet("", async (ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, NotificationService notifications, VapidKeyStore keys, CancellationToken ct) =>
+        group.MapGet("", async (ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, NotificationService notifications, VapidKeyStore keys, SlackDm slack, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(p, users, db);
-            return Results.Ok(new NotificationsDto((await keys.GetAsync(ct)).PublicKey, ToDto(await notifications.SettingsAsync(me.Id, ct)), await DevicesAsync(db, me.Id, ct)));
+            var dm = await slack.StatusAsync(me.Id, ct);
+            return Results.Ok(new NotificationsDto((await keys.GetAsync(ct)).PublicKey, ToDto(await notifications.SettingsAsync(me.Id, ct)), await DevicesAsync(db, me.Id, ct),
+                new SlackDeliveryDto(dm.BotReady, dm.Connected, dm.Interactive, dm.PublicUrl)));
         });
 
-        group.MapPut("/settings", async (NotificationSettingsDto input, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, NotificationService notifications, TimeProvider clock, CancellationToken ct) =>
+        group.MapPut("/settings", async (NotificationSettingsInput input, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, NotificationService notifications, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(p, users, db);
             var settings = await notifications.SettingsAsync(me.Id, ct);
@@ -46,6 +59,17 @@ public sealed class NotificationsModule : IEndpointModule
             settings.ActNow = input.ActNow;
             settings.NeedsYou = input.NeedsYou;
             settings.Morning = input.Morning;
+            settings.CheckIns = input.CheckIns ?? settings.CheckIns;
+            if (input.Channel is { } channel)
+            {
+                if (!Enum.IsDefined(channel))
+                {
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["channel"] = ["Choose push, slack or both."] });
+                }
+
+                settings.Channel = channel;
+            }
+
             settings.UpdatedAt = clock.GetUtcNow();
             await db.SaveChangesAsync(ct);
             return Results.Ok(ToDto(settings));
@@ -123,7 +147,7 @@ public sealed class NotificationsModule : IEndpointModule
         return errors;
     }
 
-    private static NotificationSettingsDto ToDto(NotificationSettings s) => new(s.ActNow, s.NeedsYou, s.Morning);
+    private static NotificationSettingsDto ToDto(NotificationSettings s) => new(s.ActNow, s.NeedsYou, s.Morning, s.CheckIns, s.Channel);
 
     private static PushDeviceDto ToDto(PushDevice d) => new(d.Id, d.Label, d.Endpoint, d.CreatedAt, d.LastSuccessAt, d.LastFailureAt, d.Failures);
 

@@ -46,7 +46,7 @@ public static class ConnectorAppAssists
 {
     public const string AppName = "Kept";
 
-    public const string AppDescription = "Finds the work waiting on you and plans it into your day. Read-only.";
+    public const string AppDescription = "Finds the work waiting on you and plans it into your day. Reads only; its bot just DMs you the check-ins and alerts you turn on.";
 
     /// <summary>The Slack user events that nudge a sync (Settings → Event Subscriptions → Subscribe to events on behalf of users).</summary>
     public static readonly IReadOnlyList<string> SlackUserEvents = ["message.im", "message.mpim", "message.channels", "message.groups"];
@@ -67,32 +67,44 @@ public static class ConnectorAppAssists
     // ---- Slack ----
 
     /// <summary>
-    /// Slack's app manifest (https://api.slack.com/reference/manifests) for Kept: a user token with the exact scopes
-    /// Kept requests and no bot. The Events API block is left out on purpose: Slack verifies the request URL while it
-    /// creates the app, and Kept can't answer until the signing secret (shown only after creation) is saved. A step
-    /// adds it afterwards.
+    /// Slack's app manifest (https://api.slack.com/reference/manifests) for Kept: a user token with the exact read-only
+    /// scopes Kept requests, and a bot with chat:write and im:write only, which DMs each person the check-ins and alerts
+    /// they turned on (never in channels, never as the person; its Messages tab is read-only). Interactivity (the
+    /// buttons) is filled in only when Kept is on a public https address, which Slack requires. The Events API block
+    /// is left out on purpose: Slack verifies the request URL while it creates the app, and Kept can't answer until
+    /// the signing secret (shown only after creation) is saved. A step adds it afterwards.
     /// </summary>
-    public static string SlackManifest(string redirectUri) => JsonSerializer.Serialize(new
+    public static string SlackManifest(string redirectUri, string? interactivityUrl = null) => JsonSerializer.Serialize(new
     {
         display_information = new { name = AppName, description = AppDescription, background_color = "#1f2a44" },
+        features = new
+        {
+            app_home = new { home_tab_enabled = false, messages_tab_enabled = true, messages_tab_read_only_enabled = true },
+            bot_user = new { display_name = AppName, always_online = false },
+        },
         oauth_config = new
         {
             redirect_urls = new[] { redirectUri },
-            // No bot scopes: Kept acts only as the person, with their own token.
-            scopes = new { user = SlackScopes.All },
+            // Reads only with each person's own user token; the bot only DMs.
+            scopes = new { user = SlackScopes.All, bot = SlackBotScopes.All },
         },
-        settings = new { org_deploy_enabled = false, socket_mode_enabled = false, token_rotation_enabled = false },
+        settings = interactivityUrl is null
+            ? (object)new { org_deploy_enabled = false, socket_mode_enabled = false, token_rotation_enabled = false }
+            : new { interactivity = new { is_enabled = true, request_url = interactivityUrl }, org_deploy_enabled = false, socket_mode_enabled = false, token_rotation_enabled = false },
     });
 
     /// <summary>Slack's "Create New App → From a manifest", with the manifest filled in.</summary>
-    public static string SlackManifestLink(string redirectUri) =>
-        "https://api.slack.com/apps?new_app=1&manifest_json=" + Uri.EscapeDataString(SlackManifest(redirectUri));
+    public static string SlackManifestLink(string redirectUri, string? interactivityUrl = null) =>
+        "https://api.slack.com/apps?new_app=1&manifest_json=" + Uri.EscapeDataString(SlackManifest(redirectUri, interactivityUrl));
 
     public static ConnectorAppAssist Slack(HttpContext http)
     {
         var redirect = SlackOAuthModule.RedirectUri(http, http.RequestServices.GetRequiredService<IOptions<SlackOptions>>().Value);
         var events = BaseUrl(http) + SlackEventsModule.Path;
-        return new ConnectorAppAssist(AssistKind.ManifestLink, SlackManifestLink(redirect), null,
+        var publicUrl = http.RequestServices.GetRequiredService<SlackDm>().PublicUrlFor(http);
+        var interactivity = publicUrl + SlackInteractivityModule.Path;
+        var reachable = PublicAddress.LooksPublic(publicUrl);
+        return new ConnectorAppAssist(AssistKind.ManifestLink, SlackManifestLink(redirect, reachable ? interactivity : null), null,
             [
                 new("Open Slack with Kept's settings filled in, pick your workspace, check the summary and click Create.",
                     "פתחו את Slack עם ההגדרות של Kept כבר ממולאות, בחרו את סביבת העבודה, בדקו את הסיכום ולחצו Create."),
@@ -100,8 +112,15 @@ public static class ConnectorAppAssists
                     "בעמוד Basic Information → App Credentials, העתיקו את ה-Client ID, ה-Client Secret וה-Signing Secret לטופס למטה ושמרו."),
                 new("Optional, for near-real-time updates once saved: Event Subscriptions → turn on, paste the events request URL, and under \"Subscribe to events on behalf of users\" add the user events below. Kept needs to be reachable over https.",
                     "אופציונלי, לעדכונים כמעט בזמן אמת אחרי השמירה: Event Subscriptions → הפעילו, הדביקו את כתובת האירועים, ותחת \"Subscribe to events on behalf of users\" הוסיפו את האירועים למטה. Kept צריך להיות נגיש ב-https."),
-                new("No bot and no install step: each person connects their own Slack from Kept. A workspace that requires app approval approves Kept once.",
-                    "אין בוט ואין שלב התקנה: כל אחד מחבר את ה-Slack שלו מ-Kept. סביבת עבודה שדורשת אישור אפליקציות מאשרת את Kept פעם אחת."),
+                new("Each person connects their own Slack from Kept, and Kept reads with their token only. A workspace that requires app approval approves Kept once.",
+                    "כל אחד מחבר את ה-Slack שלו מ-Kept, ו-Kept קורא רק עם הטוקן שלו. סביבת עבודה שדורשת אישור אפליקציות מאשרת את Kept פעם אחת."),
+                new("Optional, for check-ins and alerts in Slack: Install App → Install to Workspace, then copy the Bot User OAuth Token (xoxb-…) from OAuth & Permissions into the Bot token field below. The bot has chat:write and im:write only: it DMs each person just the check-ins and alerts they turned on, and never posts in channels or as anyone.",
+                    "אופציונלי, לבדיקות והתראות ב-Slack: Install App → Install to Workspace, ואז העתיקו את ה-Bot User OAuth Token ‏(xoxb-…) מ-OAuth & Permissions לשדה טוקן הבוט למטה. לבוט יש רק chat:write ו-im:write: הוא שולח לכל אחד הודעה פרטית רק עם הבדיקות וההתראות שהפעיל, ולעולם לא כותב בערוצים או בשם מישהו."),
+                reachable
+                    ? new("For the answer buttons: Interactivity & Shortcuts → turn on, with the interactivity request URL below (the manifest already has it).",
+                        "לכפתורי התשובה: Interactivity & Shortcuts → הפעילו, עם כתובת האינטראקטיביות למטה (היא כבר במניפסט).")
+                    : new($"The answer buttons need Kept on a public https address, and this one ({publicUrl}) isn't. Until it is, Slack DMs carry a link to answer in Kept instead of buttons. Once it is, add the interactivity request URL under Interactivity & Shortcuts.",
+                        $"כפתורי התשובה דורשים ש-Kept יהיה בכתובת https ציבורית, והכתובת הזו ({publicUrl}) לא כזו. עד אז, ההודעות ב-Slack יכילו קישור לענות ב-Kept במקום כפתורים. כשהיא תהיה, הוסיפו את כתובת האינטראקטיביות תחת Interactivity & Shortcuts."),
             ],
             [
                 new(AppNameLabel, AppName),
@@ -109,6 +128,8 @@ public static class ConnectorAppAssists
                 new(new("User token scopes", "הרשאות טוקן משתמש (User token scopes)"), string.Join(", ", SlackScopes.All)),
                 new(new("Events request URL", "כתובת האירועים (Request URL)"), events),
                 new(new("User events", "אירועי משתמש"), string.Join(", ", SlackUserEvents)),
+                new(new("Bot token scopes", "הרשאות טוקן בוט (Bot token scopes)"), string.Join(", ", SlackBotScopes.All)),
+                new(new("Interactivity request URL", "כתובת אינטראקטיביות (Request URL)"), interactivity),
             ]);
     }
 

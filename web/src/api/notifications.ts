@@ -1,11 +1,28 @@
 import { request } from './http'
 
-/** My settings → Notifications: the per-type switches, this person's devices and the key browsers subscribe with. */
+/** My settings → Notifications: the per-type switches, where they go, this person's devices and the key browsers subscribe with. */
+
+/** Push to devices, a Slack DM from the Kept bot, or both. */
+export type NotificationChannel = 'push' | 'slack' | 'both'
 
 export interface NotificationSettings {
   actNow: boolean
   needsYou: boolean
   morning: boolean
+  /** Questions about the person's own planned blocks: starting now? done? running over? */
+  checkIns: boolean
+  channel: NotificationChannel
+}
+
+/**
+ * Whether Slack DMs can reach this person. bot: an admin added the Kept bot. connected: they connected their Slack.
+ * interactive: Kept is on a public https address with the signing secret, so Slack can deliver button clicks.
+ */
+export interface SlackDelivery {
+  bot: boolean
+  connected: boolean
+  interactive: boolean
+  publicUrl: string | null
 }
 
 export interface PushDevice {
@@ -23,6 +40,7 @@ export interface NotificationsInfo {
   publicKey: string
   settings: NotificationSettings
   devices: PushDevice[]
+  slack: SlackDelivery
 }
 
 export interface DeviceInput {

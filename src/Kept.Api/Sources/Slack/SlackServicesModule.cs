@@ -13,6 +13,8 @@ public sealed class SlackServicesModule : IServiceModule
         services.AddSingleton<SlackRateGate>();
         services.AddSingleton<SlackPacing>();
         services.AddHttpClient<ISlackClient, SlackHttpClient>(c => c.Timeout = TimeSpan.FromSeconds(30));
+        services.AddHttpClient<ISlackBot, SlackBotClient>(c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddScoped<SlackDm>();
         services.AddScoped<ISignalConnector, SlackConnector>();
         services.AddScoped<IConnectionRevoker, SlackRevoker>();
         services.AddSingleton(new SourceDescriptor(SignalProviders.Slack, "Slack", ConnectionScope.User, NeedsConsent: true));

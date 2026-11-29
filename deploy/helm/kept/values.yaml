@@ -73,6 +73,11 @@ slack:
   existingSecret: ""
   clientSecretKey: slack-client-secret
   signingSecretKey: slack-signing-secret
+  # Optional: the Kept bot's token (xoxb-…, chat:write and im:write only), which DMs people the check-ins and alerts they
+  # chose to get in Slack. In existingSecret under botTokenKey, or here. publicUrl: the https address Slack reaches Kept at.
+  botToken: ""
+  botTokenKey: slack-bot-token
+  publicUrl: ""
 # Confluence Cloud (Atlassian OAuth 2.0 3LO), connected by each person. Callback URL to register:
 # https://<host>/api/connections/confluence/callback
 atlassian:

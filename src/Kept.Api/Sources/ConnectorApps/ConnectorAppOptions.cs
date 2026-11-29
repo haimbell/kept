@@ -32,6 +32,8 @@ public sealed class ConnectorAppsServicesModule : IServiceModule
                 ClientId = app.ClientId.Value,
                 ClientSecret = app.ClientSecret.Value,
                 SigningSecret = app.SigningSecret.Value,
+                BotToken = app.BotToken.Value,
+                PublicUrl = app.PublicUrl.Value,
                 RedirectUri = o.RedirectUri,
                 MaxWaitSeconds = o.MaxWaitSeconds,
                 LookbackDays = o.LookbackDays,
