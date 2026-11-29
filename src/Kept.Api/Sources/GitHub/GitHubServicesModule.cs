@@ -1,6 +1,7 @@
 using Kept.Api.Platform;
 using Kept.Core.Integrations;
 using Kept.Core.Intake;
+using Kept.Api.Sources.ConnectorApps;
 
 namespace Kept.Api.Sources.GitHub;
 
@@ -15,7 +16,7 @@ public sealed class GitHubServicesModule : IServiceModule
         services.AddScoped<GitHubWebhookIntake>();
         services.AddScoped<ISignalConnector, GitHubConnector>();
         services.AddScoped<IConnectionRevoker, GitHubRevoker>();
-        services.AddScoped<IConnectorAppAssist, GitHubAppAssist>();
+        services.AddSingleton(GitHubAppAssist.Source);
         services.AddSingleton(new SourceDescriptor(SignalProviders.GitHub, "GitHub", ConnectionScope.User, NeedsConsent: true));
     }
 }

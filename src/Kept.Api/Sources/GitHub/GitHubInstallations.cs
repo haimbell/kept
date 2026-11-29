@@ -96,9 +96,14 @@ public sealed class GitHubInstallations(KeptDbContext db, IGitHubClient github, 
         return true;
     }
 
-    public async Task<GitHubCoverage> CoverageAsync(CancellationToken ct)
+    public async Task<GitHubCoverage> CoverageAsync(CancellationToken ct) =>
+        Coverage(await db.GitHubInstallations.AsNoTracking().OrderBy(i => i.AccountLogin).ToListAsync(ct));
+
+    /// <summary>For the catalog's assist, which is built synchronously.</summary>
+    public GitHubCoverage Coverage() => Coverage([.. db.GitHubInstallations.AsNoTracking().OrderBy(i => i.AccountLogin)]);
+
+    private static GitHubCoverage Coverage(List<GitHubInstallation> rows)
     {
-        var rows = await db.GitHubInstallations.AsNoTracking().OrderBy(i => i.AccountLogin).ToListAsync(ct);
         var active = rows.Where(r => !r.Suspended).ToList();
         return new GitHubCoverage(
             active.Select(r => r.AccountLogin.ToLowerInvariant()).Distinct().Count(),

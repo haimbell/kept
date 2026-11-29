@@ -58,26 +58,8 @@ public sealed record ProviderDto(
     string? App,
     bool? AppConfigured);
 
-/// <param name="Assist">How the web app helps the admin set the app up; null when it is the plain paste-the-credentials form.</param>
+/// <param name="Assist">The fastest way to register the app with the provider, with the values to paste; null when none is known.</param>
 public sealed record ConnectorAppDto(string Key, Localized Name, bool Configured, string Docs, IReadOnlyList<string> Providers, ConnectorAppAssist? Assist = null);
-
-/// <summary>
-/// Set-up help for a connector app. <c>manifestPost</c>: open <see cref="StartPath"/> (a page that posts Kept's
-/// manifest to the provider); <c>manifestLink</c>: open <see cref="Url"/>; <c>guided</c>: follow the steps.
-/// </summary>
-/// <param name="Url">Where to go next once it exists (GitHub: install on another org or pick more repositories).</param>
-/// <param name="Values">Facts to show or copy ("Installed on: 2 orgs, 14 repos").</param>
-public sealed record ConnectorAppAssist(string Kind, string? Url, string? StartPath, IReadOnlyList<Localized> Steps, IReadOnlyList<ConnectorAppAssistValue> Values);
-
-public sealed record ConnectorAppAssistValue(string Label, string Value);
-
-/// <summary>A connector's own set-up help for its app, registered as <c>services.AddScoped&lt;IConnectorAppAssist, …&gt;()</c>.</summary>
-public interface IConnectorAppAssist
-{
-    string Key { get; }
-
-    Task<ConnectorAppAssist> AssistAsync(HttpContext http, CancellationToken ct);
-}
 
 /// <param name="Apps">For admins only: which OAuth apps are set up.</param>
 public sealed record ProvidersDto(IReadOnlyList<ProviderDto> Providers, IReadOnlyList<ConnectorAppDto> Apps);
@@ -90,9 +72,9 @@ public sealed record ProvidersDto(IReadOnlyList<ProviderDto> Providers, IReadOnl
 public sealed class ProviderCatalogModule : IEndpointModule
 {
     public void Map(IEndpointRouteBuilder app) =>
-        app.MapGet("/api/sources/providers", async (HttpContext http, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, IEnumerable<SourceDescriptor> descriptors,
-            IEnumerable<ProviderInfo> infos, IEnumerable<ConnectorApp> apps, IEnumerable<IConnectorAppAssist> assists, IConfiguration configuration, ConnectorAppStore store,
-            CancellationToken ct) =>
+        app.MapGet("/api/sources/providers", async (ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, IEnumerable<SourceDescriptor> descriptors,
+            IEnumerable<ProviderInfo> infos, IEnumerable<ConnectorApp> apps, IConfiguration configuration, ConnectorAppStore store,
+            IEnumerable<ConnectorAppAssistSource> assists, HttpContext http, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(p, users, db);
             var byProvider = infos.GroupBy(i => i.Provider).ToDictionary(g => g.Key, g => g.Last());
@@ -118,16 +100,9 @@ public sealed class ProviderCatalogModule : IEndpointModule
             }).ToList();
 
             var used = providers.Where(x => x.App != null).GroupBy(x => x.App!).ToDictionary(g => g.Key, g => g.Select(x => x.Provider).ToList());
-            var appDtos = new List<ConnectorAppDto>();
-            if (me.IsAdmin)
-            {
-                foreach (var a in appList.Where(a => used.ContainsKey(a.Key)))
-                {
-                    var assist = assists.LastOrDefault(x => x.Key == a.Key) is { } helper ? await helper.AssistAsync(http, ct) : null;
-                    appDtos.Add(new ConnectorAppDto(a.Key, a.Name, Configured(a), a.Docs, used[a.Key], assist));
-                }
-            }
-
+            var appDtos = me.IsAdmin
+                ? appList.Where(a => used.ContainsKey(a.Key)).Select(a => new ConnectorAppDto(a.Key, a.Name, Configured(a), a.Docs, used[a.Key], ConnectorAppAssistSource.For(a.Key, http, assists))).ToList()
+                : [];
             return Results.Ok(new ProvidersDto(providers, appDtos));
         }).RequireAuthorization();
 
@@ -141,7 +116,7 @@ public sealed class ProviderCatalog : IServiceModule
 {
     public static readonly ProviderFact ReadOnly = new(new("Access", "גישה"), new("Read-only", "קריאה בלבד"));
 
-    public static readonly ProviderFact Stored = new(new("Kept stores", "Kept שומר"),
+    private static readonly ProviderFact Stored = new(new("Kept stores", "Kept שומר"),
         new("The link back, the sender, the time and a line of up to 280 characters", "את הקישור למקור, השולח, השעה ושורה של עד 280 תווים"));
 
     public void AddServices(IServiceCollection services, IConfiguration configuration)
