@@ -16,5 +16,6 @@
   "tagsPlaceholder": "e.g. #pricing, key account",
   "submit": "Add",
   "failed": "Couldn't add it. Try again.",
-  "effortUnclear": "Say how long, like “30 min” or “2 h”."
+  "effortUnclear": "Say how long, like “30 min” or “2 h”.",
+  "slotHint": "In your free time from {time}. Kept places it there if it's the next thing that fits."
 }

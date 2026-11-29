@@ -3,8 +3,8 @@ import { useI18n } from 'vue-i18n'
 import type { CalendarItem } from '../../lib/planCalendar'
 import { formatMinutes, formatTime, minutesFrom } from '../../lib/time'
 
-/** Today at phone width (design: Mobile): the same items as the calendar, as rows with their start time. */
-const props = defineProps<{ items: CalendarItem[]; timeZone: string; now: string | null }>()
+/** Today at phone width (design: Mobile): the same items as the calendar, as rows with their start time. Each row opens its panel. */
+const props = defineProps<{ items: CalendarItem[]; timeZone: string; now: string | null; selectedKey?: string | null }>()
 const emit = defineEmits<{ select: [item: CalendarItem] }>()
 const { t, locale } = useI18n()
 
@@ -39,10 +39,10 @@ function sub(item: CalendarItem) {
   <ol class="agenda" :aria-label="t('calendar.label')">
     <li v-for="item in items.filter((i) => i.variant !== 'shoulder')" :key="item.key" class="ag">
       <span class="tm" :class="{ now: isNow(item) }">{{ isNow(item) ? t('calendar.now') : time(item.start) }}</span>
-      <component :is="item.source.type === 'block' ? 'button' : 'div'" :type="item.source.type === 'block' ? 'button' : undefined" class="ev" :class="item.variant" @click="item.source.type === 'block' && emit('select', item)">
+      <button type="button" class="ev" :class="[item.variant, { selected: item.key === selectedKey }]" :aria-pressed="item.key === selectedKey" @click="emit('select', item)">
         <b v-if="item.variant !== 'free'">{{ title(item) }}</b><template v-else>{{ title(item) }}</template>
         <span v-if="sub(item)" class="s">{{ sub(item) }}</span>
-      </component>
+      </button>
     </li>
   </ol>
 </template>
@@ -54,6 +54,8 @@ function sub(item: CalendarItem) {
 .tm.now { color: var(--risk); font-weight: 600; }
 .ev { flex: 1 1 0; border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 14px; display: flex; flex-direction: column; gap: 2px; text-align: start; color: var(--ink); min-inline-size: 0; }
 button.ev { cursor: pointer; }
+button.ev:hover { box-shadow: 0 0 0 3px var(--focus); }
+.ev.selected { box-shadow: 0 0 0 4px var(--focus); }
 .ev.internal, .ev.off { background: var(--internal-bg); border: 1px solid var(--internal-line); }
 .ev.client { background: var(--client-bg); border: 1.5px solid var(--client-line); }
 .ev.focus, .ev.recurring { background: var(--focus-bg); border: 1px solid var(--focus-line); }

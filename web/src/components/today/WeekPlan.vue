@@ -9,11 +9,12 @@ import DayCalendar from '../DayCalendar.vue'
 import { dayItems, hourRange, type CalendarItem } from '../../lib/planCalendar'
 import { addDays, formatMinutes, formatTime, todayIn } from '../../lib/time'
 import { currentUser } from '../../session'
+import { selectionQuery } from '../../composables/useDaySelection'
 
 /**
  * Today's week mode (design: Week; D · Today only), at /today?view=week&start=: the working days side by side on the
  * shared calendar, each with its load against the time available, then the week's totals and recurring budgets.
- * Clicking a block opens it on that day in day mode. TodayView fills #toggle (Day/Week) and #attention (the strip).
+ * Clicking anything (a block, a meeting, a constant) opens its panel on that day in day mode. TodayView fills #toggle (Day/Week) and #attention (the strip).
  */
 const emit = defineEmits<{ changed: [] }>()
 defineExpose({ reload: () => load() })
@@ -123,7 +124,7 @@ function itemTitle(item: CalendarItem) {
 }
 
 function open(d: DayView, item: CalendarItem) {
-  if (item.source.type === 'block' && item.source.block.task) void router.push({ name: 'today', query: { date: d.date, task: item.source.block.task.id } })
+  void router.push({ name: 'today', query: { date: d.date, ...selectionQuery(item) } })
 }
 
 const totals = computed(() => {

@@ -79,4 +79,17 @@ public sealed class PlanningCalendarTests
         var lunchMonday = windows.First(w => w.ConstantId == lunch.Id);
         Assert.Equal(working[0], new Interval(lunchMonday.WindowStart, lunchMonday.WindowEnd));
     }
+
+    [Fact]
+    public void A_skipped_day_keeps_no_room_for_that_constant()
+    {
+        var days = PlanningCalendar.Days(new DateOnly(2026, 11, 30), 5, Jerusalem);
+        var working = PlanningCalendar.Working(WorkingPeriod.DefaultWeek(), days, Jerusalem);
+        var lunch = new Constant { Name = "Lunch", Days = [.. Enum.GetValues<DayOfWeek>()], DurationMinutes = 45, SkippedOn = new DateOnly(2026, 12, 1) };
+
+        var windows = PlanningCalendar.Constants([lunch], days, working, Jerusalem);
+
+        Assert.Equal(4, windows.Count);
+        Assert.DoesNotContain(windows, w => w.WindowStart >= days[1].Start && w.WindowStart < days[1].End);
+    }
 }

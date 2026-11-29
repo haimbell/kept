@@ -43,5 +43,28 @@
     "jira": "Jira {label}",
     "github": "GitHub {label}",
     "slack": "Slack"
+  },
+  "panel": {
+    "label": "Details",
+    "today": "Today",
+    "yours": "Yours",
+    "teamHint": "Set for your team · Kept keeps room for it",
+    "room": "Room kept",
+    "window": "Window",
+    "anyTime": "Any time in your working hours",
+    "setBy": "Set by",
+    "skipToday": "Skip today",
+    "skipDay": "Skip this day",
+    "skipFailed": "Couldn't skip it. Try again.",
+    "edit": "Edit constant",
+    "seeConstants": "See constants",
+    "skippedToday": "{name} is skipped today; its time is free.",
+    "skippedDay": "{name} is skipped that day; its time is free.",
+    "undo": "Undo",
+    "addHere": "Add something here",
+    "addHint": "Kept places it from {time}, in this free time if it's the next thing that fits.",
+    "freePast": "This free time has passed.",
+    "openCalendar": "Open in calendar",
+    "shoulderNote": "Time a switch, prep or wrap-up really takes. Kept learns it from your days and doesn't plan work into it."
   }
 }

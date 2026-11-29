@@ -8,8 +8,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kept.Api.Member;
 
-/// <summary>One of your own constants. Deliberately no timestamps: nobody can tell when it was set or changed.</summary>
-public sealed record ConstantDto(Guid Id, string Name, IReadOnlyList<DayOfWeek> Days, int DurationMinutes, TimeOnly? WindowStart, TimeOnly? WindowEnd, ConstantVisibility ManagerSees);
+/// <summary>
+/// One of your own constants. Deliberately no timestamps: nobody can tell when it was set or changed.
+/// <see cref="SkippedOn"/> is the one day you skip it, today or later (an earlier one is no longer reported).
+/// </summary>
+public sealed record ConstantDto(Guid Id, string Name, IReadOnlyList<DayOfWeek> Days, int DurationMinutes, TimeOnly? WindowStart, TimeOnly? WindowEnd, ConstantVisibility ManagerSees, DateOnly? SkippedOn);
+
+/// <summary>The day to skip a constant on.</summary>
+public sealed record SkipRequest(DateOnly Date);
 
 /// <summary>A known constant a manager set for one of your teams.</summary>
 public sealed record TeamConstantDto(Guid Id, string Name, IReadOnlyList<DayOfWeek> Days, int DurationMinutes, TimeOnly? WindowStart, TimeOnly? WindowEnd, string Team, string? SetBy);
@@ -23,16 +29,22 @@ public sealed record ConstantFields(string Name, DayOfWeek[] Days, int DurationM
 /// plus the known constants set for their teams. There is no way to read someone else's constants here; manager
 /// views get only "constant" or busy room from the plan, as <see cref="Constant.ManagerSees"/> allows.
 /// Changing a constant writes no PlanEvent and does not replan on the spot, so nothing records the moment.
+/// POST/DELETE /{id}/skip skip one of your own constants for one day ("not today") or undo it; the next read of
+/// the day replans around it.
 /// </summary>
 public sealed class ConstantsModule : IEndpointModule
 {
+    /// <summary>How far ahead a day can be skipped: this week and next, which is what Today and Week show.</summary>
+    private const int SkipDaysAhead = 14;
+
     public void Map(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/constants").RequireAuthorization();
 
-        group.MapGet("/", async (ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
+        group.MapGet("/", async (ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
+            var today = me.Today(clock);
             var mine = await db.Constants.AsNoTracking().Where(c => c.OwnerId == me.Id).OrderBy(c => c.Name).ToListAsync(ct);
             var teams = await db.TeamMembers.Where(m => m.UserId == me.Id)
                 .Join(db.Teams, m => m.TeamId, t => t.Id, (m, t) => new { t.Id, t.Name, t.ManagerId })
@@ -42,7 +54,7 @@ public sealed class ConstantsModule : IEndpointModule
             var managerIds = teams.Where(t => t.ManagerId != null).Select(t => t.ManagerId!.Value).ToList();
             var managers = await db.Users.Where(u => managerIds.Contains(u.Id) && u.OrgId == me.OrgId).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
             return Results.Ok(new ConstantsDto(
-                [.. mine.Select(Dto)],
+                [.. mine.Select(c => Dto(c, today))],
                 [.. teamConstants.Select(c =>
                 {
                     var team = teams.First(t => t.Id == c.TeamId);
@@ -51,7 +63,7 @@ public sealed class ConstantsModule : IEndpointModule
                 })]));
         });
 
-        group.MapPost("/", async (ConstantFields request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
+        group.MapPost("/", async (ConstantFields request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
         {
             if (Validate(request) is { Count: > 0 } errors)
             {
@@ -68,10 +80,10 @@ public sealed class ConstantsModule : IEndpointModule
             Apply(constant, request);
             db.Constants.Add(constant);
             await db.SaveChangesAsync(ct);
-            return Results.Created($"/api/constants/{constant.Id}", Dto(constant));
+            return Results.Created($"/api/constants/{constant.Id}", Dto(constant, me.Today(clock)));
         });
 
-        group.MapPut("/{id:guid}", async (Guid id, ConstantFields request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
+        group.MapPut("/{id:guid}", async (Guid id, ConstantFields request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
         {
             if (Validate(request) is { Count: > 0 } errors)
             {
@@ -88,7 +100,42 @@ public sealed class ConstantsModule : IEndpointModule
 
             Apply(constant, request);
             await db.SaveChangesAsync(ct);
-            return Results.Ok(Dto(constant));
+            return Results.Ok(Dto(constant, me.Today(clock)));
+        });
+
+        // Skip one day of your own constant. One date per constant: a new skip replaces the old one.
+        group.MapPost("/{id:guid}/skip", async (Guid id, SkipRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
+        {
+            var me = await Actor.LoadAsync(principal, users, db);
+            var today = me.Today(clock);
+            if (request.Date < today || request.Date > today.AddDays(SkipDaysAhead))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["date"] = ["Skip today or a day in the next two weeks."] });
+            }
+
+            var constant = await db.Constants.SingleOrDefaultAsync(c => c.Id == id && c.OwnerId == me.Id, ct);
+            if (constant is null)
+            {
+                return Results.NotFound();
+            }
+
+            constant.SkippedOn = request.Date;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(Dto(constant, today));
+        });
+
+        group.MapDelete("/{id:guid}/skip", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
+        {
+            var me = await Actor.LoadAsync(principal, users, db);
+            var constant = await db.Constants.SingleOrDefaultAsync(c => c.Id == id && c.OwnerId == me.Id, ct);
+            if (constant is null)
+            {
+                return Results.NotFound();
+            }
+
+            constant.SkippedOn = null;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(Dto(constant, me.Today(clock)));
         });
 
         group.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
@@ -99,7 +146,8 @@ public sealed class ConstantsModule : IEndpointModule
         });
     }
 
-    internal static ConstantDto Dto(Constant c) => new(c.Id, c.Name, c.Days, c.DurationMinutes, c.WindowStart, c.WindowEnd, c.ManagerSees);
+    internal static ConstantDto Dto(Constant c, DateOnly today) =>
+        new(c.Id, c.Name, c.Days, c.DurationMinutes, c.WindowStart, c.WindowEnd, c.ManagerSees, c.SkippedOn >= today ? c.SkippedOn : null);
 
     private static void Apply(Constant c, ConstantFields f)
     {

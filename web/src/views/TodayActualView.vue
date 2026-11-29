@@ -1,10 +1,16 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
+import type { TaskPanel as Panel } from '../api/member'
 import DayCalendar from '../components/DayCalendar.vue'
 import Icon from '../components/Icon.vue'
+import AddTask from '../components/member/AddTask.vue'
+import MoveDialog from '../components/member/MoveDialog.vue'
+import TaskPanel from '../components/member/TaskPanel.vue'
+import SchedulePanel from '../components/today/SchedulePanel.vue'
 import TodayMore from '../components/today/TodayMore.vue'
+import { useDaySelection } from '../composables/useDaySelection'
 import { canSpeak, daySpeech, speak } from '../lib/readAloud'
 import { useDay } from '../composables/useDay'
 import { dayItems } from '../lib/planCalendar'
@@ -14,6 +20,7 @@ import { addDays, formatDay, formatMinutes } from '../lib/time'
 /**
  * Today · actual time (design: MainActual): the same day with its shoulders drawn, the summary and "Shoulders today".
  * Turned on from the day's More menu; the "Actual time ×" chip by the date (or the same menu item) turns it off.
+ * Clicking anything opens the same panels as the day (task, constant, free slot, meeting, shoulder) in the aside's place.
  */
 const { t, locale } = useI18n()
 const { date, day, failed, load, now, isToday } = useDay()
@@ -22,6 +29,25 @@ const fmt = (m: number) => formatMinutes(m, locale.value)
 const rtl = computed(() => directionOf(locale.value) === 'rtl')
 const route = useRoute()
 const dateQuery = computed(() => (typeof route.query.date === 'string' ? { date: route.query.date } : {}) as { date?: string })
+const { selectedTask, selectedItem, selectedKey, select, close } = useDaySelection(items)
+const moving = ref<Panel | null>(null)
+const addSlot = ref<{ start: string; minutes: number; today: boolean } | null>(null)
+async function changed() {
+  await load()
+}
+async function moved() {
+  moving.value = null
+  await load()
+}
+async function added() {
+  addSlot.value = null
+  close()
+  await load()
+}
+async function skipped() {
+  close()
+  await load()
+}
 function readAloud() {
   if (day.value) speak(daySpeech(day.value, t, locale.value, now.value), locale.value)
 }
@@ -51,9 +77,13 @@ function readAloud() {
         <div class="s" style="max-inline-size: 360px">{{ t('today.shouldersLine', { minutes: fmt(day.summary.shoulderMinutes), switches: day.summary.switchCount }) }}</div>
       </div>
       <DayCalendar :day-start="day.dayStart" :time-zone="day.timeZone" :items="items" :now="now" :working-hours="day.workingHours" :hour-height="80"
-        :label="t('calendar.labelActual')" :legend-items="['client', 'internal', 'deadline', 'focus', 'constant', 'free', 'shoulder']" />
+        :label="t('calendar.labelActual')" :legend-items="['client', 'internal', 'deadline', 'focus', 'constant', 'free', 'shoulder']" selectable
+        :selected-key="selectedKey" @select="select" />
     </section>
-    <aside class="aside">
+    <TaskPanel v-if="selectedTask" :task-id="selectedTask" :time-zone="day.timeZone" :now="now" @close="close" @changed="changed" @move="moving = $event" />
+    <SchedulePanel v-else-if="selectedItem" :key="selectedItem.key" :item="selectedItem" :time-zone="day.timeZone" :date="date" :is-today="isToday" :now="now"
+      @close="close" @add="addSlot = { ...$event, today: isToday }" @skipped="skipped" />
+    <aside v-else class="aside">
       <div class="card">
         <p class="ch">{{ t('today.shouldersTitle') }}</p>
         <div class="kv"><span class="muted">{{ t('today.contextSwitches') }}</span><span>{{ t('today.switchesValue', { count: day.summary.switchCount, duration: fmt(day.summary.switchMinutes) }) }}</span></div>
@@ -68,6 +98,9 @@ function readAloud() {
     </aside>
   </div>
   <p v-else class="muted">{{ t('common.loading') }}</p>
+
+  <MoveDialog v-if="moving && day" :panel="moving" :time-zone="day.timeZone" @close="moving = null" @moved="moved" />
+  <AddTask v-if="addSlot && day" :time-zone="day.timeZone" :slot="addSlot" @close="addSlot = null" @added="added" />
 </template>
 
 <style scoped>

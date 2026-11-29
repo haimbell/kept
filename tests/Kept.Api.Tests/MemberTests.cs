@@ -54,8 +54,8 @@ public sealed class MemberTests(KeptApiFactory factory) : IClassFixture<KeptApiF
         var created = await Json(await maya.Client.PostAsJsonAsync("/api/constants",
             new { name = "School pickup", days = new[] { "tuesday", "thursday" }, durationMinutes = 45, windowStart = "15:30:00", windowEnd = "16:15:00", managerSees = "busy" }, Ct), HttpStatusCode.Created);
         var id = created.GetProperty("id").GetGuid();
-        Assert.Equal(7, created.EnumerateObject().Count());
-        Assert.Equal(["id", "name", "days", "durationMinutes", "windowStart", "windowEnd", "managerSees"], created.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(8, created.EnumerateObject().Count());
+        Assert.Equal(["id", "name", "days", "durationMinutes", "windowStart", "windowEnd", "managerSees", "skippedOn"], created.EnumerateObject().Select(p => p.Name));
         Assert.Equal(4, Guid.Parse(created.GetProperty("id").GetString()!).Version);
 
         var mine = await maya.Client.GetFromJsonAsync<JsonElement>("/api/constants", Ct);
@@ -85,6 +85,31 @@ public sealed class MemberTests(KeptApiFactory factory) : IClassFixture<KeptApiF
         Assert.Equal(HttpStatusCode.BadRequest, (await maya.Client.PostAsJsonAsync("/api/constants",
             new { name = "Gym", days = new[] { "monday" }, durationMinutes = 60, windowStart = "12:00:00", windowEnd = "12:30:00" }, Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await maya.Client.DeleteAsync($"/api/constants/{id}", Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Skipping_a_constant_for_one_day_frees_its_room_that_day_only_and_can_be_undone()
+    {
+        var maya = await TeamMemberAsync("maya.skip@example.com");
+        var lunch = (await Json(await maya.Client.PostAsJsonAsync("/api/constants",
+            new { name = "Lunch", days = new[] { "thursday", "friday" }, durationMinutes = 45, windowStart = "12:00:00", windowEnd = "14:00:00" }, Ct), HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        static bool Kept(JsonElement day, Guid id) => day.GetProperty("constants").EnumerateArray().Any(c => c.GetProperty("id").GetGuid() == id);
+
+        Assert.True(Kept(await maya.Client.GetFromJsonAsync<JsonElement>("/api/day?date=2026-12-03", Ct), lunch));
+
+        var skipped = await Json(await maya.Client.PostAsJsonAsync($"/api/constants/{lunch}/skip", new { date = "2026-12-03" }, Ct), HttpStatusCode.OK);
+        Assert.Equal("2026-12-03", skipped.GetProperty("skippedOn").GetString());
+        Assert.False(Kept(await maya.Client.GetFromJsonAsync<JsonElement>("/api/day?date=2026-12-03", Ct), lunch));
+        Assert.True(Kept(await maya.Client.GetFromJsonAsync<JsonElement>("/api/day?date=2026-12-04", Ct), lunch));
+
+        // Not a past day, not someone else's constant, and nothing in the plan's history.
+        Assert.Equal(HttpStatusCode.BadRequest, (await maya.Client.PostAsJsonAsync($"/api/constants/{lunch}/skip", new { date = "2026-12-02" }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await maya.Manager.PostAsJsonAsync($"/api/constants/{lunch}/skip", new { date = "2026-12-03" }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await maya.Manager.DeleteAsync($"/api/constants/{lunch}/skip", Ct)).StatusCode);
+
+        var undone = await Json(await maya.Client.DeleteAsync($"/api/constants/{lunch}/skip", Ct), HttpStatusCode.OK);
+        Assert.Equal(JsonValueKind.Null, undone.GetProperty("skippedOn").ValueKind);
+        Assert.True(Kept(await maya.Client.GetFromJsonAsync<JsonElement>("/api/day?date=2026-12-03", Ct), lunch));
     }
 
     [Fact]
