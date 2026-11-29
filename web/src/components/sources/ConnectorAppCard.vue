@@ -3,12 +3,15 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { allFromEnvironment, appFields, appState, hasSaved, type AppField, type ConnectorAppInput, type ConnectorAppView } from '../../api/connectorApps'
 import { loc } from '../../api/sources'
+import { appProviderName } from '../../lib/gallery'
 import Icon from '../Icon.vue'
+import AppAssist from './AppAssist.vue'
 import ProviderIcon from './ProviderIcon.vue'
 
 /**
- * One OAuth app on Connections (admin): its status, the redirect (and Slack events) URL to copy into the provider's
- * console, short setup steps with the scopes to tick, and the form for its keys. Fields set on the server's
+ * One OAuth app on Connections (admin): its status, the guided setup (the app's assist: a prefilled manifest link or
+ * numbered steps, with every value to paste) or, for an app without one, the redirect URL and short steps, then the
+ * form for its keys and a Check that confirms the app is ready. Fields set on the server's
  * environment are shown read-only. Secrets are write-only: the API says only whether one is saved.
  */
 const props = defineProps<{
@@ -18,7 +21,7 @@ const props = defineProps<{
   busy?: boolean
   errors?: Record<string, string[]>
 }>()
-const emit = defineEmits<{ save: [input: ConnectorAppInput]; remove: []; copy: [text: string] }>()
+const emit = defineEmits<{ save: [input: ConnectorAppInput]; remove: []; copy: [text: string]; check: [] }>()
 
 const { t, tm, rt, locale } = useI18n()
 
@@ -31,6 +34,7 @@ const steps = computed(() => {
   const list = tm(`connectorApps.steps.${props.app.key}`) as unknown
   return Array.isArray(list) ? list.map((s) => rt(s)) : []
 })
+const providerName = computed(() => appProviderName(props.app.key, loc(props.app.name, locale.value)))
 const guide = computed(() => `https://github.com/haimbell/kept/blob/main/${props.app.docs}`)
 
 // Open at first when nothing is set up yet and there is something to type.
@@ -59,7 +63,7 @@ defineExpose({ close: () => (open.value = false) })
 <template>
   <div :id="`connector-app-${app.key}`" class="cn app" :data-app="app.key" :data-state="state">
     <div class="hd">
-      <ProviderIcon :provider="app.key" icon="key" />
+      <ProviderIcon icon="key" :provider="app.key" />
       <div class="hd-text">
         <div class="t">{{ loc(app.name, locale) }}</div>
         <div class="s">{{ t('connectorApps.for', { names: usedBy }) }}</div>
@@ -67,6 +71,17 @@ defineExpose({ close: () => (open.value = false) })
       <span class="chip" :class="{ ok: state === 'ready', warn: state === 'incomplete' }">{{ t(`connectorApps.state.${state}`) }}</span>
     </div>
 
+    <template v-if="app.assist">
+      <AppAssist v-if="state !== 'ready' || open" :assist="app.assist" :provider="providerName" @copy="(text) => emit('copy', text)" />
+      <details v-else class="how">
+        <summary>{{ t('connectorApps.howTo') }}</summary>
+        <AppAssist :assist="app.assist" :provider="providerName" @copy="(text) => emit('copy', text)" />
+      </details>
+      <div class="acts links">
+        <a :href="guide" target="_blank" rel="noopener noreferrer">{{ t('connectorApps.guide') }}</a>
+      </div>
+    </template>
+    <template v-else>
     <div class="url">
       <span class="s">{{ t('connectorApps.redirectUri') }}</span>
       <div class="code-row">
@@ -96,6 +111,7 @@ defineExpose({ close: () => (open.value = false) })
         <a :href="guide" target="_blank" rel="noopener noreferrer">{{ t('connectorApps.guide') }}</a>
       </div>
     </details>
+    </template>
 
     <dl v-if="fromEnv.length" class="env">
       <template v-for="f in fromEnv" :key="f">
@@ -117,10 +133,12 @@ defineExpose({ close: () => (open.value = false) })
       <div class="acts">
         <button v-if="state !== 'missing'" class="btn" type="button" @click="open = false">{{ t('connectorApps.cancel') }}</button>
         <button class="btn pri" type="submit" :disabled="busy">{{ t('connectorApps.save') }}</button>
+        <button class="btn" type="button" :disabled="busy" @click="emit('check')">{{ t('connectorApps.check') }}</button>
       </div>
     </form>
     <div v-else class="acts">
       <button class="btn" :class="{ pri: state !== 'ready' }" type="button" @click="edit">{{ state === 'missing' ? t('connectorApps.setUp') : t('connectorApps.change') }}</button>
+      <button class="btn" type="button" :disabled="busy" @click="emit('check')">{{ t('connectorApps.check') }}</button>
       <button v-if="hasSaved(app)" class="btn" type="button" :disabled="busy" @click="emit('remove')">{{ t('connectorApps.remove') }}</button>
     </div>
   </div>

@@ -17,7 +17,7 @@ describe('AppTile', () => {
     expect(html).toContain('aria-haspopup="dialog"')
     expect(html).toContain('aria-label="Open Shared inbox · 2 inboxes: Connected"')
     expect(html).toContain('--brand:')
-    expect(html).toContain('data-provider="gmail-shared"')
+    expect(html).toContain('data-brand="gmail"')
     expect(html).toMatch(/class="(?:chip ok|ok chip)"/)
   })
 
