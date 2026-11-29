@@ -118,7 +118,7 @@ a { color: var(--link); }
 a:hover { color: var(--link-hover); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* ---- Shell: the top bar (components/AppNav.vue), main ---- */
+/* ---- Shell: the top bar (components/AppNav.vue, .topbar: not .bar, which components use for progress bars), main ---- */
 .app { display: flex; flex-direction: column; min-block-size: 100vh; }
 .brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-head); font-weight: 700; font-size: 19px; letter-spacing: -0.01em; color: var(--ink); text-decoration: none; }
 /* The mark: a white check on an accent tile, drawn here so every .brand (top bar, setup, login) gets it. */
@@ -126,11 +126,11 @@ a:hover { color: var(--link-hover); }
   content: ''; flex: none; inline-size: 30px; block-size: 30px; border-radius: 9px;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center / 16px no-repeat, var(--accent);
 }
-.bar {
+.topbar {
   position: sticky; inset-block-start: 0; z-index: 40; display: flex; align-items: center; gap: 36px; block-size: 64px; flex: none;
   box-sizing: border-box; padding-inline: 32px; background: var(--bar); color: var(--bar-ink);
 }
-.bar .brand, .bar .brand:hover { color: var(--bar-ink-on); }
+.topbar .brand, .topbar .brand:hover { color: var(--bar-ink-on); }
 .bar-nav { display: flex; align-items: stretch; gap: 4px; align-self: stretch; }
 .bar-nav a {
   display: flex; align-items: center; padding-inline: 14px; color: var(--bar-ink); font-weight: 500; text-decoration: none;
@@ -139,7 +139,7 @@ a:hover { color: var(--link-hover); }
 .bar-nav a:hover { color: var(--bar-ink-on); }
 .bar-nav a.on { color: var(--bar-ink-on); font-weight: 600; border-block-end-color: var(--bar-mark); }
 .bar-end { display: flex; align-items: center; gap: 12px; margin-inline-start: auto; }
-.bar :focus-visible { outline-color: var(--bar-mark); }
+.topbar :focus-visible { outline-color: var(--bar-mark); }
 .bar-search { display: flex; align-items: center; gap: 8px; min-block-size: 40px; padding-inline: 12px; border-radius: 10px; background: var(--bar-active); color: var(--bar-ink); }
 .bar-search svg { inline-size: 16px; block-size: 16px; flex: none; }
 .bar-search input { border: 0; background: transparent; outline: none; font: inherit; color: var(--bar-ink-on); inline-size: 220px; }
@@ -155,8 +155,8 @@ a:hover { color: var(--link-hover); }
 .main { flex: 1 1 auto; inline-size: 100%; max-inline-size: 1280px; margin-inline: auto; min-inline-size: 0; box-sizing: border-box; padding: 24px 40px 40px; }
 
 @media (max-width: 720px) {
-  .bar { gap: 12px; padding-inline: 12px; }
-  .bar .brand { font-size: 0; gap: 0; }
+  .topbar { gap: 12px; padding-inline: 12px; }
+  .topbar .brand { font-size: 0; gap: 0; }
   .bar-nav a { padding-inline: 10px; }
   .bar-end { gap: 8px; }
   .bar-search { display: none; }

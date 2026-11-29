@@ -27,7 +27,7 @@ function openSearch() {
 </script>
 
 <template>
-  <header class="bar">
+  <header class="topbar">
     <RouterLink class="brand" :to="{ name: 'today' }">{{ t('app.name') }}</RouterLink>
     <nav class="bar-nav" :aria-label="t('nav.main')">
       <RouterLink :to="{ name: 'today' }" :class="{ on: onToday }" :aria-current="onToday ? 'page' : undefined">{{ t('nav.today') }}</RouterLink>
