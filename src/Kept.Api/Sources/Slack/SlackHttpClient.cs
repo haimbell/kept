@@ -24,7 +24,8 @@ public sealed class SlackHttpClient(HttpClient http, IOptions<SlackOptions> opti
         var query = new Dictionary<string, string>
         {
             ["client_id"] = Options.ClientId ?? "",
-            // No bot scopes: Kept acts only as the person, with their own token.
+            // No bot scopes here: each person's connection reads only as them, with their own token. The bot (DMs only) is
+            // installed once by the admin from Slack's app settings.
             ["scope"] = "",
             ["user_scope"] = string.Join(',', userScopes),
             ["redirect_uri"] = redirectUri,

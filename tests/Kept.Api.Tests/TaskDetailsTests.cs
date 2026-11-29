@@ -283,4 +283,54 @@ public sealed class TaskDetailsTests(KeptApiFactory factory) : IClassFixture<Kep
         var what = await DetailsAsync(maya, task);
         Assert.Equal(("email", "stored", "Quote"), (what.GetProperty("kind").GetString(), what.GetProperty("status").GetString(), what.GetProperty("title").GetString()));
     }
+    [Fact]
+    public async Task A_Twenty_task_shows_the_task_live_not_a_company()
+    {
+        var (maya, mayaId) = await MemberAsync("maya.twenty.task@example.com");
+        _twenty.Records["tasks"] = ["""{"id":"tk-9","title":"Send the renewal quote","status":"IN_PROGRESS","dueAt":"2026-12-04T10:00:00Z","bodyV2":{"markdown":"Use the 2027 price list."}}"""];
+        var task = await AsOrgAsync(async (sp, db) =>
+        {
+            var crm = Connect(sp, db, null, "twenty", new TwentySettings("https://api.twenty.com", "key-t", null, null).ToJson(), by: mayaId);
+            await Task.CompletedTask;
+            return TaskFrom(db, mayaId, "Send the renewal quote", crm, "twenty", "task:tk-9", "twenty:task:tk-9", "https://app.twenty.com/object/task/tk-9", "Task in Twenty").Id;
+        });
+
+        var what = await DetailsAsync(maya, task);
+        Assert.Equal(("task", "live", "In progress"), (what.GetProperty("kind").GetString(), what.GetProperty("status").GetString(), what.GetProperty("state").GetString()));
+        Assert.Equal("Use the 2027 price list.", what.GetProperty("text").GetString());
+        Assert.Equal("https://app.twenty.com/object/task/tk-9", what.GetProperty("url").GetString());
+        Assert.Contains(what.GetProperty("fields").EnumerateArray(), f => f.GetProperty("label").GetString() == "due");
+    }
+
+    [Fact]
+    public async Task Mail_seen_through_someone_elses_private_account_never_shows_on_another_task()
+    {
+        var (maya, mayaId) = await MemberAsync("maya.private.account@example.com");
+        var (dan, danId) = await MemberAsync("dan.private.account@example.com");
+        var (privateTask, danTask) = await AsOrgAsync(async (sp, db) =>
+        {
+            var personal = db.Connections.Add(new Connection { OrgId = db.CurrentOrgId!.Value, Provider = "gmail", Scope = ConnectionScope.User, UserId = mayaId, ConnectedById = mayaId, DisplayName = "maya@gmail.example", Private = true }).Entity;
+            var mine = TaskFrom(db, mayaId, "Reply to Zoe · Zephyr", personal, "gmail", "<hi@zephyr.example>", "t-zephyr", "https://mail.google.com/p", "Zoe (Zephyr) · Hello", "Zoe Lane", "zoe@zephyr.example");
+            mine.Private = true;
+            var crm = Connect(sp, db, null, "twenty", new TwentySettings("https://api.twenty.com", "key-z", null, null).ToJson(), by: danId);
+            db.CrmRecords.Add(new CrmRecord { OrgId = db.CurrentOrgId!.Value, ConnectionId = crm.Id, Kind = CrmRecordKind.Company, ExternalId = "co-zephyr", Name = "Zephyr", Domain = "zephyr.example" });
+            var record = db.ExternalItems.Add(new ExternalItem { OrgId = db.CurrentOrgId!.Value, ConnectionId = crm.Id, Provider = "twenty", ExternalId = "co-zephyr", Title = "Zephyr", Url = "https://app.twenty.com/object/company/co-zephyr" }).Entity;
+            var his = db.WorkItems.Add(new WorkItem { OrgId = db.CurrentOrgId!.Value, OwnerId = danId, CreatedById = danId, Title = "Check in with Zephyr", ExternalItemId = record.Id }).Entity;
+            await Task.CompletedTask;
+            return (mine.Id, his.Id);
+        });
+
+        // Dan's own CRM task about the same client: no "last email" from Maya's personal mailbox.
+        var panel = await dan.GetFromJsonAsync<JsonElement>($"/api/tasks/{danTask}/panel", Ct);
+        Assert.Equal("Zephyr", panel.GetProperty("client").GetProperty("name").GetString());
+        Assert.Equal(JsonValueKind.Null, panel.GetProperty("client").GetProperty("lastContactAt").ValueKind);
+        var managerView = await (await LoginAsync("dana@example.com")).GetFromJsonAsync<JsonElement>($"/api/tasks/{danTask}/panel", Ct);
+        Assert.Equal(JsonValueKind.Null, managerView.GetProperty("client").GetProperty("lastContactAt").ValueKind);
+
+        // Maya's private task: hers alone, details too; her manager doesn't find it.
+        Assert.Equal(HttpStatusCode.OK, (await maya.GetAsync($"/api/tasks/{privateTask}/panel", Ct)).StatusCode);
+        var dana = await LoginAsync("dana@example.com");
+        Assert.Equal(HttpStatusCode.NotFound, (await dana.GetAsync($"/api/tasks/{privateTask}/panel", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await dana.GetAsync($"/api/tasks/{privateTask}/details", Ct)).StatusCode);
+    }
 }

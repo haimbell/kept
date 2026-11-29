@@ -151,6 +151,9 @@ public static class SignalHints
     /// <summary>The sender's company, for titles.</summary>
     public const string Company = "company";
 
+    /// <summary>That client's tier, when the source knows it (a CRM task's linked company).</summary>
+    public const string Tier = "tier";
+
     /// <summary>"client", "internal", "none": a meeting's audience.</summary>
     public const string Audience = "audience";
 }

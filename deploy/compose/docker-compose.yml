@@ -48,6 +48,8 @@ services:
       Slack__ClientId: ${SLACK_CLIENT_ID:-}
       Slack__ClientSecret: ${SLACK_CLIENT_SECRET:-}
       Slack__SigningSecret: ${SLACK_SIGNING_SECRET:-}
+      Slack__BotToken: ${SLACK_BOT_TOKEN:-}
+      Slack__PublicUrl: ${SLACK_PUBLIC_URL:-}
       Slack__RedirectUri: ${SLACK_REDIRECT_URI:-}
       # Confluence Cloud (Atlassian OAuth 2.0 3LO), connected by each person (optional); see .env.example.
       Atlassian__ClientId: ${ATLASSIAN_CLIENT_ID:-}

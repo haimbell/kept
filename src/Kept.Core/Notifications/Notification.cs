@@ -19,7 +19,7 @@ public sealed class Notification : IOrgScoped
     public Guid UserId { get; init; }
     public NotificationType Type { get; init; }
 
-    /// <summary>What it is about: "alert:{id}", "mission:{task}", "accept:{task}", "missed:{commitment}".</summary>
+    /// <summary>What it is about: "alert:{id}", "mission:{task}", "accept:{task}", "missed:{commitment}", "checkin:{id}".</summary>
     public required string Key { get; init; }
 
     /// <summary>The task's title; it comes from outside and is data.</summary>
@@ -52,6 +52,9 @@ public enum NotificationType
 
     /// <summary>The start-of-day message.</summary>
     Morning = 2,
+
+    /// <summary>A question about one of the person's own planned blocks (<see cref="CheckIn"/>), with answer buttons.</summary>
+    CheckIn = 3,
 }
 
 public enum NotificationOutcome

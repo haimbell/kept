@@ -35,7 +35,9 @@ async function proceed() {
   busy.value = true
   error.value = null
   try {
-    const { url } = await sourcesApi.connect(info.value, true, returnTo.value ?? undefined)
+    // ?account= reconnects that Google account; ?another=1 adds another one (Google's account chooser).
+    const account = typeof route.query.account === 'string' ? route.query.account : undefined
+    const { url } = await sourcesApi.connect(info.value, true, returnTo.value ?? undefined, { account, another: route.query.another === '1' })
     window.location.assign(url)
   } catch (e) {
     error.value = e instanceof ApiError && e.status === 409 ? t('connections.notSetUp') : t('consent.failed')

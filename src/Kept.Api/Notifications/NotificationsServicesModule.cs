@@ -11,6 +11,7 @@ public sealed class NotificationsServicesModule : IServiceModule
         services.AddSingleton<VapidKeyStore>();
         services.AddHttpClient<IPushSender, WebPushSender>(c => c.Timeout = TimeSpan.FromSeconds(20));
         services.AddScoped<NotificationService>();
+        services.AddScoped<CheckInService>();
         services.AddScoped<PlanEntries>();
         services.AddScoped<MorningService>();
     }

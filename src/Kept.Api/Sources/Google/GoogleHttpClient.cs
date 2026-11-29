@@ -30,7 +30,8 @@ public sealed class GoogleHttpClient(HttpClient http, IOptions<GoogleOptions> op
             // Offline for a refresh token; incremental so adding Gmail keeps the calendar grant.
             ["access_type"] = "offline",
             ["include_granted_scopes"] = "true",
-            ["prompt"] = "consent",
+            // The chooser too: a person may connect a work and a personal account.
+            ["prompt"] = "select_account consent",
             ["state"] = state,
         };
         if (!string.IsNullOrWhiteSpace(loginHint))
@@ -214,8 +215,8 @@ public sealed class GoogleHttpClient(HttpClient http, IOptions<GoogleOptions> op
         var body = await response.Content.ReadAsStringAsync(ct);
         if (!response.IsSuccessStatusCode)
         {
-            // invalid_grant: revoked or expired. The body carries no secrets.
-            throw new GoogleAuthException($"Google token endpoint answered {(int)response.StatusCode}.");
+            // invalid_grant: revoked, or expired (an External app in Testing ends grants after 7 days). The body carries no secrets.
+            throw new GoogleAuthException($"Google token endpoint answered {(int)response.StatusCode}.", ErrorCode(body) == "invalid_grant");
         }
 
         using var doc = JsonDocument.Parse(body);
@@ -244,6 +245,19 @@ public sealed class GoogleHttpClient(HttpClient http, IOptions<GoogleOptions> op
 
         response.EnsureSuccessStatusCode();
         return await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+    }
+
+    private static string? ErrorCode(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.ValueKind == JsonValueKind.Object ? Str(doc.RootElement, "error") : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     private static string? Str(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

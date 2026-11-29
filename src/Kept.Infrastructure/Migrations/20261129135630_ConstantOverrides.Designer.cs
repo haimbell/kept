@@ -14,8 +14,8 @@ using NpgsqlTypes;
 namespace Kept.Infrastructure.Migrations;
 
 [DbContext(typeof(KeptDbContext))]
-[Migration("20261129135743_ItemNotesAndLinks")]
-partial class _20261129135743_ItemNotesAndLinks
+[Migration("20261129135630_ConstantOverrides")]
+partial class _20261129135630_ConstantOverrides
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1938,11 +1938,6 @@ partial class _20261129135743_ItemNotesAndLinks
                     .HasColumnType("integer")
                     .HasColumnName("duration_minutes");
 
-                b.Property<string>("Link")
-                    .HasMaxLength(2000)
-                    .HasColumnType("character varying(2000)")
-                    .HasColumnName("link");
-
                 b.Property<string>("ManagerSees")
                     .IsRequired()
                     .HasMaxLength(32)
@@ -1954,11 +1949,6 @@ partial class _20261129135743_ItemNotesAndLinks
                     .HasMaxLength(100)
                     .HasColumnType("character varying(100)")
                     .HasColumnName("name");
-
-                b.Property<string>("Note")
-                    .HasMaxLength(500)
-                    .HasColumnType("character varying(500)")
-                    .HasColumnName("note");
 
                 b.Property<Guid>("OrgId")
                     .HasColumnType("uuid")
@@ -2459,11 +2449,6 @@ partial class _20261129135743_ItemNotesAndLinks
                     .HasColumnType("character varying(32)")
                     .HasColumnName("horizon");
 
-                b.Property<string>("Link")
-                    .HasMaxLength(2000)
-                    .HasColumnType("character varying(2000)")
-                    .HasColumnName("link");
-
                 b.Property<int>("MaxMinutes")
                     .HasColumnType("integer")
                     .HasColumnName("max_minutes");
@@ -2475,11 +2460,6 @@ partial class _20261129135743_ItemNotesAndLinks
                 b.Property<int>("MinMinutes")
                     .HasColumnType("integer")
                     .HasColumnName("min_minutes");
-
-                b.Property<string>("Note")
-                    .HasMaxLength(500)
-                    .HasColumnType("character varying(500)")
-                    .HasColumnName("note");
 
                 b.Property<Guid>("OrgId")
                     .HasColumnType("uuid")
@@ -4379,6 +4359,34 @@ partial class _20261129135743_ItemNotesAndLinks
                     .HasForeignKey("TeamId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .HasConstraintName("fk_constants_teams_team_id");
+
+                b.OwnsMany("Kept.Core.People.ConstantOverride", "Overrides", b1 =>
+                    {
+                        b1.Property<Guid>("ConstantId");
+
+                        b1.Property<int>("__synthesizedOrdinal")
+                            .ValueGeneratedOnAdd();
+
+                        b1.Property<DateOnly>("Date");
+
+                        b1.Property<int>("DurationMinutes");
+
+                        b1.Property<TimeOnly>("Start");
+
+                        b1.HasKey("ConstantId", "__synthesizedOrdinal");
+
+                        b1.ToTable("constants");
+
+                        b1
+                            .ToJson("overrides")
+                            .HasColumnType("jsonb");
+
+                        b1.WithOwner()
+                            .HasForeignKey("ConstantId")
+                            .HasConstraintName("fk_constants_constants_constant_id");
+                    });
+
+                b.Navigation("Overrides");
             });
 
         modelBuilder.Entity("Kept.Core.People.LoadTarget", b =>

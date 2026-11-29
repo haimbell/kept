@@ -1,4 +1,4 @@
-import type { SourceStatus } from '../api/incoming'
+import type { SourceAccount, SourceStatus } from '../api/incoming'
 import type { Connection, ProviderInfo } from '../api/sources'
 import { connectionState, type ConnectionState, type SourceRow } from './connections'
 
@@ -12,7 +12,7 @@ export type TileGroup = 'apps' | 'chatbots' | 'yours' | 'company'
 /** Which drawer the tile opens. */
 export type TileKind = 'chatbots' | 'source' | 'twenty' | 'webhooks' | 'app'
 
-/** One connection of a source: a mailbox, a workspace, a shared inbox. */
+/** One connection of a source: a mailbox, a workspace, a shared inbox, one of the person's Google accounts. */
 export interface Instance {
   id: string
   name: string
@@ -20,6 +20,8 @@ export interface Instance {
   lastSyncAt: string | null
   error: string | null
   today?: SourceStatus['today'] | null
+  /** A person's own Google account: the account (email), its label and whether it is Private, all editable. */
+  account?: { email: string; label: string | null; private: boolean } | null
 }
 
 export interface Tile {
@@ -35,11 +37,48 @@ export interface Tile {
   countKey: string
 }
 
-/** The person's own connection of a source, as an instance (at most one today). */
+/** The person's own connections of a source, as instances: one per account (a work and a personal Gmail). */
 export function userInstances(row: SourceRow): Instance[] {
   const s = row.status
   if (!s?.connected || !s.connectionId) return []
+  if (s.accounts?.length) {
+    return s.accounts.map((a) => ({
+      id: a.connectionId,
+      name: a.displayName,
+      state: connectionState({ connected: true, status: a.status === 'needsAttention' ? 'needsAttention' : 'active', error: a.error }),
+      lastSyncAt: a.lastSyncAt,
+      error: a.error,
+      today: a.today,
+      account: a.label === null && !a.private ? null : { email: a.displayName, label: a.label, private: a.private },
+    }))
+  }
   return [{ id: s.connectionId, name: s.displayName ?? s.name, state: row.state, lastSyncAt: s.lastSyncAt, error: s.error, today: s.today }]
+}
+
+/** "Personal · maya@gmail.com": an account's label and address, or just the address. */
+export const accountName = (i: Pick<Instance, 'name' | 'account'>) => (i.account?.label ? `${i.account.label} · ${i.name}` : i.name)
+
+/**
+ * Today's strip, one entry per account: a source with two Google accounts shows twice, each with its own state, so
+ * "Reconnect maya@gmail.com" names the account that needs it. Other sources stay one entry.
+ */
+export interface StripEntry {
+  key: string
+  source: SourceStatus
+  /** The account, for a source with several (or a labelled one). */
+  account: SourceAccount | null
+}
+
+export function stripEntries(sources: SourceStatus[]): StripEntry[] {
+  return sources.flatMap((s) =>
+    s.accounts && s.accounts.length > 1
+      ? s.accounts.map((a) => ({
+          key: `${s.provider}:${a.connectionId}`,
+          account: a,
+          source: { ...s, connectionId: a.connectionId, displayName: a.displayName, status: a.status, lastSyncAt: a.lastSyncAt, error: a.error, today: a.today },
+        }))
+      : [{ key: s.provider, source: s, account: s.accounts?.[0] ?? null }],
+  )
 }
 
 /** The org's connections of one provider (shared inboxes, the CRM), as instances. */
@@ -87,7 +126,7 @@ const countKeys: Record<string, string> = {
 /** What a provider's instances are called, under gallery.count. */
 export const countKey = (provider: string) => countKeys[provider] ?? 'connections'
 
-/** Whether Connections offers "Add another": the catalog says several can exist, and one already does. */
+/** Whether Connections offers "Add another" (another account, another inbox): the catalog says several can exist, and one already does. */
 export const canAddAnother = (info: Pick<ProviderInfo, 'multiple' | 'connect'>, instances: Instance[]) =>
   !!info.multiple && !!info.connect && instances.length > 0
 

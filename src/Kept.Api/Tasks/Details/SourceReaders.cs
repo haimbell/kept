@@ -211,7 +211,7 @@ public sealed class ConfluenceDetails(IConfluenceClient confluence, TimeProvider
     }
 }
 
-/// <summary>Twenty: the company's record, a few fields people look at before a call.</summary>
+/// <summary>Twenty: a task assigned in the CRM (its title, status, due date and body), else the company's record, a few fields people look at before a call.</summary>
 public sealed class TwentyDetails(ITwentyClient twenty) : ISourceDetails
 {
     public IReadOnlyCollection<string> Providers { get; } = [Kept.Api.Sources.Providers.Twenty];
@@ -219,6 +219,11 @@ public sealed class TwentyDetails(ITwentyClient twenty) : ISourceDetails
     public async Task<SourceContentDto?> ReadAsync(SourceRef source, ConnectorSession session, CancellationToken ct)
     {
         var settings = TwentySettings.FromJson(session.Credentials);
+        if (source.ExternalId.StartsWith(TwentyTasks.IdPrefix, StringComparison.Ordinal))
+        {
+            return await TaskAsync(source, settings, source.ExternalId[TwentyTasks.IdPrefix.Length..], ct);
+        }
+
         var record = await twenty.GetAsync(settings, "companies", source.ExternalId, ct);
         if (record is not { } r)
         {
@@ -245,6 +250,24 @@ public sealed class TwentyDetails(ITwentyClient twenty) : ISourceDetails
         var name = Str(r, "name") ?? source.Title;
         return new SourceContentDto(source.Provider, "company", "live", name, null, null, null, null,
             TwentyLinks.Company(settings.BaseUrl, source.ExternalId), Fields: fields);
+    }
+
+    private async Task<SourceContentDto?> TaskAsync(SourceRef source, TwentySettings settings, string id, CancellationToken ct)
+    {
+        if (await twenty.GetAsync(settings, "tasks", id, ct) is not { } task)
+        {
+            return null;
+        }
+
+        var body = Path(task, "bodyV2", "markdown") ?? Str(task, "body");
+        var state = Str(task, "status") switch { "DONE" => "complete", "IN_PROGRESS" => "In progress", "TODO" => "open", _ => null };
+        var fields = Str(task, "dueAt") is { Length: > 0 } due && DateTimeOffset.TryParse(due, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dueAt)
+            ? new List<SourceFieldDto> { new("due", dueAt.ToString("O", CultureInfo.InvariantCulture)) }
+            : [];
+        return new SourceContentDto(source.Provider, "task", "live", Str(task, "title") ?? source.Title, state, source.From,
+            Str(task, "createdAt") is { } c && DateTimeOffset.TryParse(c, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : source.At,
+            string.IsNullOrWhiteSpace(body) ? source.Snippet : IntakeRules.Clip(body.Trim(), SourceDetailsLimits.MaxText),
+            settings.RecordUrl("task", id), source.Channel, Fields: fields);
     }
 
     private static string? Str(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

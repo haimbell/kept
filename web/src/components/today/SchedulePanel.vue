@@ -10,7 +10,8 @@ import ItemNotes from '../member/ItemNotes.vue'
 /**
  * The panel for anything on the day that isn't a task (a task opens TaskPanel): a constant (its time today, room,
  * days and window, with Skip today and Edit), a free slot (Add something here), and meetings, recurring work and
- * shoulders (what and when). It takes the side cards' place, like the task panel.
+ * shoulders (what and when). It takes the side cards' place, like the task panel. The page puts the time fields
+ * (today/TimeEdit) in #schedule for your own constants and recurring work; meetings say where to move them.
  */
 const props = defineProps<{ item: CalendarItem; timeZone: string; date: string; isToday: boolean; now: string | null }>()
 const emit = defineEmits<{ close: []; add: [slot: { start: string; minutes: number }]; skipped: [constant: { id: string; name: string }] }>()
@@ -147,6 +148,7 @@ async function removeRecurring() {
         <RouterLink class="btn sm" :to="{ name: 'settings-constants', query: mine ? { edit: mine.id } : {} }">{{ room.setByManager ? t('calendar.panel.seeConstants') : t('calendar.panel.edit') }}</RouterLink>
       </div>
       <p v-if="error" class="error s" role="alert">{{ error }}</p>
+      <slot v-if="!room.setByManager" name="schedule" />
       <div class="kvs">
         <div class="kv"><span class="muted">{{ when }}</span><span>{{ range }}</span></div>
         <div class="kv"><span class="muted">{{ t('calendar.panel.room') }}</span><span>{{ fmt(room.minutes) }}</span></div>
@@ -185,6 +187,8 @@ async function removeRecurring() {
       </div>
       <div v-if="other.url" class="chips actions"><a class="btn sm" :href="other.url" target="_blank" rel="noopener noreferrer">{{ t('calendar.panel.openCalendar') }} ↗</a></div>
       <p v-if="other.note" class="s">{{ other.note }}</p>
+      <p v-if="item.source.type === 'event' && item.source.event.kind === 'meeting'" class="s">{{ t('planEdit.meeting') }}</p>
+      <slot v-if="item.source.type === 'block'" name="schedule" />
       <template v-if="recurring">
         <p v-if="error" class="error s" role="alert">{{ error }}</p>
         <ItemNotes kind="recurring" :note="recurring.note" :link="recurring.link" :save="saveRecurringNotes" :remove="removeRecurring" />

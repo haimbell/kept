@@ -21,6 +21,12 @@ public sealed record ScheduleRequest
     /// <summary>An interrupt: only deadline-bound work is placed anew; flexible work moves only when displaced.</summary>
     public bool Interrupt { get; init; }
 
+    /// <summary>
+    /// "Replan week": unpinned work is placed afresh instead of kept where it was (stability off). Pinned blocks and
+    /// work under way still stay; moves are still reported against the previous plan.
+    /// </summary>
+    public bool Reflow { get; init; }
+
     /// <summary>The person's days in the window, with their local midnight boundaries.</summary>
     public IReadOnlyList<PlanDay> Days { get; init; } = [];
 

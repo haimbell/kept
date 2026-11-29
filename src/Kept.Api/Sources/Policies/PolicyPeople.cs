@@ -1,6 +1,7 @@
 using Kept.Core.Alerts;
 using Kept.Core.Calendar;
 using Kept.Core.People;
+using Kept.Core.Planning;
 using Kept.Core.Policies;
 using Kept.Infrastructure.Identity;
 using Kept.Infrastructure.Persistence;
@@ -85,6 +86,15 @@ public sealed class PolicyPeople(KeptDbContext db)
     {
         var exists = db.Alerts.Local.Any(a => a.UserId == userId && a.WorkItemId == workItemId && a.Kind == kind && a.Step == step)
                      || await db.Alerts.AnyAsync(a => a.UserId == userId && a.WorkItemId == workItemId && a.Kind == kind && a.Step == step, ct);
+        if (!exists && workItemId is { } itemId
+            && (db.WorkItems.Local.FirstOrDefault(w => w.Id == itemId) is { } local
+                ? local.Private && local.OwnerId != userId
+                : await db.WorkItems.AnyAsync(w => w.Id == itemId && w.Private && w.OwnerId != userId, ct)))
+        {
+            // Someone else's private task: never its title.
+            text = WorkItem.PrivateTitle;
+        }
+
         if (!exists)
         {
             db.Alerts.Add(new Alert

@@ -53,6 +53,15 @@
   "twentyTierField": "Tier field (optional)",
   "twentyTierAuto": "Find it automatically",
   "twentyTierHint": "Leave it empty and Kept looks for a field like tier or segment. A CRM without one is fine: every client then counts the same until you mark some as Key in Clients.",
+  "tasksOff": "Tasks: off. Twenty tasks don't become work in Kept.",
+  "tasksPending": "Tasks: on · read on the next sync",
+  "tasksFound": "Tasks: on · {open} open tasks found, {assigned} assigned to people in Kept",
+  "tasksError": "Tasks: on · couldn't read them ({error}). Clients still synced.",
+  "tasksHint": "Each open Twenty task assigned to someone in Kept becomes their work, with its due date, client and a link back. Done, deleted or reassigned in Twenty: Kept suggests done. Kept never writes to Twenty.",
+  "tasksTurnOff": "Turn tasks off",
+  "tasksTurnOn": "Turn tasks on",
+  "tasksOnSaved": "Tasks on. Kept reads them within a minute.",
+  "tasksOffSaved": "Tasks off. Work already in Kept stays as it is.",
   "cancel": "Cancel",
   "save": "Save",
   "edit": "Edit",
@@ -62,5 +71,15 @@
   "webhookSigned": "Signed with a shared secret",
   "copy": "Copy",
   "webhookSecret": "Secret and settings in Response policies",
-  "setUpApp": "Set up the {app}"
+  "setUpApp": "Set up the {app}",
+  "account": {
+    "label": "Label",
+    "labelFor": "Label for {account}",
+    "private": "Private",
+    "privateChip": "Private",
+    "privateOn": "Only you see what comes from this account. Your manager, team views and search see it only as “Personal · busy”.",
+    "privateOff": "Treated like work: your manager sees it as they see the rest of your work.",
+    "reconnect": "Reconnect {account}",
+    "signInAgain": "Google ended Kept's access to {account} (revoked, or a test app's 7-day limit). Reconnect to keep it syncing."
+  }
 }

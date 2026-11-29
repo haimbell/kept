@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { constantItem, dayAt, freeItem } from '../../test/fixtures'
 import { render, text } from '../../test/render'
 import AddTask from '../member/AddTask.vue'
@@ -58,10 +58,14 @@ describe('DayAgenda', () => {
 })
 
 describe('AddTask from a free slot', () => {
-  it('starts with the slot length, today, and says where Kept will put it', async () => {
+  it('starts with the slot length, today, and pinned to the slot start', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(dayAt('09:00')) })
     const html = await render(AddTask, { timeZone: 'UTC', slot: { start: dayAt('13:45'), minutes: 75, today: true } })
     expect(html).toContain('value="75 min"')
     expect(html).toMatch(/<option value="today"[^>]* selected>/)
-    expect(text(html)).toContain('In your free time from 13:45.')
+    expect(html).toContain('<input checked type="checkbox"')
+    expect(text(html)).toContain('Pin to this time')
+    expect(text(html)).toContain('Pinned at 13:45: Kept keeps it there and plans the rest around it.')
+    vi.useRealTimers()
   })
 })

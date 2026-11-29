@@ -230,6 +230,8 @@ function readRecap() {
         <a v-if="openSource" class="btn sm" :href="openSource.url!" target="_blank" rel="noopener noreferrer">{{ sourceButton }} ↗</a>
       </div>
       <p v-if="error" class="error s" role="alert">{{ error }}</p>
+      <!-- The page puts the block's time fields here (today/TimeEdit) when a block on the calendar opened the panel. -->
+      <slot name="schedule" />
 
       <TaskDetailSections :panel="panel" :sources="details" :loading="detailsLoading" :time-zone="timeZone" />
 

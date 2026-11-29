@@ -18,7 +18,8 @@
   "kinds": {
     "actNow": "Act now",
     "needsYou": "Needs you",
-    "morning": "Morning message"
+    "morning": "Morning message",
+    "checkIns": "Check-ins"
   },
   "actNowHint": "A key client's item, an escalation or a deadline at risk. A policy may let these through outside working hours.",
   "needsYouHint": "A mission to claim, a task to accept or a missed commitment: what Today's “need you” strip lists.",
@@ -50,6 +51,28 @@
     "unsupported": {
       "title": "This browser can't receive web notifications.",
       "text": "Try a current Chrome, Edge, Firefox or Safari, or Kept added to your phone's Home Screen."
+    }
+  },
+  "checkInsHint": "Questions about your own planned blocks while you work: “starting now?” when one starts, “done?” at its end, and “push the next one?” when you run over. One at a time; answer from the buttons. On iPhone and iPad a tap opens Kept to answer there.",
+  "whereTitle": "Where they go",
+  "whereLead": "Pushes to your devices, a Slack DM from the Kept bot, or both. Quiet hours and the switches above apply to both.",
+  "channel": {
+    "push": "Push",
+    "slack": "Slack",
+    "both": "Both"
+  },
+  "slack": {
+    "noBot": {
+      "title": "Slack DMs aren’t set up yet.",
+      "text": "An admin adds the Kept bot in Settings → Connector apps → Slack app. Until then everything comes by push."
+    },
+    "notConnected": {
+      "title": "Connect your Slack first.",
+      "text": "Kept DMs the Slack account you connect, so it knows who you are there. Until then everything comes by push:"
+    },
+    "notReachable": {
+      "title": "Slack can’t reach Kept for the buttons.",
+      "text": "Answer buttons need Kept on a public https address, and it is at {url}. Until it is, Slack DMs come with a link to answer in Kept."
     }
   }
 }

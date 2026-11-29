@@ -14,7 +14,8 @@ public sealed record EventDto(
     CalendarEventKind Kind, bool Fixed, MeetingAudience Audience, Lateness Lateness, string? Url);
 
 /// <summary>Where a task came from, as a chip: "jira FIN-230", "email", "person Dana Levi", "recurring", "link".</summary>
-public sealed record SourceDto(string Kind, string? Label, string? Url);
+/// <param name="Account">The person's own label of the account it came through ("Work", "Personal"), when they have several.</param>
+public sealed record SourceDto(string Kind, string? Label, string? Url, string? Account = null);
 
 public sealed record BlockTaskDto(
     Guid Id, string Title, TimeClass TimeClass, Horizon Horizon, int Rank, IReadOnlyList<string> Tags,
@@ -23,15 +24,15 @@ public sealed record BlockTaskDto(
 
 public sealed record BlockRecurringDto(Guid Id, string Title, int MinMinutes, int TargetMinutes, int MaxMinutes, int PlannedMinutes, IReadOnlyList<string> Tags);
 
-/// <summary>blockType: deadline, focus or recurring (the design's chip and colour).</summary>
+/// <summary>blockType: deadline, focus or recurring (the design's chip and colour). Overlaps: what a pinned block sits on.</summary>
 public sealed record BlockDto(
     Guid? Id, DateTimeOffset Start, DateTimeOffset End, string BlockType, bool Pinned, int Part, int PartCount,
-    BlockTaskDto? Task, BlockRecurringDto? Recurring);
+    BlockTaskDto? Task, BlockRecurringDto? Recurring, IReadOnlyList<OverlapDto>? Overlaps = null);
 
 public sealed record ShoulderDto(ShoulderKind Kind, DateTimeOffset Start, DateTimeOffset End, int Minutes, string? Context);
 
-/// <summary>Room kept for a constant. Only the owner ever gets the name.</summary>
-public sealed record ConstantRoomDto(Guid Id, string? Name, DateTimeOffset Start, DateTimeOffset End, int Minutes, bool FullRoom, bool SetByManager);
+/// <summary>Room kept for a constant. Only the owner ever gets the name. Moved: the owner moved it on this day only.</summary>
+public sealed record ConstantRoomDto(Guid Id, string? Name, DateTimeOffset Start, DateTimeOffset End, int Minutes, bool FullRoom, bool SetByManager, bool Moved = false);
 
 public sealed record SummaryDto(
     int WorkingMinutes, int AvailableMinutes, int MeetingMinutes, int TaskMinutes, int PlannedMinutes,
@@ -53,11 +54,17 @@ public sealed record ReportDto(
     IReadOnlyList<NotFittedDto> NotFitted, IReadOnlyList<AtRiskDto> AtRisk, int SwitchCount, IReadOnlyList<MoveDto> Moves,
     IReadOnlyList<Guid> RecurringBelowMinimum);
 
+/// <summary>
+/// What "Replan week" did, counted over the week: tasks moved, newly placed and not fitting this week, with what it
+/// had to work with (open tasks, recurring work, pinned blocks it left alone), so the UI can say why nothing changed.
+/// </summary>
+public sealed record ReplanSummaryDto(int OpenTasks, int Recurring, int Moved, int Placed, int DidNotFit, int Pinned);
+
 public sealed record DayDto(
     DateOnly Date, string TimeZone, DateTimeOffset DayStart, DateTimeOffset DayEnd,
     IReadOnlyList<SpanDto> WorkingHours, IReadOnlyList<EventDto> Events, IReadOnlyList<BlockDto> Blocks,
     IReadOnlyList<ShoulderDto> Shoulders, IReadOnlyList<ConstantRoomDto> Constants, IReadOnlyList<SpanDto> Free,
-    SummaryDto Summary, NowDto? Now, ReportDto? Report);
+    SummaryDto Summary, NowDto? Now, ReportDto? Report, ReplanSummaryDto? Replan = null);
 
 public sealed record WeekDto(DateOnly Start, string TimeZone, IReadOnlyList<DayDto> Days, ReportDto Report);
 
@@ -67,6 +74,7 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
     private Dictionary<Guid, Core.Integrations.ExternalItem> _external = [];
     private Dictionary<Guid, TriggerEvent> _triggers = [];
     private Dictionary<Guid, string> _people = [];
+    private Dictionary<Guid, string> _accounts = [];
 
     public async Task<WeekDto> WeekAsync(PlanOutcome outcome, CancellationToken ct = default)
     {
@@ -92,6 +100,7 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
         _triggers = await db.TriggerEvents.AsNoTracking().Where(x => triggerIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
         _people = await db.Users.AsNoTracking().Where(u => peopleIds.Contains(u.Id) && u.OrgId == inputs.User.OrgId)
             .ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        _accounts = await Kept.Api.Sources.ConnectionPrivacy.TaskLabelsAsync(db, [.. inputs.Tasks.Keys], ct);
     }
 
     private DayDto Day(PlanOutcome outcome, PlanDay day, ReportDto? report)
@@ -107,7 +116,8 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
         var constants = plan.Constants.Where(c => InDay(c.Start, c.End)).Select(c =>
         {
             var constant = inputs.Constants.GetValueOrDefault(c.ConstantId);
-            return new ConstantRoomDto(c.ConstantId, constant?.Name, c.Start, c.End, c.Minutes, c.FullRoom, constant?.TeamId is not null);
+            return new ConstantRoomDto(c.ConstantId, constant?.Name, c.Start, c.End, c.Minutes, c.FullRoom, constant?.TeamId is not null,
+                constant?.OverrideOn(day.Date) is not null);
         }).ToList();
         var shoulders = plan.Shoulders.Where(s => bounds.Contains(s.Start) || bounds.Contains(s.End))
             .Select(s => new ShoulderDto(s.Kind, s.Start, s.End, s.Minutes, ContextName(s.ContextId, inputs))).ToList();
@@ -152,7 +162,12 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
             : null;
     }
 
-    private BlockDto Block(PlannedBlock b, PlanInputs inputs, SchedulePlan plan)
+    private BlockDto Block(PlannedBlock b, PlanInputs inputs, SchedulePlan plan) =>
+        b.Pinned && b.End > inputs.Request.Now
+            ? Plain(b, inputs, plan) with { Overlaps = Overlaps.Find(b.Start, b.End, inputs, Overlaps.Of(plan), b.ExistingId) }
+            : Plain(b, inputs, plan) with { Overlaps = [] };
+
+    private BlockDto Plain(PlannedBlock b, PlanInputs inputs, SchedulePlan plan)
     {
         if (b.TaskId is { } taskId && inputs.Tasks.TryGetValue(taskId, out var t))
         {
@@ -203,7 +218,24 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
             sources.Add(new SourceDto("person", name, null));
         }
 
+        Kept.Api.Sources.ConnectionPrivacy.Label(sources, _accounts.GetValueOrDefault(t.Id));
         return sources;
+    }
+
+    /// <summary>The replan's counts, of tasks (recurring budgets reflow too but aren't counted). A task that moved and also lost room counts once, as not fitting.</summary>
+    public static ReplanSummaryDto Summary(PlanOutcome outcome)
+    {
+        var (inputs, plan) = (outcome.Inputs, outcome.Plan);
+        var didNotFit = plan.Report.NotFitted.Where(n => n.TaskId is not null).Select(n => n.TaskId!.Value).ToHashSet();
+        var moves = plan.Report.Moves.Where(m => m.TaskId is { } t && !didNotFit.Contains(t)).ToList();
+        var now = inputs.Request.Now;
+        return new ReplanSummaryDto(
+            inputs.Tasks.Count,
+            inputs.Recurring.Count,
+            moves.Count(m => m.Kind is MoveKind.Moved or MoveKind.Split or MoveKind.Shrunk),
+            moves.Count(m => m.Kind == MoveKind.Added),
+            didNotFit.Count,
+            plan.Blocks.Count(b => b.Pinned && b.End > now));
     }
 
     private static string? ContextName(Guid? id, PlanInputs inputs) => id is { } c && inputs.Contexts.TryGetValue(c, out var ctx) ? ctx.Name : null;

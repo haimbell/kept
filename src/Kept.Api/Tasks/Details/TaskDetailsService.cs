@@ -52,10 +52,13 @@ public sealed class TaskDetailsService(
     public async Task<TaskExtrasDto> ExtrasAsync(Actor me, WorkItem item, CancellationToken ct)
     {
         var mine = item.OwnerId == me.Id;
-        var refs = await RefsAsync(item, mine, ct);
+        var hidden = await OthersPrivateAsync(me, ct);
+        var refs = await RefsAsync(item, mine, ct, hidden);
         var external = item.ExternalItemId is { } x ? await db.ExternalItems.AsNoTracking().SingleOrDefaultAsync(e => e.Id == x, ct) : null;
         var trigger = item.TriggerEventId is { } tid ? await db.TriggerEvents.AsNoTracking().SingleOrDefaultAsync(t => t.Id == tid, ct) : null;
-        var threads = item.TriggerEventId is { } t2 ? await db.TriggerThreads.AsNoTracking().Where(t => t.TriggerEventId == t2).OrderBy(t => t.LastInboundAt).ToListAsync(ct) : [];
+        var threads = item.TriggerEventId is { } t2
+            ? await db.TriggerThreads.AsNoTracking().Where(t => t.TriggerEventId == t2 && !hidden.Contains(t.ConnectionId)).OrderBy(t => t.LastInboundAt).ToListAsync(ct)
+            : [];
         var twentyBase = await TwentyBaseAsync(ct);
 
         // Links: every place it lives, once each.
@@ -112,7 +115,7 @@ public sealed class TaskDetailsService(
             client = new TaskClientDto(
                 company?.Name ?? match?.Company ?? domain ?? "",
                 domain, tier, source, ownerName,
-                await LastContactAsync(company, domain, ct),
+                await LastContactAsync(company, domain, hidden, ct),
                 company is not null && (twentyBase ?? await LinkedTwentyBaseAsync(ct)) is { } crmBase ? TwentyLinks.Company(crmBase, company.ExternalId) : null,
                 sender.Email is { } c ? (sender.Name is { Length: > 0 } n ? $"{n} <{c}>" : c) : null);
             if (client.Url is { } crmUrl)
@@ -184,8 +187,15 @@ public sealed class TaskDetailsService(
         return new TaskExtrasDto(client, links, people, readable);
     }
 
-    /// <summary>The latest email from this client in the org's tracked threads or the owner's signals.</summary>
-    private async Task<DateTimeOffset?> LastContactAsync(CrmRecord? company, string? domain, CancellationToken ct)
+    /// <summary>
+    /// Other people's Private connections (a personal Gmail): nothing seen through them shows to anyone else, not even
+    /// as a sender's name or a "last email" date on a task that isn't private.
+    /// </summary>
+    private async Task<List<Guid>> OthersPrivateAsync(Actor me, CancellationToken ct) =>
+        await db.Connections.AsNoTracking().Where(c => c.Private && c.UserId != me.Id).Select(c => c.Id).ToListAsync(ct);
+
+    /// <summary>The latest email from this client in the org's tracked threads or signals, leaving out other people's Private accounts.</summary>
+    private async Task<DateTimeOffset?> LastContactAsync(CrmRecord? company, string? domain, List<Guid> hidden, CancellationToken ct)
     {
         var domains = new List<string>();
         if (domain is not null) domains.Add(domain.ToLowerInvariant());
@@ -202,9 +212,11 @@ public sealed class TaskDetailsService(
         }
 
         var since = clock.GetUtcNow().AddDays(-180);
-        var threads = await db.TriggerThreads.AsNoTracking().Where(t => t.LastInboundAt >= since).Select(t => new { t.SenderEmail, t.LastInboundAt }).ToListAsync(ct);
+        var threads = await db.TriggerThreads.AsNoTracking().Where(t => t.LastInboundAt >= since && !hidden.Contains(t.ConnectionId))
+            .Select(t => new { t.SenderEmail, t.LastInboundAt }).ToListAsync(ct);
         var signals = await db.IncomingSignals.AsNoTracking()
-            .Where(s => s.ActorKey != null && s.OccurredAt >= since && (s.Provider == Providers.Gmail || s.Provider == SignalProviders.SharedGmail))
+            .Where(s => s.ActorKey != null && s.OccurredAt >= since && (s.Provider == Providers.Gmail || s.Provider == SignalProviders.SharedGmail)
+                && (s.ConnectionId == null || !hidden.Contains(s.ConnectionId.Value)))
             .Select(s => new { s.ActorKey, s.OccurredAt }).ToListAsync(ct);
         bool Theirs(string email) => ends.Any(e => email.EndsWith(e, StringComparison.OrdinalIgnoreCase));
         return threads.Where(t => Theirs(t.SenderEmail)).Select(t => (DateTimeOffset?)t.LastInboundAt)
@@ -258,7 +270,7 @@ public sealed class TaskDetailsService(
             return hit;
         }
 
-        var refs = await RefsAsync(item, mine: true, ct);
+        var refs = await RefsAsync(item, mine: true, ct, await OthersPrivateAsync(me, ct));
         var connectionIds = refs.Select(r => r.ConnectionId).OfType<Guid>().Distinct().ToList();
         // A person's own connections, or the org's (shared inbox, CRM); never another person's.
         var connections = await db.Connections.AsNoTracking()
@@ -328,7 +340,7 @@ public sealed class TaskDetailsService(
         SignalProviders.GitHub => r.Url?.Contains("/pull/", StringComparison.Ordinal) == true ? "pullRequest" : "issue",
         SignalProviders.Confluence => r.Source.ExternalId.StartsWith("task:", StringComparison.Ordinal) ? "task" : "page",
         SignalProviders.Jira => "ticket",
-        Providers.Twenty => "company",
+        Providers.Twenty => r.Source.ExternalId.StartsWith(TwentyTasks.IdPrefix, StringComparison.Ordinal) ? "task" : "company",
         _ => "link",
     };
 
@@ -347,7 +359,7 @@ public sealed class TaskDetailsService(
     /// Every source item the task points to. Signals are the person's own: another viewer (a manager) only gets the
     /// items that aren't signals (the linked issue, the policy's thread).
     /// </summary>
-    private async Task<List<Ref>> RefsAsync(WorkItem item, bool mine, CancellationToken ct)
+    private async Task<List<Ref>> RefsAsync(WorkItem item, bool mine, CancellationToken ct, List<Guid> hidden)
     {
         var refs = new List<Ref>();
         if (mine)
@@ -368,7 +380,7 @@ public sealed class TaskDetailsService(
         if (item.TriggerEventId is { } tid)
         {
             var trigger = await db.TriggerEvents.AsNoTracking().SingleOrDefaultAsync(t => t.Id == tid, ct);
-            var threads = await db.TriggerThreads.AsNoTracking().Where(t => t.TriggerEventId == tid).ToListAsync(ct);
+            var threads = await db.TriggerThreads.AsNoTracking().Where(t => t.TriggerEventId == tid && !hidden.Contains(t.ConnectionId)).ToListAsync(ct);
             var providers = await db.Connections.AsNoTracking().Where(c => threads.Select(t => t.ConnectionId).Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Provider, ct);
             foreach (var t in threads.Where(t => mine || t.UserId == null || t.UserId == item.OwnerId))
             {

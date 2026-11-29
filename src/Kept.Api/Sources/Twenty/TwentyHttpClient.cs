@@ -3,12 +3,12 @@ using System.Text.Json;
 
 namespace Kept.Api.Sources.Twenty;
 
-/// <summary>GET {base}/rest/{object}?limit=60&amp;starting_after={cursor} with the workspace API key.</summary>
+/// <summary>GET {base}/rest/{object}?limit=60[&amp;{query}]&amp;starting_after={cursor} with the workspace API key.</summary>
 public sealed class TwentyHttpClient(HttpClient http) : ITwentyClient
 {
-    public async Task<TwentyPage> ListAsync(TwentySettings settings, string objectName, string? cursor, CancellationToken ct)
+    public async Task<TwentyPage> ListAsync(TwentySettings settings, string objectName, string? cursor, CancellationToken ct, string? query = null)
     {
-        var url = $"{settings.BaseUrl.TrimEnd('/')}/rest/{objectName}?limit=60" + (cursor is null ? "" : "&starting_after=" + Uri.EscapeDataString(cursor));
+        var url = $"{settings.BaseUrl.TrimEnd('/')}/rest/{objectName}?limit=60" + (query is null ? "" : "&" + query) + (cursor is null ? "" : "&starting_after=" + Uri.EscapeDataString(cursor));
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.ApiKey);
         using var response = await http.SendAsync(request, ct);

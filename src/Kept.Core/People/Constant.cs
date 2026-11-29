@@ -53,6 +53,30 @@ public sealed class Constant : IOrgScoped
     /// shared, so skipping it here would skip it for everyone.
     /// </summary>
     public DateOnly? SkippedOn { get; set; }
+
+    /// <summary>
+    /// Days it sits somewhere else ("lunch at 13:30 on Tuesday"): a fixed start and length for one date, the person's
+    /// own drag on the calendar. Only today and later are kept (see <see cref="PruneOverrides"/>), so like
+    /// <see cref="SkippedOn"/> this never builds up a history. Personal constants only.
+    /// </summary>
+    public List<ConstantOverride> Overrides { get; set; } = [];
+
+    /// <summary>How many days ahead can be moved: this week and next, as for skipping.</summary>
+    public const int OverrideDaysAhead = 14;
+
+    /// <summary>The override for one date, if any.</summary>
+    public ConstantOverride? OverrideOn(DateOnly date) => Overrides.FirstOrDefault(o => o.Date == date);
+
+    /// <summary>Drops overrides for days before <paramref name="today"/>: nothing remembers where it used to be.</summary>
+    public void PruneOverrides(DateOnly today) => Overrides.RemoveAll(o => o.Date < today);
+}
+
+/// <summary>Where a constant sits on one date instead of its usual window: from <see cref="Start"/>, for <see cref="DurationMinutes"/>.</summary>
+public sealed class ConstantOverride
+{
+    public DateOnly Date { get; set; }
+    public TimeOnly Start { get; set; }
+    public int DurationMinutes { get; set; }
 }
 
 /// <summary>What a manager sees of someone's constant.</summary>

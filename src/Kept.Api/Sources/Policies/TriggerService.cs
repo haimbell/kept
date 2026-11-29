@@ -38,6 +38,12 @@ public sealed record TriggerInput
 
     public string? Tag { get; init; }
     public MailThreadLink? Thread { get; init; }
+
+    /// <summary>
+    /// Seen through the recipient's Private account (a personal mailbox): the task is theirs, whatever the policy's
+    /// assignment, and private; its escalations tell nobody else.
+    /// </summary>
+    public bool Private { get; init; }
 }
 
 public sealed record MailThreadLink(Guid ConnectionId, Guid? UserId, string ThreadId, string SenderEmail, string? SenderName, string? Subject, DateTimeOffset LastInboundAt);
@@ -84,7 +90,9 @@ public sealed class TriggerService(KeptDbContext db, PlanningService planning, C
 
         policy = await db.ResponsePolicies.SingleAsync(p => p.Id == policy.Id, ct);
         var now = clock.GetUtcNow();
-        var (decision, preferred) = await AssignAsync(policy, input, match, ct);
+        var (decision, preferred) = input.Private && input.RecipientUserId is { } recipient
+            ? (new AssignmentDecision(recipient, AssignmentReason.Strategy), new List<Guid> { recipient })
+            : await AssignAsync(policy, input, match, ct);
         var ownerId = decision.OwnerId;
 
         var spec = await people.ClockAsync(policy, ownerId, ct);
@@ -122,6 +130,7 @@ public sealed class TriggerService(KeptDbContext db, PlanningService planning, C
             TriggerEventId = trigger.Id,
             Tags = input.Tag is null ? [] : [input.Tag],
             SourceUrl = input.Url,
+            Private = input.Private,
             CreatedAt = now,
             UpdatedAt = now,
         };

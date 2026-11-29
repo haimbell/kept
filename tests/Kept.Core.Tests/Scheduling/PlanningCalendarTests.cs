@@ -92,4 +92,57 @@ public sealed class PlanningCalendarTests
         Assert.Equal(4, windows.Count);
         Assert.DoesNotContain(windows, w => w.WindowStart >= days[1].Start && w.WindowStart < days[1].End);
     }
+
+    [Fact]
+    public void A_constant_moved_on_one_day_keeps_its_room_there_that_day_only()
+    {
+        var days = PlanningCalendar.Days(new DateOnly(2026, 11, 30), 5, Jerusalem);
+        var working = PlanningCalendar.Working(WorkingPeriod.DefaultWeek(), days, Jerusalem);
+        var lunch = new Constant
+        {
+            Name = "Lunch", Days = [.. Enum.GetValues<DayOfWeek>()], DurationMinutes = 45, WindowStart = new(12, 0), WindowEnd = new(14, 0),
+            Overrides = [new ConstantOverride { Date = new DateOnly(2026, 12, 1), Start = new(13, 30), DurationMinutes = 60 }],
+        };
+
+        var windows = PlanningCalendar.Constants([lunch], days, working, Jerusalem);
+
+        Assert.Equal(5, windows.Count);
+        var tuesday = windows[1];
+        Assert.Equal((PlanningCalendar.At(new DateOnly(2026, 12, 1), new(13, 30), Jerusalem), PlanningCalendar.At(new DateOnly(2026, 12, 1), new(14, 30), Jerusalem), 60),
+            (tuesday.WindowStart, tuesday.WindowEnd, tuesday.DurationMinutes));
+        Assert.All(windows.Where((_, i) => i != 1), w => Assert.Equal(45, w.DurationMinutes));
+    }
+
+    [Fact]
+    public void A_skip_wins_over_a_move_on_the_same_day()
+    {
+        var days = PlanningCalendar.Days(new DateOnly(2026, 11, 30), 5, Jerusalem);
+        var working = PlanningCalendar.Working(WorkingPeriod.DefaultWeek(), days, Jerusalem);
+        var tuesday = new DateOnly(2026, 12, 1);
+        var lunch = new Constant
+        {
+            Name = "Lunch", Days = [.. Enum.GetValues<DayOfWeek>()], DurationMinutes = 45, SkippedOn = tuesday,
+            Overrides = [new ConstantOverride { Date = tuesday, Start = new(13, 30), DurationMinutes = 45 }],
+        };
+
+        Assert.Equal(4, PlanningCalendar.Constants([lunch], days, working, Jerusalem).Count);
+    }
+
+    [Fact]
+    public void Moves_for_days_before_today_are_dropped_so_no_history_builds_up()
+    {
+        var lunch = new Constant
+        {
+            Name = "Lunch",
+            Overrides =
+            [
+                new ConstantOverride { Date = new DateOnly(2026, 11, 30), Start = new(13, 0), DurationMinutes = 45 },
+                new ConstantOverride { Date = new DateOnly(2026, 12, 2), Start = new(13, 0), DurationMinutes = 45 },
+            ],
+        };
+
+        lunch.PruneOverrides(new DateOnly(2026, 12, 1));
+
+        Assert.Equal([new DateOnly(2026, 12, 2)], lunch.Overrides.Select(o => o.Date));
+    }
 }

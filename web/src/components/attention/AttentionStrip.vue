@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { shownTitle } from '../../lib/privateTitle'
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -42,7 +43,7 @@ watch([only, attention.entries], ([key, entries]) => {
 function what(e: AttentionEntry) {
   if (e.kind === 'toAccept' && e.from) return t('today.needs.fromWho', { title: e.title, name: e.from })
   if (e.kind === 'missed') return t('today.needs.missedWhat', { title: e.title })
-  if (e.kind === 'team' && e.from) return t('today.needs.teamWhat', { title: e.title, name: e.from })
+  if (e.kind === 'team' && e.from) return t('today.needs.teamWhat', { title: shownTitle(e.title, t), name: e.from })
   return e.title
 }
 </script>

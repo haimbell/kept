@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { allFromEnvironment, appFields, appState, hasSaved, type AppField, type ConnectorAppInput, type ConnectorAppView } from '../../api/connectorApps'
+import { allFromEnvironment, appFields, appState, fieldIsSet, hasSaved, type AppField, type ConnectorAppInput, type ConnectorAppView } from '../../api/connectorApps'
 import { loc } from '../../api/sources'
 import { appProviderName } from '../../lib/gallery'
 import Icon from '../Icon.vue'
@@ -39,12 +39,13 @@ const guide = computed(() => `https://github.com/haimbell/kept/blob/main/${props
 
 // Open at first when nothing is set up yet and there is something to type.
 const open = ref(state.value === 'missing' && !envOnly.value)
-const form = ref<Record<AppField, string>>({ clientId: props.app.sources.clientId === 'database' ? (props.app.clientId ?? '') : '', clientSecret: '', signingSecret: '' })
+const blank = (): Record<AppField, string> => ({ clientId: props.app.sources.clientId === 'database' ? (props.app.clientId ?? '') : '', clientSecret: '', signingSecret: '', botToken: '' })
+const form = ref<Record<AppField, string>>(blank())
 
-const isSet = (f: AppField) => (f === 'clientId' ? !!props.app.clientId : f === 'clientSecret' ? props.app.hasSecret : !!props.app.hasSigningSecret)
+const isSet = (f: AppField) => fieldIsSet(props.app, f)
 
 function edit() {
-  form.value = { clientId: props.app.sources.clientId === 'database' ? (props.app.clientId ?? '') : '', clientSecret: '', signingSecret: '' }
+  form.value = blank()
   open.value = true
 }
 
@@ -113,6 +114,18 @@ defineExpose({ close: () => (open.value = false) })
     </details>
     </template>
 
+    <div v-if="app.bot" class="bot">
+      <div class="url">
+        <span class="s">{{ t('connectorApps.interactivityUrl') }}</span>
+        <div class="code-row">
+          <div class="code" dir="ltr">{{ app.bot.interactivityUrl }}</div>
+          <button class="btn sm" type="button" :aria-label="t('connections.copy')" :title="t('connections.copy')" @click="emit('copy', app.bot.interactivityUrl)"><Icon name="copy" /></button>
+        </div>
+      </div>
+      <p class="s">{{ t('connectorApps.botLead', { scopes: app.bot.scopes.join(', ') }) }}</p>
+      <p v-if="!app.bot.reachable" class="banner warn" role="note">{{ t('connectorApps.botNotReachable', { url: app.bot.publicUrl }) }}</p>
+    </div>
+
     <dl v-if="fromEnv.length" class="env">
       <template v-for="f in fromEnv" :key="f">
         <dt>{{ t(`connectorApps.${f}`) }}</dt>
@@ -128,6 +141,7 @@ defineExpose({ close: () => (open.value = false) })
         <input v-else v-model="form[f]" type="password" :name="`${app.key}-${f}`" autocomplete="new-password" dir="ltr"
           :required="f === 'clientSecret' && !isSet(f)" :placeholder="isSet(f) ? t('connectorApps.keepSecret') : ''" />
         <small v-if="f === 'signingSecret'" class="s">{{ t('connectorApps.signingHint') }}</small>
+        <small v-if="f === 'botToken'" class="s">{{ t('connectorApps.botTokenHint') }}</small>
         <small v-if="errors?.[f]" class="error">{{ errors[f]![0] }}</small>
       </label>
       <div class="acts">
@@ -168,4 +182,6 @@ defineExpose({ close: () => (open.value = false) })
 .links { gap: 16px; font-size: 13px; }
 .mini { display: flex; flex-direction: column; gap: 10px; }
 .error { color: var(--error); }
+.bot { display: flex; flex-direction: column; gap: 6px; min-inline-size: 0; }
+.bot .s, .bot .banner { margin: 0; }
 </style>
