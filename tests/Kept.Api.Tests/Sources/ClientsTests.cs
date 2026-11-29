@@ -1,10 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Kept.Api.Sources.Clients;
 using Kept.Api.Sources.Policies;
+using Kept.Core.Organisations;
 using Kept.Core.Policies;
+using Kept.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Kept.Api.Tests.Sources;
 
@@ -207,5 +212,65 @@ public sealed class ClientsWithoutCrmTests(KeptApiFactory factory) : IClassFixtu
             await resolver.LoadAsync(Ct);
             Assert.Equal(("Key", TierSource.Rule), (resolver.Resolve("ann@halden.example").Tier, resolver.Resolve("ann@halden.example").TierSource));
         });
+    }
+}
+
+/// <summary>A new org's first requests arrive together: each seeds the default tiers, none fails, and none hits the unique index.</summary>
+public sealed class ClientTierSeedTests(KeptApiFactory factory) : IClassFixture<KeptApiFactory>
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private readonly SourcesHost _host = SourcesHost.For(factory);
+
+    [Fact]
+    public async Task Concurrent_first_reads_seed_the_defaults_once_and_all_succeed()
+    {
+        await _host.AdminAsync();
+        var errors = new ErrorLog();
+        var app = _host.App.WithWebHostBuilder(b => b.ConfigureLogging(l => l.AddProvider(errors)));
+        async Task<T> AsOrgAsync<T>(Func<KeptDbContext, Task<T>> work)
+        {
+            await using var scope = app.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<KeptDbContext>();
+            using (scope.ServiceProvider.GetRequiredService<ICurrentOrg>().Use(await db.Organisations.Select(o => o.Id).FirstAsync(Ct)))
+            {
+                return await work(db);
+            }
+        }
+
+        Assert.Equal(0, await AsOrgAsync(db => db.ClientTiers.CountAsync(Ct)));
+
+        using var start = new SemaphoreSlim(0);
+        var readers = Enumerable.Range(0, 8).Select(_ => Task.Run(() => AsOrgAsync(async db =>
+        {
+            await start.WaitAsync(Ct);
+            return (await ClientTierCatalog.ListAsync(db, Ct)).Select(t => t.Name).ToList();
+        }), Ct)).ToList();
+        start.Release(readers.Count);
+
+        foreach (var names in await Task.WhenAll(readers)) Assert.Equal(["Key", "Standard", "Other"], names);
+        Assert.Equal(3, await AsOrgAsync(db => db.ClientTiers.CountAsync(Ct)));
+        Assert.Empty(errors.Messages);
+    }
+
+    /// <summary>Every error the app logs (EF logs a failed INSERT even when the caller catches it).</summary>
+    private sealed class ErrorLog : ILoggerProvider, ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Messages { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel)) Messages.Enqueue(formatter(state, exception));
+        }
+
+        public void Dispose()
+        {
+        }
     }
 }
