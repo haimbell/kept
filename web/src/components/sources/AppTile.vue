@@ -36,20 +36,17 @@ const sub = computed(() => countLabel.value ?? props.summary ?? '')
 /*
  * Not .tile: that global class is the 36px icon square, and its centring and flex: none leaked in.
  * The state chip sits under the name, so the name gets the full width and wraps rather than truncating.
- * The brand edge is a stripe inside the card's own clip, not a thick rounded border that curves away from it.
  */
 .app-tile {
-  position: relative; overflow: hidden; display: flex; align-items: flex-start; gap: 12px; padding: 14px; padding-inline-start: 18px;
+  position: relative; overflow: hidden; display: flex; align-items: flex-start; gap: 12px; padding: 14px;
   min-inline-size: 0; inline-size: 100%; block-size: 100%; box-sizing: border-box;
-  border: 1px solid var(--line); border-radius: var(--radius);
-  background: linear-gradient(to bottom, var(--brand-bg), var(--surface) 70%); color: var(--ink); font: inherit; text-align: start; cursor: pointer;
+  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-card);
+  background: var(--surface); color: var(--ink); font: inherit; text-align: start; cursor: pointer;
   transition: box-shadow 0.15s, transform 0.15s;
 }
-.app-tile::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 4px; background: var(--brand); }
 .app-tile:hover { box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 18%, transparent); transform: translateY(-1px); }
 .app-tile[aria-expanded='true'] { box-shadow: 0 0 0 3px var(--focus); }
 .app-tile.error { border-color: color-mix(in srgb, var(--error) 45%, var(--line)); }
-.app-tile.error::before { background: var(--error); }
 .app-tile.notConnected { background: var(--surface); }
 .body { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-inline-size: 0; flex: 1 1 auto; }
 .body .t { line-height: 1.3; overflow-wrap: anywhere; }

@@ -21,5 +21,7 @@
   "commitmentsKept": "התחייבויות שעמדת בהן",
   "keptOf": "{kept} מתוך {due}",
   "recurringBudgets": "תקציבי עבודה שוטפת",
-  "budget": "{planned} מתוך {min}–{max}"
+  "budget": "{planned} מתוך {min}–{max}",
+  "thisWeekRange": "השבוע · {range}",
+  "numberRange": "שבוע {n} · {range}"
 }

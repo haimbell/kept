@@ -6,6 +6,7 @@ import { isManager } from '../api/auth'
 import { searchApi, type SearchFilter, type SearchHit, type SearchResult } from '../api/search'
 import { useProviders } from '../composables/useProviders'
 import { groupHits, highlight } from '../lib/search'
+import { paletteQuery } from '../lib/palette'
 import { currentUser } from '../session'
 import Icon, { type IconName } from './Icon.vue'
 
@@ -18,7 +19,9 @@ const { t, locale } = useI18n()
 const router = useRouter()
 const providers = useProviders()
 
-const q = ref('')
+// Starts from whatever was typed in the top bar's search box.
+const q = ref(paletteQuery.value)
+paletteQuery.value = ''
 const filter = ref<SearchFilter>('all')
 const result = ref<SearchResult | null>(null)
 const loading = ref(false)
@@ -93,7 +96,7 @@ function open(hit: SearchHit | undefined) {
     : (hit.type === 'history' || hit.type === 'ticket') && hit.taskId ? { name: 'today', query: { task: hit.taskId } }
     : hit.type === 'person' && isManager(currentUser.value) ? { name: 'person', params: { userId: hit.id } }
     : hit.type === 'policy' ? { name: 'settings-policies', query: { id: hit.id } }
-    : hit.type === 'goal' ? { name: 'week' }
+    : hit.type === 'goal' ? { name: 'today', query: { view: 'week' } }
     : null
   if (!to) return
   emit('close')
@@ -119,7 +122,10 @@ watch(selected, async () => {
   await nextTick()
   document.querySelector('.pal .res.sel')?.scrollIntoView?.({ block: 'nearest' })
 })
-onMounted(() => input.value?.focus())
+onMounted(() => {
+  input.value?.focus()
+  if (q.value.trim()) void run()
+})
 onBeforeUnmount(() => clearTimeout(timer))
 </script>
 

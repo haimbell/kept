@@ -5,16 +5,19 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { localeFiles, mergeLocaleFiles } from '../i18n'
 
 const stub = { render: () => null }
-const names = ['today', 'settings-connections', 'settings-consent', 'settings-chatbot', 'settings-policies', 'settings-clients', 'settings-ai-spend']
+const names = [
+  'today', 'team', 'login', 'settings-hours', 'settings-constants', 'settings-connections', 'settings-consent', 'settings-chatbot', 'settings-language',
+  'settings-policies', 'settings-clients', 'settings-connector-apps', 'settings-ai-spend', 'settings-targets',
+]
 
-/** Renders a component to HTML with the real messages and a router that knows the app's route names. */
-export async function render(component: Component, props: Record<string, unknown>, locale: 'en' | 'he' = 'en'): Promise<string> {
+/** Renders a component to HTML with the real messages and a router that knows the app's route names, at `path`. */
+export async function render(component: Component, props: Record<string, unknown>, locale: 'en' | 'he' = 'en', path = '/today'): Promise<string> {
   const app = createSSRApp({ render: () => h(component, props) })
   app.use(createI18n({ legacy: false, locale, fallbackLocale: 'en', messages: mergeLocaleFiles(localeFiles) }))
   const routes = [...names.map((name) => ({ path: `/${name}`, name, component: stub })), { path: '/setup/:step', name: 'setup-step', component: stub }]
   const router = createRouter({ history: createMemoryHistory(), routes })
   app.use(router)
-  await router.push('/today')
+  await router.push(path)
   return renderToString(app)
 }
 

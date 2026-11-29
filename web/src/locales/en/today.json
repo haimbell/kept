@@ -44,5 +44,23 @@
     "free": "You have {duration} free."
   },
   "askChatbot": "Ask your chatbot",
-  "addLabel": "Add a task by hand"
+  "addLabel": "Add a task by hand",
+  "heading": "Today · {date}",
+  "mode": "Day or week",
+  "day": "Day",
+  "week": "Week",
+  "needs": {
+    "label": "Needs you",
+    "line": "needs you before it fits into today | need you before they fit into today",
+    "verb": {
+      "unassigned": "Claim",
+      "toAccept": "Accept",
+      "missed": "Reschedule",
+      "team": "Review"
+    },
+    "fromWho": "{title} (from {name})",
+    "missedWhat": "Missed: {title}",
+    "teamWhat": "{name}: {title}",
+    "more": "{n} more"
+  }
 }

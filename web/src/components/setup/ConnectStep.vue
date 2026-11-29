@@ -128,7 +128,7 @@ defineExpose({ save: async () => true })
               {{ t('setup.wizard.connect.setUp') }}
             </button>
             <span v-else-if="connectAction(info) === 'unavailable'" class="s">{{ t('setup.wizard.connect.askAdmin', { app: appName(info) }) }}</span>
-            <RouterLink v-else-if="admin" class="btn sm" :to="{ name: 'settings-connections' }">{{ t('setup.wizard.connect.openConnections') }}</RouterLink>
+            <RouterLink v-else-if="admin" class="btn sm" :to="{ name: info.scope === 'org' ? 'settings-connector-apps' : 'settings-connections' }">{{ t('setup.wizard.connect.openConnections') }}</RouterLink>
           </template>
         </div>
       </div>
