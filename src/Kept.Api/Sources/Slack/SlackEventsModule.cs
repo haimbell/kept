@@ -6,7 +6,7 @@ using Kept.Core.Integrations;
 using Kept.Core.Intake;
 using Kept.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
+using Kept.Api.Sources.ConnectorApps;
 
 namespace Kept.Api.Sources.Slack;
 
@@ -27,7 +27,7 @@ public sealed class SlackEventsModule : IEndpointModule
     private static readonly TimeSpan Debounce = TimeSpan.FromSeconds(20);
 
     public void Map(IEndpointRouteBuilder app) =>
-        app.MapPost(Path, async (HttpRequest request, KeptDbContext db, IOptions<SlackOptions> options, TimeProvider clock, CancellationToken ct) =>
+        app.MapPost(Path, async (HttpRequest request, KeptDbContext db, ConnectorAppStore apps, TimeProvider clock, CancellationToken ct) =>
         {
             if (request.ContentLength > MaxBodyBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
             using var buffer = new MemoryStream();
@@ -36,11 +36,17 @@ public sealed class SlackEventsModule : IEndpointModule
             var body = buffer.ToArray();
 
             var now = clock.GetUtcNow();
-            if (options.Value.SigningSecret is not { Length: > 0 } secret
-                || !Verify(secret, request.Headers["X-Slack-Request-Timestamp"], request.Headers["X-Slack-Signature"], body, now))
+            // The request names no org until it is verified: the environment's secret, else any org's saved Slack app.
+            var timestamp = request.Headers["X-Slack-Request-Timestamp"].ToString();
+            var signature = request.Headers["X-Slack-Signature"].ToString();
+            var candidates = await apps.SlackSigningSecretsAsync(ct);
+            var match = candidates.FirstOrDefault(c => Verify(c.Secret, timestamp, signature, body, now));
+            if (match.Secret is null)
             {
                 return Results.Unauthorized();
             }
+
+            var org = match.OrgId;
 
             JsonDocument doc;
             try { doc = JsonDocument.Parse(body); }
@@ -66,7 +72,7 @@ public sealed class SlackEventsModule : IEndpointModule
                     var revoked = ev.TryGetProperty("tokens", out var tokens) && tokens.TryGetProperty("oauth", out var oauth) && oauth.ValueKind == JsonValueKind.Array
                         ? oauth.EnumerateArray().Select(x => x.GetString()).OfType<string>().ToList()
                         : [];
-                    var revokedConnections = await ConnectionsOfAsync(db, team, revoked, ct);
+                    var revokedConnections = await ConnectionsOfAsync(db, org, team, revoked, ct);
                     await db.Connections.IgnoreQueryFilters([KeptDbContext.OrgFilter]).Where(c => revokedConnections.Contains(c.Id))
                         .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, ConnectionStatus.NeedsAttention), ct);
                     return Results.Ok();
@@ -90,7 +96,7 @@ public sealed class SlackEventsModule : IEndpointModule
                     foreach (var mentioned in SlackText.MentionedUsers(Str(inner, "text")).Take(50)) people.Add(mentioned);
                 }
 
-                var connections = await ConnectionsOfAsync(db, team, people, ct);
+                var connections = await ConnectionsOfAsync(db, org, team, people, ct);
                 if (connections.Count > 0)
                 {
                     var keys = connections.Select(JobLease.SyncKey).ToList();
@@ -126,8 +132,8 @@ public sealed class SlackEventsModule : IEndpointModule
     public static string Sign(string secret, long timestamp, byte[] body) =>
         "v0=" + Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes($"v0:{timestamp}:").Concat(body).ToArray()));
 
-    /// <summary>The Slack connections (any org) of these Slack users in this workspace.</summary>
-    private static async Task<List<Guid>> ConnectionsOfAsync(KeptDbContext db, string team, IEnumerable<string> slackUsers, CancellationToken ct)
+    /// <summary>The Slack connections of these Slack users in this workspace: in any org (environment secret) or only in the org whose saved app signed the request.</summary>
+    private static async Task<List<Guid>> ConnectionsOfAsync(KeptDbContext db, Guid? org, string team, IEnumerable<string> slackUsers, CancellationToken ct)
     {
         var keys = slackUsers.Select(u => SlackCredentials.IdentityKey(team, u)).Distinct().ToList();
         if (keys.Count == 0)
@@ -138,7 +144,8 @@ public sealed class SlackEventsModule : IEndpointModule
         var identities = db.ExternalIdentities.IgnoreQueryFilters([KeptDbContext.OrgFilter])
             .Where(i => i.Provider == SignalProviders.Slack && keys.Contains(i.ExternalUserId));
         return await db.Connections.IgnoreQueryFilters([KeptDbContext.OrgFilter])
-            .Where(c => c.Provider == SignalProviders.Slack && c.Status == ConnectionStatus.Active && identities.Any(i => i.UserId == c.UserId && i.OrgId == c.OrgId))
+            .Where(c => c.Provider == SignalProviders.Slack && c.Status == ConnectionStatus.Active && (org == null || c.OrgId == org)
+                && identities.Any(i => i.UserId == c.UserId && i.OrgId == c.OrgId))
             .Select(c => c.Id).ToListAsync(ct);
     }
 

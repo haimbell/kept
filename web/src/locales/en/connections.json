@@ -44,10 +44,6 @@
   "yes": "Connected",
   "no": "No",
   "company": "Company (admin)",
-  "appFor": "For {names}",
-  "appReady": "Set up",
-  "appNotReady": "Not set up",
-  "appHowTo": "Register the app and set its client ID and secret on the server; see {docs}.",
   "tierField": "tier field {field}",
   "twentyUrl": "Workspace address",
   "twentyKey": "API key",
@@ -61,5 +57,6 @@
   "webhook": "Inbound webhook · {name}",
   "webhookSigned": "Signed with a shared secret",
   "copy": "Copy",
-  "webhookSecret": "Secret and settings in Response policies"
+  "webhookSecret": "Secret and settings in Response policies",
+  "setUpApp": "Set up the {app}"
 }

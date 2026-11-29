@@ -6,9 +6,11 @@ import { isAdmin, isManager } from '../../api/auth'
 import { ApiError } from '../../api/http'
 import { incomingApi, type SourcesStatus } from '../../api/incoming'
 import { mcpApi, type ConnectedClient, type McpInfo } from '../../api/mcp'
+import { connectorAppsApi, type ConnectorAppInput, type ConnectorAppView } from '../../api/connectorApps'
 import { loc, sourcesApi, type ConnectionsResponse, type ProviderInfo, type TwentyInput } from '../../api/sources'
 import Icon from '../../components/Icon.vue'
 import ConnectionCard from '../../components/sources/ConnectionCard.vue'
+import ConnectorAppCard from '../../components/sources/ConnectorAppCard.vue'
 import ProviderIcon from '../../components/sources/ProviderIcon.vue'
 import { useProviders } from '../../composables/useProviders'
 import { ago, sourceRows, type SourceRow } from '../../lib/connections'
@@ -29,6 +31,7 @@ const status = ref<SourcesStatus | null>(null)
 const connections = ref<ConnectionsResponse | null>(null)
 const clients = ref<ConnectedClient[]>([])
 const mcp = ref<McpInfo | null>(null)
+const apps = ref<ConnectorAppView[]>([])
 const loaded = ref(false)
 const busy = ref<string | null>(null)
 const message = ref<{ text: string; bad: boolean } | null>(null)
@@ -39,17 +42,19 @@ const manager = computed(() => isManager(currentUser.value))
 
 async function load() {
   now.value = new Date()
-  const [s, c, cl, info] = await Promise.all([
+  const [s, c, cl, info, a] = await Promise.all([
     incomingApi.sourcesStatus().catch(() => null),
     sourcesApi.connections().catch(() => null),
     mcpApi.clients().catch(() => []),
     mcpApi.info().catch(() => null),
+    admin.value ? connectorAppsApi.list().catch(() => []) : Promise.resolve([]),
     catalog.reload(),
   ])
   status.value = s
   connections.value = c
   clients.value = cl
   mcp.value = info
+  apps.value = a
   loaded.value = true
 }
 onMounted(load)
@@ -146,6 +151,46 @@ const sharedRow = computed(() => orgRow('gmail-shared'))
 const genericOrg = computed(() => company.value.filter((r) => !['twenty', 'webhook', 'gmail-shared'].includes(r.info.provider)))
 const errorOf = (id: string) => orgConnections.value.find((c) => c.id === id)?.lastError ?? null
 
+// ---- Connector apps (admin): the OAuth apps people connect through, set up here instead of env vars ----
+const appErrors = ref<Record<string, Record<string, string[]>>>({})
+// Plain object, not a ref: function refs run on every render, and writing reactive state there re-renders forever.
+const appCards: Record<string, InstanceType<typeof ConnectorAppCard> | null> = {}
+const usedBy = (app: ConnectorAppView) => app.providers.map((p) => catalog.name(p)).join(', ')
+// While an app is missing, the admin's next step is to set it up, so that section comes first.
+const appsFirst = computed(() => apps.value.some((a) => !a.configured))
+function showApp(key: string | null) {
+  if (key) document.getElementById(`connector-app-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+async function refreshApps() {
+  const [a] = await Promise.all([connectorAppsApi.list(), catalog.reload()])
+  apps.value = a
+}
+const saveApp = (app: ConnectorAppView, input: ConnectorAppInput) =>
+  act(`app:${app.key}`, async () => {
+    appErrors.value = { ...appErrors.value, [app.key]: {} }
+    try {
+      await connectorAppsApi.save(app.key, input)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 400) {
+        appErrors.value = { ...appErrors.value, [app.key]: e.fieldErrors }
+        return
+      }
+      message.value = { text: e instanceof ApiError && e.status === 409 ? t('connectorApps.locked') : t('connectorApps.failed'), bad: true }
+      return
+    }
+    appCards[app.key]?.close()
+    await refreshApps()
+    message.value = { text: t('connectorApps.saved', { name: loc(app.name, locale.value) }), bad: false }
+  })
+const removeApp = (app: ConnectorAppView) =>
+  act(`app:${app.key}`, async () => {
+    const name = loc(app.name, locale.value)
+    if (!window.confirm(t('connectorApps.confirmRemove', { name }))) return
+    await connectorAppsApi.remove(app.key)
+    await refreshApps()
+    message.value = { text: t('connectorApps.removed', { name }), bad: false }
+  })
+
 async function copy(text: string) {
   await navigator.clipboard?.writeText(text).catch(() => undefined)
   message.value = { text: t('connections.copied'), bad: false }
@@ -182,7 +227,8 @@ async function copy(text: string) {
     <p class="sec">{{ t('connections.yours') }}</p>
     <div class="cards">
       <ConnectionCard v-for="row in mine" :key="row.info.provider" :row="row" :now="now" :busy="busy === row.info.provider" :note="note(row)"
-        :app-name="appName(row.info)" @connect="connect(row)" @sync="sync(row)" @disconnect="disconnect(row)" />
+        :app-name="appName(row.info)" :can-set-up="admin && !!row.info.app" @connect="connect(row)" @sync="sync(row)" @disconnect="disconnect(row)"
+        @setup="showApp(row.info.app)" />
     </div>
     <p v-if="!loaded" class="s">{{ t('common.loading') }}</p>
 
@@ -208,21 +254,19 @@ async function copy(text: string) {
       </div>
     </template>
 
+    <section v-if="admin && apps.length" class="apps-sec" :class="{ first: appsFirst }">
+      <p class="sec">{{ t('connectorApps.title') }}</p>
+      <p class="s intro">{{ t('connectorApps.intro') }}</p>
+      <div class="cards">
+        <ConnectorAppCard v-for="app in apps" :key="app.key" :ref="(el) => (appCards[app.key] = el as InstanceType<typeof ConnectorAppCard> | null)"
+          :app="app" :used-by="usedBy(app)" :busy="busy === `app:${app.key}`" :errors="appErrors[app.key]"
+          @save="(input) => saveApp(app, input)" @remove="removeApp(app)" @copy="copy" />
+      </div>
+    </section>
+
     <template v-if="admin">
       <p class="sec">{{ t('connections.company') }}</p>
       <div class="cards">
-        <div v-for="app in catalog.apps.value" :key="app.key" class="cn" :data-app="app.key">
-          <div class="hd">
-            <ProviderIcon icon="key" />
-            <div class="hd-text">
-              <div class="t">{{ loc(app.name, locale) }}</div>
-              <div class="s">{{ t('connections.appFor', { names: app.providers.map((p) => catalog.name(p)).join(', ') }) }}</div>
-            </div>
-            <span class="chip" :class="{ ok: app.configured }">{{ app.configured ? t('connections.appReady') : t('connections.appNotReady') }}</span>
-          </div>
-          <div v-if="!app.configured" class="s">{{ t('connections.appHowTo', { docs: app.docs }) }}</div>
-        </div>
-
         <div v-if="twentyRow" class="cn">
           <div class="hd">
             <ProviderIcon icon="crm" />
@@ -273,7 +317,7 @@ async function copy(text: string) {
           </div>
           <div class="acts">
             <button v-if="sharedRow.info.appConfigured !== false" class="btn" type="button" :disabled="busy === 'gmail-shared'" @click="connect(sharedRow)">{{ t('connections.connect') }}</button>
-            <span v-else class="s">{{ t('connections.appMissing', { app: appName(sharedRow.info) ?? '' }) }}</span>
+            <button v-else class="btn pri" type="button" @click="showApp(sharedRow.info.app)">{{ t('connections.setUpApp', { app: appName(sharedRow.info) ?? '' }) }}</button>
           </div>
         </div>
 
@@ -308,6 +352,12 @@ async function copy(text: string) {
 .code-row { display: flex; gap: 6px; align-items: center; }
 .code-row .code { flex: 1 1 auto; min-inline-size: 0; }
 .team-note { margin: 0 0 8px; }
+.intro { margin-block: -4px 10px; }
+/* The page is a column so the connector apps can move to the top (order) without repeating their markup. */
+.conn { display: flex; flex-direction: column; }
+.apps-sec.first { order: -1; }
+.apps-sec.first .sec { margin-block-start: 0; }
+.conn:has(.apps-sec.first) > .sec:first-child { margin-block-start: 24px; }
 .team-scroll { overflow-x: auto; }
 table { border-collapse: collapse; inline-size: 100%; font-size: 13px; }
 th, td { text-align: start; padding: 8px 10px; border-block-start: 1px solid var(--grid); white-space: nowrap; }

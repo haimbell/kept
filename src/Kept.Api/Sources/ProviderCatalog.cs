@@ -5,7 +5,7 @@ using Kept.Core.Intake;
 using Kept.Infrastructure.Identity;
 using Kept.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.Options;
+using Kept.Api.Sources.ConnectorApps;
 
 namespace Kept.Api.Sources;
 
@@ -72,14 +72,21 @@ public sealed class ProviderCatalogModule : IEndpointModule
 {
     public void Map(IEndpointRouteBuilder app) =>
         app.MapGet("/api/sources/providers", async (ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, IEnumerable<SourceDescriptor> descriptors,
-            IEnumerable<ProviderInfo> infos, IEnumerable<ConnectorApp> apps, IConfiguration configuration, IOptions<GoogleOptions> google) =>
+            IEnumerable<ProviderInfo> infos, IEnumerable<ConnectorApp> apps, IConfiguration configuration, ConnectorAppStore store, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(p, users, db);
             var byProvider = infos.GroupBy(i => i.Provider).ToDictionary(g => g.Key, g => g.Last());
             var appList = apps.GroupBy(a => a.Key).Select(g => g.Last()).ToList();
 
-            bool Configured(ConnectorApp a) => a.Key == "google"
-                ? google.Value.Enabled
+            // Built-in apps: the environment or the app the admin saved (Settings → Connections), read per request.
+            var resolved = new Dictionary<string, bool>();
+            foreach (var a in appList.Where(a => ConnectorAppDefinition.Find(a.Key) is not null))
+            {
+                resolved[a.Key] = (await store.GetAsync(a.Key, ct)).Configured;
+            }
+
+            bool Configured(ConnectorApp a) => resolved.TryGetValue(a.Key, out var ok)
+                ? ok
                 : a.ConfigSections.Any(s => !string.IsNullOrWhiteSpace(configuration[$"{s}:ClientId"]));
 
             var providers = descriptors.GroupBy(d => d.Provider).Select(g => g.First()).Select(d =>
@@ -120,7 +127,7 @@ public sealed class ProviderCatalog : IServiceModule
     [
         new("google", new("Google Cloud OAuth client", "לקוח OAuth של Google Cloud"), ["Google"], "README.md#google"),
         new("slack", new("Slack app", "אפליקציית Slack"), ["Slack"], "README.md#slack"),
-        new("atlassian", new("Atlassian app", "אפליקציית Atlassian"), ["Atlassian", "Confluence"], "README.md#confluence"),
+        new("atlassian", new("Atlassian app", "אפליקציית Atlassian"), ["Atlassian"], "README.md#confluence"),
     ];
 
     public static readonly ProviderInfo[] Defaults =

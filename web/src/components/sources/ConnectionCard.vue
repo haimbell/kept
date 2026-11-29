@@ -10,13 +10,19 @@ import ProviderIcon from './ProviderIcon.vue'
  * One source on Connections (design: .cn): icon, name, what it reads in a line, its state chip, last sync or the
  * error, and the next step: review and connect (consent first), connect, sync now, reconnect or disconnect.
  */
-const props = withDefaults(defineProps<{ row: SourceRow; now?: Date; busy?: boolean; note?: string | null; appName?: string | null }>(), {
-  now: () => new Date(),
-  busy: false,
-  note: null,
-  appName: null,
-})
-const emit = defineEmits<{ connect: []; sync: []; disconnect: [] }>()
+const props = withDefaults(
+  defineProps<{
+    row: SourceRow
+    now?: Date
+    busy?: boolean
+    note?: string | null
+    appName?: string | null
+    /** The viewer is an admin who can set up the missing app on this page: offer that instead of "ask your admin". */
+    canSetUp?: boolean
+  }>(),
+  { now: () => new Date(), busy: false, note: null, appName: null, canSetUp: false },
+)
+const emit = defineEmits<{ connect: []; sync: []; disconnect: []; setup: [] }>()
 const { t, locale } = useI18n()
 
 const info = computed(() => props.row.info)
@@ -65,6 +71,7 @@ const connected = computed(() => props.row.state !== 'notConnected')
         <button v-else-if="action === 'connect'" class="btn" :class="{ pri: connected }" type="button" :disabled="busy" @click="emit('connect')">
           {{ connected ? t('connections.reconnect') : t('connections.connect') }}
         </button>
+        <button v-else-if="action === 'unavailable' && canSetUp" class="btn pri" type="button" @click="emit('setup')">{{ t('connections.setUpApp', { app: appName ?? name }) }}</button>
         <span v-else-if="action === 'unavailable'" class="s">{{ t('connections.appMissing', { app: appName ?? name }) }}</span>
       </template>
       <template v-if="connected && status?.connectionId">

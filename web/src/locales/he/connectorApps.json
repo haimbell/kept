@@ -1,0 +1,54 @@
+{
+  "title": "אפליקציות חיבור",
+  "intro": "רושמים כל אפליקציה פעם אחת אצל הספק, ומדביקים כאן את המפתחות שלה. אפשר להתחבר מיד אחרי השמירה, בלי הפעלה מחדש.",
+  "for": "עבור {names}",
+  "state": {
+    "ready": "מוגדרת",
+    "incomplete": "חסרים פרטים",
+    "missing": "לא מוגדרת"
+  },
+  "fromEnvironment": "מוגדר בסביבת השרת. משנים את זה שם.",
+  "setByEnvironment": "מוגדר בסביבת השרת",
+  "redirectUri": "כתובת החזרה לרישום",
+  "eventsUrl": "כתובת בקשות לאירועים (לא חובה)",
+  "scopes": "הרשאות להוספה",
+  "howTo": "איך מגדירים",
+  "steps": {
+    "google": [
+      "ב-Google Cloud console, תחת APIs & Services ← Library, מפעילים את Google Calendar API ואת Gmail API.",
+      "מגדירים את מסך ההסכמה של OAuth (Internal לארגון Workspace) ומוסיפים את ההרשאות שלמטה. gmail.readonly היא הרשאה מוגבלת: אפליקציה External צריכה אימות של Google.",
+      "Credentials ← Create credentials ← OAuth client ID ← Web application. מוסיפים את כתובת החזרה שלמטה.",
+      "מדביקים כאן את ה-Client ID ואת ה-Client secret."
+    ],
+    "slack": [
+      "ב-api.slack.com/apps בוחרים Create New App ← From a manifest (הקובץ נמצא במדריך), או From scratch ומוסיפים את הרשאות ה-user token שלמטה. בלי הרשאות בוט.",
+      "OAuth & Permissions ← Redirect URLs: מוסיפים את כתובת החזרה שלמטה.",
+      "Basic Information: מדביקים כאן את ה-Client ID, ה-Client Secret וה-Signing Secret, ושומרים.",
+      "לא חובה, לעדכון כמעט מיידי: Event Subscriptions ← Request URL שלמטה, עם אירועי המשתמש message.im,‏ message.mpim,‏ message.channels ו-message.groups. Slack בודק את הכתובת מיד, לכן שומרים קודם את ה-Signing Secret."
+    ],
+    "atlassian": [
+      "ב-Atlassian developer console בוחרים Create ← OAuth 2.0 integration, בשם Kept.",
+      "Permissions: מוסיפים User identity API עם read:me, ו-Confluence API עם ההרשאות המפורטות שלמטה. שום הרשאת כתיבה.",
+      "Authorization ← OAuth 2.0 (3LO): מגדירים את ה-Callback URL לכתובת החזרה שלמטה.",
+      "Distribution ← Sharing, כדי שגם אנשים אחרים יוכלו לאשר.",
+      "Settings: מדביקים כאן את ה-Client ID ואת ה-Secret."
+    ]
+  },
+  "console": "לפתיחת הקונסולה של הספק",
+  "guide": "המדריך המלא",
+  "clientId": "Client ID",
+  "clientSecret": "Client secret",
+  "signingSecret": "Signing secret",
+  "signingHint": "רק בשביל Events API. בלעדיו Kept בודק כל כמה דקות.",
+  "keepSecret": "שמור. משאירים ריק כדי לא לשנות.",
+  "setUp": "להגדרה",
+  "change": "לשינוי",
+  "save": "שמירה",
+  "cancel": "ביטול",
+  "remove": "הסרת המפתחות השמורים",
+  "confirmRemove": "להסיר את המפתחות השמורים של {name}? אי אפשר יהיה להתחבר או להמשיך לסנכרן עד שתוגדר שוב. ערכים מסביבת השרת נשארים.",
+  "saved": "{name} נשמרה. אפשר להתחבר עכשיו.",
+  "removed": "המפתחות של {name} הוסרו.",
+  "locked": "חלק מהערכים מוגדרים בסביבת השרת ואי אפשר לשנות אותם כאן.",
+  "failed": "השמירה לא הצליחה. נסו שוב."
+}

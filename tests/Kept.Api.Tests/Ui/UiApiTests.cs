@@ -60,6 +60,7 @@ public sealed class UiApiTests(KeptApiFactory factory) : IClassFixture<KeptApiFa
         var app = factory.WithWebHostBuilder(b =>
         {
             b.UseSetting("Slack:ClientId", "slack-client");
+            b.UseSetting("Slack:ClientSecret", "slack-secret");
             b.ConfigureTestServices(s =>
             {
                 s.AddSingleton(new SourceDescriptor(SignalProviders.Slack, "Slack", ConnectionScope.User, NeedsConsent: true));
