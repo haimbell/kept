@@ -73,7 +73,9 @@ public sealed class IntakeAiTests(KeptApiFactory factory) : IClassFixture<KeptAp
             return (s, await db.WorkItems.SingleAsync(w => w.Id == s.WorkItemId, Ct));
         });
         Assert.Equal((IntakeOutcome.Created, IntakeDecider.Ai), (signal.Outcome, signal.DecidedBy));
-        Assert.Equal("Mention from Dana in #sales asking for the pricing deck; needs your reply; about 15 min", signal.Reason);
+        // The default Slack policy gives it its deadline; the AI's reason, title and effort stay.
+        Assert.Equal("Mention from Dana in #sales asking for the pricing deck; needs your reply; about 15 min; response policy: Slack message waiting", signal.Reason);
+        Assert.NotNull(task.DeadlineAt);
         Assert.Equal(("Send Dana the pricing deck", 900, Kept.Core.Planning.Horizon.Today), (task.Title, task.HintEffortSeconds, task.Horizon));
         Assert.NotNull(signal.Model);
 
