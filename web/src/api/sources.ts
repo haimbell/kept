@@ -95,7 +95,8 @@ export interface Connection {
   connectedAt: string
   lastSyncedAt: string | null
   lastError: string | null
-  twenty: { baseUrl: string; tierField: string; tierMap: Record<string, string> | null } | null
+  /** tierField: the admin's pick, null when Kept detects it (detectedTierField; null there too: the CRM has none). */
+  twenty: { baseUrl: string; tierField: string | null; tierMap: Record<string, string> | null; detectedTierField: string | null } | null
 }
 
 export interface WebhookKey {
@@ -117,7 +118,8 @@ export interface ConnectionsResponse {
 export interface TwentyInput {
   baseUrl: string
   apiKey?: string
-  tierField: string
+  /** Empty: Kept finds it, and a CRM without one is fine. */
+  tierField?: string | null
   tierMap?: Record<string, string> | null
 }
 

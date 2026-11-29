@@ -40,10 +40,15 @@ export interface SetupWeek {
   recurring: RecurringRange[]
 }
 
+/** GET /api/setup/week: isDefault while the person hasn't saved their own days and hours yet. */
+export interface SetupWeekView extends SetupWeek {
+  isDefault?: boolean
+}
+
 export const setupApi = {
   status: () => request<{ needsSetup: boolean }>('GET', '/api/setup'),
   setup: (body: SetupRequest) => request<CurrentUser>('POST', '/api/setup', body),
-  week: () => request<SetupWeek>('GET', '/api/setup/week'),
+  week: () => request<SetupWeekView>('GET', '/api/setup/week'),
   saveWeek: (body: SetupWeek) => request<void>('PUT', '/api/setup/week', body),
   progress: () => request<SetupProgress>('GET', '/api/setup/progress'),
   saveProgress: (body: { step?: SetupStep; template?: string; done?: boolean }) => request<SetupProgress>('PUT', '/api/setup/progress', body),

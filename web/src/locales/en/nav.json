@@ -1,12 +1,10 @@
 {
   "main": "Main",
   "today": "Today",
-  "week": "Week",
-  "attention": "Needs attention",
-  "attentionCount": "{n} need attention",
   "team": "Team",
-  "settings": "Settings",
   "signOut": "Sign out",
   "admin": "Admin",
-  "settingsNav": "Settings sections"
+  "manager": "Manager",
+  "account": "Your account menu",
+  "searchPlaceholder": "Search work, people, clients"
 }

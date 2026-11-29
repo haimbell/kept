@@ -25,12 +25,19 @@ export interface ClientRow {
   ruleTier: string | null
 }
 
+/** The CRM behind the list, kept in sync in the background. */
 export interface ClientsCrm {
   connected: boolean
   connectionId: string | null
   provider: string | null
+  /** The field tiers come from; null when the CRM has none (tiers are then optional, set in Kept). */
   tierField: string | null
+  /** True when Kept found the tier field itself. */
+  tierFieldDetected: boolean
+  /** Null until the first background sync finishes. */
   lastSyncedAt: string | null
+  /** Why the last background sync failed, if it did. */
+  lastError: string | null
   companies: number
 }
 

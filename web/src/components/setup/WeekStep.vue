@@ -7,16 +7,20 @@ import { useSetupWeek } from '../../composables/useSetupWeek'
 import { formatMinutes } from '../../lib/time'
 import { teamLook } from '../../lib/setupWizard'
 import Icon from '../Icon.vue'
+import { currentUser } from '../../session'
 
 /**
- * Wizard step "Your team & week" (design: Setup, "Your week"). Admins first pick what their team does: a colourful
+ * Wizard step "Your team & week" (design: Setup, "Your week"). Admins first pick what their own team does: a colourful
  * card per team template, which fills in the recurring work and shows the healthy load range and constants to
- * keep. Then the person's own working days, hours, time zone, language and main recurring work.
+ * keep. Other teams get their own template later, in Settings → Targets. Then the person's own working days (each
+ * person sets theirs), hours, time zone, language and main recurring work.
  */
 const props = defineProps<{ admin: boolean; template: string | null }>()
 const { t, locale } = useI18n()
 const week = useSetupWeek({ admin: props.admin })
 const { form, teams, team, kept, addPolicies, errors } = week
+const solo = computed(() => currentUser.value?.org.mode === 'solo')
+const where = computed(() => t('setup.wizard.week.where', { settings: t('nav.settings'), tab: t('settings.targets') }))
 
 onMounted(() => week.load(props.template))
 watch(() => form.language, (value, old) => {
@@ -27,9 +31,6 @@ const order: Weekday[] = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday'
 // 2026-11-29 is a Sunday: weekday names come from it.
 const dayName = (d: Weekday, style: 'short' | 'long' = 'short') =>
   new Intl.DateTimeFormat(locale.value, { weekday: style, timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 10, 29 + order.indexOf(d))))
-function toggle(day: Weekday) {
-  form.days = form.days.includes(day) ? form.days.filter((d) => d !== day) : order.filter((d) => d === day || form.days.includes(d))
-}
 const days = (list: Weekday[]) => new Intl.ListFormat(locale.value, { style: 'narrow', type: 'unit' }).format(order.filter((d) => list.includes(d)).map((d) => dayName(d)))
 const timeZones = computed(() => {
   const all = Intl.supportedValuesOf('timeZone')
@@ -47,8 +48,8 @@ defineExpose({ save: week.save, template: () => team.value?.key ?? null })
     </div>
 
     <section v-if="admin && teams.length" class="teams" aria-labelledby="team-q">
-      <p id="team-q" class="sec">{{ t('setup.wizard.week.team') }}</p>
-      <p class="s">{{ t('setup.wizard.week.teamLead') }}</p>
+      <p id="team-q" class="sec">{{ solo ? t('setup.wizard.week.teamSolo') : t('setup.wizard.week.team') }}</p>
+      <p class="s">{{ solo ? t('setup.wizard.week.teamLeadSolo') : t('setup.wizard.week.teamLead') }}</p>
       <div class="cards" role="radiogroup" :aria-labelledby="'team-q'">
         <button v-for="(tm, i) in teams" :key="tm.key" type="button" role="radio" class="tcard" :class="[`tone-${teamLook(tm.key, i).tone}`, { on: team?.key === tm.key }]"
           :aria-checked="team?.key === tm.key" :data-team="tm.key" @click="week.pick(team?.key === tm.key ? null : tm.key)">
@@ -74,12 +75,14 @@ defineExpose({ save: week.save, template: () => team.value?.key ?? null })
         </fieldset>
         <label v-if="team.policies.length" class="chk"><input v-model="addPolicies" type="checkbox" name="policies" />{{ t('setup.wizard.week.policies') }}</label>
       </div>
+      <p v-if="!solo" class="s later" data-teams-later>{{ t('setup.wizard.week.teamLater', { where }) }}</p>
     </section>
 
     <fieldset class="field">
       <legend>{{ t('setup.wizard.week.days') }}</legend>
+      <p v-if="!solo" class="s hint" data-days-hint>{{ t('setup.wizard.week.daysHint') }}</p>
       <div class="days">
-        <button v-for="d in order" :key="d" type="button" class="day" :class="{ on: form.days.includes(d) }" :aria-pressed="form.days.includes(d)" :aria-label="dayName(d, 'long')" @click="toggle(d)">{{ dayName(d) }}</button>
+        <button v-for="d in order" :key="d" type="button" class="day" :class="{ on: form.days.includes(d) }" :aria-pressed="form.days.includes(d)" :aria-label="dayName(d, 'long')" @click="week.toggle(d)">{{ dayName(d) }}</button>
       </div>
       <small v-if="errors.days" class="error">{{ errors.days[0] }}</small>
     </fieldset>
@@ -125,6 +128,8 @@ defineExpose({ save: week.save, template: () => team.value?.key ?? null })
 .week { display: flex; flex-direction: column; gap: 22px; }
 .lead { margin: 6px 0 0; }
 .teams .sec { margin-block-start: 0; }
+.later { margin-block: 10px 0; }
+.hint { margin-block: 0 8px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-block-start: 10px; }
 .tcard {
   --tone-bg: var(--line-soft); --tone-fg: var(--ink-2);

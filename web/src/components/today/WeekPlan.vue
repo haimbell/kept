@@ -2,19 +2,21 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { directionOf } from '../i18n'
-import { memberApi } from '../api/member'
-import { planApi, type DayView, type WeekView } from '../api/plan'
-import DayCalendar from '../components/DayCalendar.vue'
-import Icon from '../components/Icon.vue'
-import { dayItems, hourRange, type CalendarItem } from '../lib/planCalendar'
-import { addDays, formatMinutes, formatTime, todayIn } from '../lib/time'
-import { currentUser } from '../session'
+import { directionOf } from '../../i18n'
+import { memberApi } from '../../api/member'
+import { planApi, type DayView, type WeekView } from '../../api/plan'
+import DayCalendar from '../DayCalendar.vue'
+import { dayItems, hourRange, type CalendarItem } from '../../lib/planCalendar'
+import { addDays, formatMinutes, formatTime, todayIn } from '../../lib/time'
+import { currentUser } from '../../session'
 
 /**
- * Week (design: Week): the working days side by side on the shared calendar, each with its load against the time
- * available, then the week's totals and recurring budgets. Clicking a block opens it on that day's Today.
+ * Today's week mode (design: Week; D · Today only), at /today?view=week&start=: the working days side by side on the
+ * shared calendar, each with its load against the time available, then the week's totals and recurring budgets.
+ * Clicking a block opens it on that day in day mode. TodayView fills #toggle (Day/Week) and #attention (the strip).
  */
+const emit = defineEmits<{ changed: [] }>()
+defineExpose({ reload: () => load() })
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -44,6 +46,7 @@ async function replan() {
   try {
     await planApi.replan({ date: week.value?.start })
     await load()
+    emit('changed')
   } finally {
     replanning.value = false
   }
@@ -78,6 +81,14 @@ const rangeLabel = computed(() => {
   if (!d.length) return ''
   const f = new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short', timeZone: 'UTC' })
   return f.formatRange(new Date(`${d[0]!.date}T00:00:00Z`), new Date(`${d[d.length - 1]!.date}T00:00:00Z`))
+})
+// "This week · 29 Nov – 3 Dec" while today is in it, else "Week 50 · 6–10 Dec".
+const heading = computed(() => {
+  if (!week.value) return t('week.title')
+  const all = week.value.days.map((d) => d.date)
+  if (all.includes(today.value)) return rangeLabel.value ? t('week.thisWeekRange', { range: rangeLabel.value }) : t('week.thisWeek')
+  const n = isoWeek(week.value.start)
+  return rangeLabel.value ? t('week.numberRange', { n, range: rangeLabel.value }) : t('week.number', { n })
 })
 
 function load01(d: DayView) {
@@ -136,16 +147,17 @@ const budgets = computed(() => {
 
 <template>
   <div class="top">
-    <h1 class="h1">{{ week ? t('week.number', { n: isoWeek(week.start) }) : t('week.title') }}</h1>
-    <span class="muted">{{ rangeLabel }}</span>
+    <h1 class="h1">{{ heading }}</h1>
     <div class="chips">
-      <RouterLink class="btn sm" :to="{ query: { start: addDays(week?.start ?? start, -7) } }" :aria-label="t('week.previous')">{{ rtl ? '›' : '‹' }}</RouterLink>
-      <RouterLink class="btn sm" :to="{ query: { start: addDays(week?.start ?? start, 7) } }" :aria-label="t('week.next')">{{ rtl ? '‹' : '›' }}</RouterLink>
+      <RouterLink class="btn sm" :to="{ query: { view: 'week', start: addDays(week?.start ?? start, -7) } }" :aria-label="t('week.previous')">{{ rtl ? '›' : '‹' }}</RouterLink>
+      <RouterLink class="btn sm" :to="{ query: { view: 'week', start: addDays(week?.start ?? start, 7) } }" :aria-label="t('week.next')">{{ rtl ? '‹' : '›' }}</RouterLink>
     </div>
     <div class="spacer"></div>
-    <RouterLink class="search" :to="{ name: 'search' }"><Icon name="search" />{{ t('common.search') }}<span class="kbd">{{ t('common.searchKey') }}</span></RouterLink>
     <button class="btn" type="button" :disabled="replanning" @click="replan">{{ t('week.replan') }}</button>
+    <slot name="toggle" />
   </div>
+
+  <slot name="attention" />
 
   <p v-if="failed" class="card error" role="alert">{{ t('week.failed') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
   <template v-else-if="week">
@@ -200,7 +212,7 @@ const budgets = computed(() => {
 .hrs { position: relative; }
 .hrs .hl { inset-inline-start: auto; inset-inline-end: 4px; inline-size: auto; margin-block-start: -8px; }
 .col { position: relative; border-inline-start: 1px solid var(--grid); }
-.col.today { background: #f8faff; }
+.col.today { background: color-mix(in srgb, var(--accent-soft) 50%, var(--surface)); }
 .col :deep(.cal) { margin-block: 0; }
 .chip.mini { block-size: 18px; padding-inline: 6px; font-size: 11px; }
 .cards { display: flex; flex-wrap: wrap; gap: 16px; margin-block-start: 16px; }

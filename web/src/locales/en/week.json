@@ -21,5 +21,7 @@
   "commitmentsKept": "Commitments kept",
   "keptOf": "{kept} of {due}",
   "recurringBudgets": "Recurring budgets",
-  "budget": "{planned} of {min}–{max}"
+  "budget": "{planned} of {min}–{max}",
+  "thisWeekRange": "This week · {range}",
+  "numberRange": "Week {n} · {range}"
 }

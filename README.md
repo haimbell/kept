@@ -76,9 +76,10 @@ Kept reads Gmail with `format=metadata` and only fetches threads from known clie
 The CRM: clients, account owners and the client tier. Org-level; an admin connects it.
 
 1. In Twenty, go to **Settings → APIs & Webhooks → Create API key**.
-2. In Kept, open **Settings → Connections → Company → Twenty CRM** (its panel links to Twenty's API settings), enter the workspace address (`https://api.twenty.com` or your self-hosted URL), the API key and the tier field (any company or person field, e.g. `tier`).
-   - Or call `PUT /api/connections/twenty {baseUrl, apiKey, tierField, tierMap}`. `tierMap` is optional (`{"KEY_ACCOUNT": "Key account"}`); values missing from it fall back to the domain rules in **Response policies → Client tiers**.
-3. Account owners are matched to Kept users by the Twenty workspace member's email.
+2. In Kept, open **Settings → Connections → Company → Twenty CRM** (its panel links to Twenty's API settings), enter the workspace address (`https://api.twenty.com` or your self-hosted URL) and the API key. The tier field is optional: leave it empty and Kept looks for a likely one (`tier`, `clientTier`, `segment`…); with none, every client counts the same until you mark some as Key in **Settings → Clients**.
+   - Or call `PUT /api/connections/twenty {baseUrl, apiKey, tierField?, tierMap?}`. `tierMap` is optional (`{"KEY_ACCOUNT": "Key account"}`); values missing from it fall back to the domain rules in **Settings → Clients**.
+3. Kept syncs the clients in the background: right after connecting, then every `Sources__CrmSyncIntervalMinutes` (30 by default). It keeps a small local client→tier cache so ranking never waits on the CRM; **Sync now** in Clients or Connections runs it at once.
+4. Account owners are matched to Kept users by the Twenty workspace member's email.
 
 ### Slack
 
