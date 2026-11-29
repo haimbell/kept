@@ -1,3 +1,4 @@
+using System.Net;
 namespace Kept.Api.Sources.GitHub;
 
 /// <summary>
@@ -99,8 +100,11 @@ public sealed record GitHubSearchPage(IReadOnlyList<GitHubIssue> Items, bool Has
 /// <summary>The token was refused (revoked, expired, the App uninstalled for the person): reconnect.</summary>
 public sealed class GitHubAuthException(string message) : Exception(message);
 
-/// <summary>GitHub answered with an error that isn't about the token.</summary>
-public sealed class GitHubApiException(string message) : Exception(message);
+/// <summary>GitHub answered with an error that isn't about the token. The message carries GitHub's own reason.</summary>
+public sealed class GitHubApiException(string message, HttpStatusCode? status = null) : Exception(message)
+{
+    public HttpStatusCode? Status { get; } = status;
+}
 
 /// <summary>A primary or secondary rate limit: stop and resume from the same cursor.</summary>
 public sealed class GitHubRateLimitedException(TimeSpan retryAfter) : Exception($"GitHub rate limit; retry after {retryAfter.TotalSeconds:0}s")
