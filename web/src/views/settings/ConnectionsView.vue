@@ -428,10 +428,12 @@ async function copy(text: string) {
 </template>
 
 <style scoped>
-.conn { display: flex; flex-direction: column; }
-.group:first-child .sec { margin-block-start: 0; }
-.intro { margin-block: -4px 10px; }
-.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px; }
+/* Each heading is its section's first child, so the global .sec:first-child rule zeroes its top margin; the gap spaces them instead. */
+.conn { display: flex; flex-direction: column; gap: 32px; }
+.conn > .banner { margin: 0; }
+.group .sec { margin-block: 0 14px; }
+.intro { margin-block: -6px 14px; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 14px; }
 .drawer-banner { margin: 0; }
 .instances { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .inst { background: var(--surface); border: 1px solid var(--line); border-inline-start: 3px solid var(--ok-ink); border-radius: var(--radius-sm); padding: 12px; display: flex; flex-direction: column; gap: 6px; min-inline-size: 0; }
