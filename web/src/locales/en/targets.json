@@ -76,6 +76,9 @@
     },
     "addPerson": "Add person",
     "added": "{name} can sign in with this one-time password: {password}. Share it privately; it isn't shown again.",
+    "resetPassword": "Reset password",
+    "confirmReset": "Reset {name}'s password? Their current password stops working, and they set a new one when they next sign in.",
+    "reset": "{name} can sign in with this new one-time password: {password}. Share it privately; it isn't shown again.",
     "saved": "Saved.",
     "failed": "That didn't save. Check the fields and try again."
   }

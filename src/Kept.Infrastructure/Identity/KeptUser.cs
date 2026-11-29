@@ -29,6 +29,9 @@ public sealed class KeptUser : IdentityUser<Guid>
     /// <summary>When the person finished or skipped the setup wizard. Null: the app sends them into it.</summary>
     public DateTimeOffset? SetupCompletedAt { get; set; }
 
+    /// <summary>The password is a one-time one an admin handed over: the person sets their own before using Kept.</summary>
+    public bool MustChangePassword { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 }
 
@@ -45,4 +48,7 @@ public static class KeptClaims
 {
     /// <summary>The user's organisation id, issued at sign-in so requests needn't look it up.</summary>
     public const string OrgId = "kept:org";
+
+    /// <summary>Present while the person still has to replace an admin's one-time password (see <see cref="KeptUser.MustChangePassword"/>).</summary>
+    public const string MustChangePassword = "kept:must-change-password";
 }

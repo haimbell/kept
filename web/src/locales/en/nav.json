@@ -2,6 +2,7 @@
   "main": "Main",
   "today": "Today",
   "team": "Team",
+  "changePassword": "Change password",
   "signOut": "Sign out",
   "admin": "Admin",
   "manager": "Manager",

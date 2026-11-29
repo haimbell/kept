@@ -4,7 +4,10 @@ import { useI18n } from 'vue-i18n'
 import { teamApi, type Access, type Person, type Team } from '../../api/team'
 import { currentUser } from '../../session'
 
-/** Minimal team admin (admins): teams with their manager and members, people with job role and access. */
+/**
+ * Minimal team admin (admins): teams with their manager and members, people with job role and access. A new person,
+ * or one whose password is reset, gets a one-time password shown here once; they set their own when they sign in.
+ */
 const emit = defineEmits<{ changed: [] }>()
 const { t } = useI18n()
 
@@ -75,6 +78,19 @@ async function addPerson() {
     message.value = t('targets.admin.failed')
   }
 }
+
+// Not your own: you change yours from the profile menu.
+async function resetPassword(p: Person) {
+  if (!window.confirm(t('targets.admin.confirmReset', { name: p.name }))) return
+  failed.value = false
+  try {
+    const { temporaryPassword } = await teamApi.resetPassword(p.id)
+    message.value = t('targets.admin.reset', { name: p.name, password: temporaryPassword })
+  } catch {
+    failed.value = true
+    message.value = t('targets.admin.failed')
+  }
+}
 </script>
 
 <template>
@@ -133,7 +149,7 @@ async function addPerson() {
     <p class="ch">{{ t('targets.admin.people') }}</p>
     <div class="scroll">
       <table class="tbl">
-        <thead><tr><th>{{ t('targets.admin.name') }}</th><th>{{ t('targets.admin.jobRole') }}</th><th>{{ t('targets.admin.access') }}</th></tr></thead>
+        <thead><tr><th>{{ t('targets.admin.name') }}</th><th>{{ t('targets.admin.jobRole') }}</th><th>{{ t('targets.admin.access') }}</th><th><span class="sr-only">{{ t('targets.admin.resetPassword') }}</span></th></tr></thead>
         <tbody>
           <tr v-for="p in people" :key="p.id">
             <td><b>{{ p.name }}</b><div class="s">{{ p.email }}</div></td>
@@ -144,6 +160,9 @@ async function addPerson() {
               <select class="inp" :value="p.access" :aria-label="t('targets.admin.access')" :disabled="p.id === currentUser?.id" @change="setAccess(p, ($event.target as HTMLSelectElement).value as Access)">
                 <option v-for="l in levels" :key="l" :value="l">{{ t(`targets.admin.accessLevel.${l}`) }}</option>
               </select>
+            </td>
+            <td>
+              <button v-if="p.id !== currentUser?.id" class="btn sm" type="button" @click="resetPassword(p)">{{ t('targets.admin.resetPassword') }}</button>
             </td>
           </tr>
         </tbody>

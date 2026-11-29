@@ -105,7 +105,7 @@ public static class SetupEndpoints
                 await tx.CommitAsync();
 
                 await signIn.SignInAsync(user, isPersistent: true);
-                return Results.Created("/api/me", await AuthEndpoints.LoadCurrentUser(user, users, db));
+                return Results.Created("/api/me", await AuthEndpoints.LoadCurrentUser(user, users, db, signedInWithSso: false));
             }
             catch (Exception ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure }
                                         || ex is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure })

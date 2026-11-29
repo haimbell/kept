@@ -1,5 +1,5 @@
 using System.Security.Claims;
-using System.Security.Cryptography;
+using Kept.Api.Auth;
 using Kept.Api.Platform;
 using Kept.Infrastructure.Identity;
 using Kept.Infrastructure.Persistence;
@@ -18,9 +18,13 @@ public sealed record UpdatePersonRequest(string? JobRole, string? Access);
 /// <summary>The new person and the one-time password to hand them (they can also sign in with SSO when it is set up).</summary>
 public sealed record CreatedPersonDto(PersonDto Person, string TemporaryPassword);
 
+/// <summary>A reset password: the new one-time password to hand the person, shown this once.</summary>
+public sealed record ResetPasswordDto(string TemporaryPassword);
+
 /// <summary>
 /// The org's people, for team and target pickers (managers and admins), plus minimal admin: add a person,
-/// set their job role (used by role targets) and their access level. Never any salary: Kept doesn't store it.
+/// set their job role (used by role targets) and their access level, and reset a lost password. New and reset people
+/// get a one-time password and must set their own on first sign-in. Never any salary: Kept doesn't store it.
 /// </summary>
 public sealed class PeopleModule : IEndpointModule
 {
@@ -76,8 +80,9 @@ public sealed class PeopleModule : IEndpointModule
                 Language = org.DefaultLanguage,
                 TimeZone = org.TimeZone,
                 JobRole = Clean(request.JobRole),
+                MustChangePassword = true,
             };
-            var password = "kept-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
+            var password = OneTimePassword.New();
             var created = await users.CreateAsync(user, password);
             if (!created.Succeeded)
             {
@@ -124,6 +129,41 @@ public sealed class PeopleModule : IEndpointModule
             }
 
             return Results.Ok((await LoadAsync(db, me.OrgId, id, ct)).Single());
+        });
+
+        // A new one-time password in place of a lost one. It also lifts a lockout from too many wrong tries; the
+        // person's other sessions end when their cookie is next checked (the security stamp changes).
+        people.MapPost("/{id:guid}/reset-password", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
+        {
+            var me = await Actor.LoadAsync(principal, users, db);
+            if (!me.IsAdmin)
+            {
+                return Results.Forbid();
+            }
+
+            var user = await db.Users.SingleOrDefaultAsync(u => u.Id == id && u.OrgId == me.OrgId, ct);
+            if (user is null)
+            {
+                return Results.NotFound();
+            }
+
+            var password = OneTimePassword.New();
+            if (await users.HasPasswordAsync(user))
+            {
+                await users.RemovePasswordAsync(user);
+            }
+
+            var added = await users.AddPasswordAsync(user, password);
+            if (!added.Succeeded)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["password"] = [.. added.Errors.Select(e => e.Description)] });
+            }
+
+            user.MustChangePassword = true;
+            user.AccessFailedCount = 0;
+            user.LockoutEnd = null;
+            await users.UpdateAsync(user);
+            return Results.Ok(new ResetPasswordDto(password));
         });
     }
 

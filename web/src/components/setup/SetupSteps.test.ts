@@ -9,7 +9,7 @@ import StepIndicator from './StepIndicator.vue'
 
 const user = (completedAt: string | null, step: CurrentUser['setup']['step'] = 'connect'): CurrentUser => ({
   id: 'u-1', displayName: 'Dana', email: 'dana@example.com', language: 'en', timeZone: 'Europe/Malta', roles: ['admin'],
-  org: { id: 'o', name: 'Halden', mode: 'organisation' }, jobRole: null, teams: [], setup: { step, template: null, completedAt },
+  org: { id: 'o', name: 'Halden', mode: 'organisation' }, jobRole: null, teams: [], setup: { step, template: null, completedAt }, mustChangePassword: false,
 })
 
 describe('StepIndicator', () => {

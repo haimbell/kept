@@ -15,6 +15,7 @@ public sealed record SetupProgressDto(string? Step, string? Template, DateTimeOf
     public static SetupProgressDto From(KeptUser user) => new(user.SetupStep, user.SetupTemplate, user.SetupCompletedAt);
 }
 
+/// <param name="MustChangePassword">Signed in with an admin's one-time password: the app asks for their own before anything else.</param>
 public sealed record CurrentUserDto(
     Guid Id,
     string DisplayName,
@@ -25,9 +26,10 @@ public sealed record CurrentUserDto(
     OrgDto Org,
     string? JobRole,
     IReadOnlyList<TeamRefDto> Teams,
-    SetupProgressDto Setup)
+    SetupProgressDto Setup,
+    bool MustChangePassword)
 {
-    public static CurrentUserDto From(KeptUser user, IEnumerable<string> roles, Organisation org, IReadOnlyList<TeamRefDto> teams) => new(
+    public static CurrentUserDto From(KeptUser user, IEnumerable<string> roles, Organisation org, IReadOnlyList<TeamRefDto> teams, bool mustChangePassword) => new(
         user.Id,
         user.DisplayName,
         user.Email!,
@@ -37,5 +39,6 @@ public sealed record CurrentUserDto(
         new OrgDto(org.Id, org.Name, org.Mode.ToString().ToLowerInvariant()),
         user.JobRole,
         teams,
-        SetupProgressDto.From(user));
+        SetupProgressDto.From(user),
+        mustChangePassword);
 }
