@@ -36,6 +36,8 @@ export interface PolicyFields {
   taskMinBlockMinutes: number
   taskContextId: string | null
   escalation: EscalationStep[]
+  /** Its Act now pushes may reach people outside their working hours. */
+  notifyOutsideHours: boolean
 }
 
 export interface Policy extends PolicyFields {
@@ -91,6 +93,7 @@ export const newPolicy = (): PolicyFields => ({
   taskMinBlockMinutes: 30,
   taskContextId: null,
   escalation: [{ atPercent: 75, notify: 'ownerAndManager' }],
+  notifyOutsideHours: false,
 })
 
 export const policiesApi = {

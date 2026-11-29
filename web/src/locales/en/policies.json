@@ -93,6 +93,8 @@
   "noRoom": "Nobody has room",
   "noRoomText": "Unassigned mission; all eligible members and the manager alerted",
   "addStep": "Add a step",
+  "notifyOutsideHours": "Act now may notify outside working hours",
+  "notifyOutsideHoursHint": "Its pushes reach people even in their quiet hours. Use it for the few things that can’t wait for the morning.",
   "delete": "Delete policy",
   "tiersTitle": "Client tiers",
   "tiersIntro": "Who is which tier: rules by domain or address here; a CRM field overrides them when it is set.",

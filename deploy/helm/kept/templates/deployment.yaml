@@ -108,6 +108,9 @@ spec:
             {{- end }}
             {{- end }}
             {{- end }}
+            {{- with .Values.push.subject }}
+            - { name: Push__Subject, value: {{ . | quote }} }
+            {{- end }}
             {{- with .Values.env }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

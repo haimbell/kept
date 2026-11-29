@@ -1,0 +1,53 @@
+{
+  "lead": "Kept tells you on your phone or computer when something needs you, and stays quiet otherwise.",
+  "thisDevice": "This device",
+  "onHere": "Notifications are on here ({label}).",
+  "offHere": "Turn them on to get Act now and Needs you here. Your browser will ask first.",
+  "on": "On",
+  "enable": "Turn on for this device",
+  "enabling": "Turning on…",
+  "enabled": "Notifications are on for this device.",
+  "enableFailed": "Couldn't turn notifications on here. Try again.",
+  "test": "Send a test",
+  "testing": "Sending…",
+  "testSent": "Sent to {n} device. | Sent to {n} devices.",
+  "testFailed": "The test didn't reach any device.",
+  "removeFailed": "Couldn't remove that device. Try again.",
+  "kindsTitle": "What to send",
+  "quiet": "Pushes wait outside your working hours and while you're on leave, then arrive as one when your day starts. Set them in",
+  "kinds": {
+    "actNow": "Act now",
+    "needsYou": "Needs you"
+  },
+  "actNowHint": "A key client's item, an escalation or a deadline at risk. A policy may let these through outside working hours.",
+  "needsYouHint": "A mission to claim, a task to accept or a missed commitment: what Today's “need you” strip lists.",
+  "devices": "Devices",
+  "noDevices": "No device gets notifications yet.",
+  "thisOne": "This device",
+  "added": "Added {when}",
+  "lastSent": "last delivered {when}",
+  "failures": "{n} failed delivery | {n} failed deliveries",
+  "remove": "Remove",
+  "denied": {
+    "title": "Notifications are blocked for Kept in this browser.",
+    "text": "Allow them in the browser's site settings for this address, then come back and turn them on."
+  },
+  "block": {
+    "insecure": {
+      "title": "Notifications need a secure connection.",
+      "text": "Browsers only allow push on HTTPS (or on localhost). Ask whoever runs Kept to serve it over HTTPS."
+    },
+    "iosNotInstalled": {
+      "title": "On iPhone and iPad, add Kept to your Home Screen first.",
+      "text": "In Safari, tap Share, then Add to Home Screen. Open Kept from that icon and turn notifications on there."
+    },
+    "iosTooOld": {
+      "title": "This iPhone or iPad is too old for web notifications.",
+      "text": "Notifications need iOS or iPadOS 16.4 or later, with Kept added to the Home Screen."
+    },
+    "unsupported": {
+      "title": "This browser can't receive web notifications.",
+      "text": "Try a current Chrome, Edge, Firefox or Safari, or Kept added to your phone's Home Screen."
+    }
+  }
+}

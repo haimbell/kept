@@ -1,0 +1,226 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { notificationsApi, type NotificationSettings, type NotificationsInfo, type PushDevice } from '../../api/notifications'
+import { currentEnvironment, deviceLabel, keyBytes, pushBlock, registerServiceWorker } from '../../lib/push'
+import { currentUser } from '../../session'
+
+/**
+ * Notifications (My settings): Web Push to this phone or computer. Turning it on asks the browser's permission only
+ * on that click. Then: which kinds to send (Act now, Needs you), the devices that get them with Remove, and a test
+ * push. Pushes wait outside the person's working hours. Where push can't work (no HTTPS, an iPhone outside the Home
+ * Screen app, an old iOS) the page says what to do instead.
+ */
+const { t, locale } = useI18n()
+const info = ref<NotificationsInfo | null>(null)
+const failed = ref(false)
+const busy = ref<'enable' | 'test' | 'settings' | string | null>(null)
+const message = ref<{ kind: 'ok' | 'error'; text: string } | null>(null)
+/** This browser's push endpoint, when it has a subscription. */
+const endpoint = ref<string | null>(null)
+const permission = ref<NotificationPermission | 'unsupported'>('default')
+const settings = reactive<NotificationSettings>({ actNow: true, needsYou: true, morning: true })
+
+const env = currentEnvironment()
+const block = pushBlock(env, navigator.maxTouchPoints > 1)
+const thisDevice = computed(() => info.value?.devices.find((d) => d.endpoint === endpoint.value) ?? null)
+const zone = computed(() => currentUser.value?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
+
+async function load() {
+  try {
+    info.value = await notificationsApi.get()
+    Object.assign(settings, info.value.settings)
+    failed.value = false
+  } catch {
+    failed.value = true
+  }
+  permission.value = 'Notification' in window ? Notification.permission : 'unsupported'
+  if (block === null) {
+    const registration = await navigator.serviceWorker.getRegistration('/')
+    endpoint.value = (await registration?.pushManager.getSubscription())?.endpoint ?? null
+  }
+}
+onMounted(load)
+
+/** Asks permission (only here, on the click), subscribes this browser with the install's key and registers it. */
+async function enable() {
+  if (!info.value || busy.value) return
+  busy.value = 'enable'
+  message.value = null
+  try {
+    permission.value = await Notification.requestPermission()
+    if (permission.value !== 'granted') return
+    const registration = (await registerServiceWorker()) && (await navigator.serviceWorker.ready)
+    if (!registration) throw new Error('no service worker')
+    const key = keyBytes(info.value.publicKey)
+    let sub = await registration.pushManager.getSubscription()
+    // A subscription made with another key (a reinstalled server) can't be pushed to: replace it.
+    if (sub && !sameKey(sub.options.applicationServerKey, key)) {
+      await sub.unsubscribe()
+      sub = null
+    }
+    sub ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+    const json = sub.toJSON()
+    await notificationsApi.addDevice({ endpoint: sub.endpoint, p256dh: json.keys?.p256dh ?? '', auth: json.keys?.auth ?? '', label: deviceLabel(navigator.userAgent) })
+    await load()
+    message.value = { kind: 'ok', text: t('notifications.enabled') }
+  } catch {
+    message.value = { kind: 'error', text: t('notifications.enableFailed') }
+  } finally {
+    busy.value = null
+  }
+}
+
+function sameKey(a: ArrayBuffer | null, b: Uint8Array): boolean {
+  if (!a) return false
+  const x = new Uint8Array(a)
+  return x.length === b.length && x.every((v, i) => v === b[i])
+}
+
+async function remove(device: PushDevice) {
+  busy.value = device.id
+  message.value = null
+  try {
+    await notificationsApi.removeDevice(device.id)
+    // Removing this browser also drops its subscription, so nothing is left behind.
+    if (device.endpoint === endpoint.value) {
+      const registration = await navigator.serviceWorker.getRegistration('/')
+      await (await registration?.pushManager.getSubscription())?.unsubscribe()
+    }
+    await load()
+  } catch {
+    message.value = { kind: 'error', text: t('notifications.removeFailed') }
+  } finally {
+    busy.value = null
+  }
+}
+
+async function test() {
+  busy.value = 'test'
+  message.value = null
+  try {
+    const result = await notificationsApi.test()
+    message.value = result.delivered > 0
+      ? { kind: 'ok', text: t('notifications.testSent', { n: result.delivered }, result.delivered) }
+      : { kind: 'error', text: t('notifications.testFailed') }
+    if (result.removed > 0) await load()
+  } catch {
+    message.value = { kind: 'error', text: t('notifications.testFailed') }
+  } finally {
+    busy.value = null
+  }
+}
+
+async function save(key: keyof NotificationSettings, value: boolean) {
+  const before = settings[key]
+  settings[key] = value
+  busy.value = 'settings'
+  try {
+    Object.assign(settings, await notificationsApi.saveSettings({ ...settings }))
+  } catch {
+    settings[key] = before
+    message.value = { kind: 'error', text: t('settings.saveFailed') }
+  } finally {
+    busy.value = null
+  }
+}
+
+const when = (iso: string) => new Intl.DateTimeFormat(locale.value, { timeZone: zone.value, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso))
+const kinds: { key: 'actNow' | 'needsYou'; hint: string }[] = [
+  { key: 'actNow', hint: 'notifications.actNowHint' },
+  { key: 'needsYou', hint: 'notifications.needsYouHint' },
+]
+</script>
+
+<template>
+  <p v-if="failed" class="card error" role="alert">{{ t('settings.loadFailed') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
+  <p v-else-if="!info" class="muted">{{ t('common.loading') }}</p>
+  <div v-else class="stack">
+    <section class="card mine" aria-labelledby="push-h">
+      <div>
+        <h2 id="push-h" class="h2">{{ t('settings.notifications') }}</h2>
+        <p class="s">{{ t('notifications.lead') }}</p>
+      </div>
+
+      <div v-if="block" class="banner warn" role="note">
+        <b>{{ t(`notifications.block.${block}.title`) }}</b>
+        <span>{{ t(`notifications.block.${block}.text`) }}</span>
+      </div>
+      <div v-else-if="permission === 'denied'" class="banner warn" role="note">
+        <b>{{ t('notifications.denied.title') }}</b>
+        <span>{{ t('notifications.denied.text') }}</span>
+      </div>
+
+      <div class="here">
+        <div class="here-t">
+          <b>{{ t('notifications.thisDevice') }}</b>
+          <span class="s">{{ thisDevice ? t('notifications.onHere', { label: thisDevice.label }) : t('notifications.offHere') }}</span>
+        </div>
+        <span v-if="thisDevice" class="chip ok">{{ t('notifications.on') }}</span>
+        <button v-else class="btn pri" type="button" :disabled="!!block || permission === 'denied' || busy !== null" @click="enable">
+          {{ busy === 'enable' ? t('notifications.enabling') : t('notifications.enable') }}
+        </button>
+      </div>
+
+      <div class="acts">
+        <button class="btn" type="button" :disabled="info.devices.length === 0 || busy !== null" @click="test">{{ busy === 'test' ? t('notifications.testing') : t('notifications.test') }}</button>
+        <span v-if="message" class="s" :class="message.kind === 'ok' ? 'ok' : 'error'" :role="message.kind === 'ok' ? 'status' : 'alert'">{{ message.text }}</span>
+      </div>
+    </section>
+
+    <section class="card mine" aria-labelledby="kinds-h">
+      <div>
+        <h2 id="kinds-h" class="h2">{{ t('notifications.kindsTitle') }}</h2>
+        <p class="s">
+          {{ t('notifications.quiet') }}
+          <RouterLink :to="{ name: 'settings-hours' }">{{ t('settings.hours') }}</RouterLink>
+        </p>
+      </div>
+      <label v-for="k in kinds" :key="k.key" class="tog kind">
+        <input type="checkbox" :checked="settings[k.key]" :disabled="busy === 'settings'" @change="save(k.key, ($event.target as HTMLInputElement).checked)" />
+        <span><b>{{ t(`notifications.kinds.${k.key}`) }}</b><span class="s">{{ t(k.hint) }}</span></span>
+      </label>
+    </section>
+
+    <section class="card mine" aria-labelledby="devices-h">
+      <h2 id="devices-h" class="h2">{{ t('notifications.devices') }}</h2>
+      <p v-if="info.devices.length === 0" class="s">{{ t('notifications.noDevices') }}</p>
+      <ul v-else class="devices">
+        <li v-for="d in info.devices" :key="d.id">
+          <div class="dev-t">
+            <b>{{ d.label }} <span v-if="d.endpoint === endpoint" class="chip accent">{{ t('notifications.thisOne') }}</span></b>
+            <span class="s">
+              {{ t('notifications.added', { when: when(d.createdAt) }) }}
+              <template v-if="d.failures > 0"> · <span class="error">{{ t('notifications.failures', { n: d.failures }, d.failures) }}</span></template>
+              <template v-else-if="d.lastSuccessAt"> · {{ t('notifications.lastSent', { when: when(d.lastSuccessAt) }) }}</template>
+            </span>
+          </div>
+          <button class="btn sm danger" type="button" :disabled="busy !== null" @click="remove(d)">{{ t('notifications.remove') }}</button>
+        </li>
+      </ul>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.stack { display: flex; flex-direction: column; gap: 16px; max-inline-size: 720px; }
+.mine { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.h2 { margin: 0; font-size: 18px; }
+.mine .s { margin: 4px 0 0; }
+.banner { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.here { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); }
+.here-t { display: flex; flex-direction: column; gap: 2px; flex: 1 1 220px; }
+.here-t .s { margin: 0; }
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.acts .s { margin: 0; }
+.kind { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; cursor: pointer; }
+.kind input { flex: none; inline-size: 16px; block-size: 16px; margin: 2px 0 0; }
+.kind > span { display: flex; flex-direction: column; gap: 2px; }
+.kind .s { margin: 0; }
+.devices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.devices li { display: flex; align-items: center; gap: 12px; padding-block: 12px; border-block-start: 1px solid var(--line-soft); }
+.devices li:first-child { border-block-start: 0; padding-block-start: 0; }
+.dev-t { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-inline-size: 0; }
+.dev-t .s { margin: 0; }
+.ok { color: var(--ok-ink); }
+</style>

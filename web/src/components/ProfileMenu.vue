@@ -9,7 +9,7 @@ import { currentUser, signedOut } from '../session'
 
 /**
  * The avatar's profile menu (design: D · Today only): who you are, then My settings (hours, constants, connections,
- * chatbot, language), Admin for admins, and Sign out. A menu button: Enter, Space or ↓ opens it on the first item,
+ * chatbot, notifications, language), Admin for admins, and Sign out. A menu button: Enter, Space or ↓ opens it on the first item,
  * ↑ on the last; ↑ ↓ Home End move, Escape closes and returns to the button, Tab or a click outside just closes.
  */
 const { t } = useI18n()

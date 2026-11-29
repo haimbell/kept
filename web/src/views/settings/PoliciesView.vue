@@ -62,6 +62,7 @@ function toFields(p: PolicyFields): PolicyFields {
     sharedInboxConnectionId: p.sharedInboxConnectionId, assignment: p.assignment, namedUserId: p.namedUserId, eligibleRole: p.eligibleRole,
     eligibleUserIds: [...p.eligibleUserIds], backupUserId: p.backupUserId, targetMinutes: p.targetMinutes, deadlineMinutes: p.deadlineMinutes, clock: p.clock,
     taskEffortSeconds: p.taskEffortSeconds, taskMinBlockMinutes: p.taskMinBlockMinutes, taskContextId: p.taskContextId, escalation: p.escalation.map((x) => ({ ...x })),
+    notifyOutsideHours: p.notifyOutsideHours,
   }
 }
 
@@ -285,6 +286,7 @@ const tierChoices = computed(() => options.value?.tiers ?? [])
         <div><b>{{ t('policies.pastWindow') }}</b><span>{{ t('policies.pastWindowText') }}</span></div>
         <div><b>{{ t('policies.noRoom') }}</b><span>{{ t('policies.noRoomText') }}</span></div>
       </div>
+      <label class="tog"><input v-model="draft.notifyOutsideHours" type="checkbox" /><span>{{ t('policies.notifyOutsideHours') }} <span class="hint">{{ t('policies.notifyOutsideHoursHint') }}</span></span></label>
       <small v-if="errors.escalation" class="error">{{ errors.escalation[0] }}</small>
       <small v-if="errors.people" class="error">{{ errors.people[0] }}</small>
       <div class="row-btns">

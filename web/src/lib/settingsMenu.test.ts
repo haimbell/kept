@@ -9,8 +9,8 @@ const user = (roles: string[]): CurrentUser => ({
 })
 
 describe('settingsSections', () => {
-  it('gives everyone My settings: hours, constants, connections, chatbot, language', () => {
-    expect(mySettings.map((s) => s.name)).toEqual(['settings-hours', 'settings-constants', 'settings-connections', 'settings-chatbot', 'settings-language'])
+  it('gives everyone My settings: hours, constants, connections, chatbot, notifications, language', () => {
+    expect(mySettings.map((s) => s.name)).toEqual(['settings-hours', 'settings-constants', 'settings-connections', 'settings-chatbot', 'settings-notifications', 'settings-language'])
     expect(settingsSections(user(['member'])).mine).toBe(mySettings)
   })
 

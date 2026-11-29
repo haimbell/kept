@@ -13,6 +13,7 @@ export const mySettings: SettingsEntry[] = [
   { name: 'settings-constants', label: 'settings.constants' },
   { name: 'settings-connections', label: 'settings.connections' },
   { name: 'settings-chatbot', label: 'settings.chatbot' },
+  { name: 'settings-notifications', label: 'settings.notifications' },
   { name: 'settings-language', label: 'settings.language' },
 ]
 

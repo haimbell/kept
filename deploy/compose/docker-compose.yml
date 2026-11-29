@@ -55,6 +55,8 @@ services:
       Atlassian__RedirectUri: ${ATLASSIAN_REDIRECT_URI:-}
       # GitHub App: created from Settings → Connections in one click; the public URL GitHub reaches Kept at (optional).
       GitHub__PublicUrl: ${GITHUB_PUBLIC_URL:-}
+      # Web Push contact for push services (optional, "mailto:ops@example.com"); push itself needs HTTPS, see .env.example.
+      Push__Subject: ${PUSH_SUBJECT:-}
       # Set true when a TLS-terminating reverse proxy sits in front (redirect URIs then use https).
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: ${KEPT_BEHIND_PROXY:-false}
     ports:

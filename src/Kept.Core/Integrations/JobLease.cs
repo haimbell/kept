@@ -3,7 +3,7 @@ using Kept.Core.Organisations;
 namespace Kept.Core.Integrations;
 
 /// <summary>
-/// A background job's schedule and lease ("sync:{connection}", "policies:{org}"). Several API replicas share the
+/// A background job's schedule and lease ("sync:{connection}", "policies:{org}", "notify:{org}"). Several API replicas share the
 /// table: a replica runs a job only after taking its lease with one atomic UPDATE, so nothing runs twice.
 /// </summary>
 public sealed class JobLease : IOrgScoped
@@ -20,4 +20,5 @@ public sealed class JobLease : IOrgScoped
 
     public static string SyncKey(Guid connectionId) => $"sync:{connectionId}";
     public static string PoliciesKey(Guid orgId) => $"policies:{orgId}";
+    public static string NotifyKey(Guid orgId) => $"notify:{orgId}";
 }

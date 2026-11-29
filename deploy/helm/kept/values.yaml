@@ -83,6 +83,12 @@ atlassian:
   key: atlassian-client-secret
   redirectUri: ""
 
+# Web Push (phone and desktop notifications). Browsers only allow it over HTTPS, so enable the ingress with TLS.
+# The VAPID keys are generated once per install and kept, encrypted, in the database. subject is the contact push
+# services may use about this install: "mailto:ops@example.com" or an https URL; empty means the first admin's email.
+push:
+  subject: ""
+
 env: []
 #  - name: Logging__LogLevel__Default
 #    value: Information
