@@ -43,7 +43,7 @@ Images are published to `ghcr.io/haimbell/kept`: `:main` follows main, and relea
 
 Work comes into Kept from the tools people already use. Each person connects their own accounts (calendar, mailbox, chat, docs) under **Settings → Connections**, after a consent screen that says exactly what Kept reads. Managers see who connected, never what Kept read. An admin sets up each OAuth app once and connects the org-level sources (CRM, shared inboxes, webhooks).
 
-**Connector apps** (the Google Cloud OAuth client, the Slack app and the Atlassian app) are set up in the web app: **Settings → Connections → Connector apps**. Each card shows the redirect URL (and, for Slack, the Events request URL) to copy into the provider's console, the scopes to add and short steps; paste the client ID and secret(s) and save. People can connect straight away, with no restart. Secrets are encrypted at rest with the server's Data Protection keys and never shown again; leave a secret empty to keep the saved one.
+**Connector apps** (the Google Cloud OAuth client, the Slack app, the Atlassian app and the GitHub App) are set up in the web app: **Settings → Connections → Connector apps**. Each card shows the redirect URL (and, for Slack, the Events request URL) to copy into the provider's console, the scopes to add and short steps; paste the client ID and secret(s) and save. People can connect straight away, with no restart. Secrets are encrypted at rest with the server's Data Protection keys and never shown again; leave a secret empty to keep the saved one.
 
 The env vars below (`GOOGLE_*`, `SLACK_*`, `ATLASSIAN_*`, or the Helm `google.*`, `slack.*`, `atlassian.*` values) are **optional overrides**. A field set in the environment wins over the saved one and shows as "Set by environment", read-only, in the web app. Redirect URIs are derived from the address Kept is reached at unless you set `*_REDIRECT_URI`.
 
@@ -161,6 +161,21 @@ Each person connects their own Atlassian account (Confluence Cloud, read-only). 
    - Compose: `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET` and `ATLASSIAN_REDIRECT_URI` in `.env`.
    - Helm: `atlassian.clientId`, then either `atlassian.clientSecret` or `atlassian.existingSecret` plus `atlassian.key` (default `atlassian-client-secret`), then `atlassian.redirectUri`.
    - Behind a TLS proxy, set `KEPT_BEHIND_PROXY=true` so the callback URL uses https.
+
+### GitHub
+
+Each person connects their own GitHub identity (read-only). Kept picks up issues and pull requests assigned to them, review requests for them and @mentions in issues, pull requests and comments; a close, a merge or a submitted review suggests done. Setup is one click plus picking repositories:
+
+1. In Kept, open **Settings → Connections → Connector apps → GitHub App** and click **Create the GitHub app**. (Straight URL: `https://<your Kept host>/api/connector-apps/github/manifest/start`, or add `?org=<github-org>` so a GitHub organisation owns the app.)
+2. GitHub opens with everything filled in from Kept's manifest: a private app named "Kept (<your org>)", read-only permissions (issues, pull requests, metadata), the events Kept uses, and Kept's webhook and callback URLs. Confirm the name and click **Create GitHub App**.
+3. GitHub hands the app back to Kept (its id, client ID and secret, webhook secret and private key are stored encrypted, never shown) and opens **Install**: pick the repositories, or the whole organisation. Kept comes back to **Settings → Connections**.
+4. People connect from **Settings → Connections → GitHub**, after the consent screen. That is GitHub's user authorization for the app: Kept learns their login, to match assignees, reviewers and mentions, and keeps their user token (encrypted) to poll.
+
+- **Add another**: install the app on another organisation or more repositories from the GitHub App card (or `https://github.com/apps/<slug>/installations/new`). Kept tracks installations from GitHub's installation webhooks and by listing them with the app's JWT (`POST /api/connector-apps/github/installations/refresh`), and shows "2 orgs, 14 repos".
+- **Webhooks need a public URL.** GitHub can't deliver to localhost or a private address, so the manifest leaves the webhook out there and Kept polls each person's GitHub every sync (`Sources__SyncIntervalMinutes`) with their own token instead. Set `GitHub__PublicUrl` (e.g. `https://kept.example.com`) when Kept sees a different address from the one GitHub and browsers reach. Behind a TLS proxy, set `KEPT_BEHIND_PROXY=true`.
+- Kept reads only what the app is installed on and the person can see, stores only the link, the sender, the time and a line of up to 280 characters, and never comments, reviews, closes or merges. Disconnecting revokes the person's authorization on GitHub. Removing the GitHub App in Kept forgets it; delete the app on GitHub too (Settings → Developer settings → GitHub Apps).
+- Optional env var overrides (they win over the app created here): `GitHub__AppId`, `GitHub__Slug`, `GitHub__ClientId`, `GitHub__ClientSecret`, `GitHub__WebhookSecret`, `GitHub__PrivateKey`, plus `GitHub__RedirectUri` and `GitHub__MaxSearchPages` (4).
+- Not yet: team review requests (only requests to the person), Jira-style due dates, GitHub Enterprise Server.
 
 ## Connect your chatbot
 
