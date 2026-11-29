@@ -101,6 +101,20 @@ export function groupOrder(appsMissing: boolean): TileGroup[] {
   return appsMissing ? ['apps', 'chatbots', 'yours', 'company'] : ['chatbots', 'yours', 'company', 'apps']
 }
 
+/** The groups each Connections screen shows: My connections, and Admin → Connector apps. */
+export const scopeGroups: Record<'mine' | 'org', TileGroup[]> = { mine: ['chatbots', 'yours'], org: ['company', 'apps'] }
+
+/**
+ * What a connector's OAuth callback said in the query: ?connected=gmail, or a failure under the provider's key
+ * (?google=denied). `about` is the tile it concerns (the GitHub App's install is GitHub's tile). Null for no callback.
+ */
+export function callbackOutcome(query: Record<string, unknown>): { about: string; connected: boolean; failure: string | null } | null {
+  const alias = (key: string) => ({ calendar: 'google-calendar', 'github-app': 'github' } as Record<string, string>)[key] ?? key
+  if (typeof query.connected === 'string') return { about: alias(query.connected), connected: true, failure: null }
+  const failure = Object.entries(query).find((e): e is [string, string] => typeof e[1] === 'string' && ['denied', 'failed', 'scope', 'invalid'].includes(e[1]))
+  return failure ? { about: alias(failure[0]), connected: false, failure: failure[1] } : null
+}
+
 /** Brand colours for the tiles' tint and icon. Unknown providers use the accent. */
 const brands: Record<string, string> = {
   slack: '#611f69',

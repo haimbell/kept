@@ -34,14 +34,14 @@ const sub = computed(() => countLabel.value ?? props.summary ?? '')
 
 <style scoped>
 .tile {
-  display: flex; align-items: center; gap: 12px; padding: 14px; min-inline-size: 0; inline-size: 100%; box-sizing: border-box;
-  border: 1px solid var(--line); border-inline-start: 4px solid var(--brand); border-radius: var(--radius);
-  background: linear-gradient(to bottom, var(--brand-bg), var(--surface) 70%); color: var(--ink); font: inherit; text-align: start; cursor: pointer;
+  display: flex; align-items: center; gap: 12px; padding: 14px; min-inline-size: 0; inline-size: 100%; block-size: auto; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-card);
+  background: var(--surface); color: var(--ink); font: inherit; text-align: start; cursor: pointer;
   transition: box-shadow 0.15s, transform 0.15s;
 }
 .tile:hover { box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 18%, transparent); transform: translateY(-1px); }
 .tile[aria-expanded='true'] { box-shadow: 0 0 0 3px var(--focus); }
-.tile.error { border-color: color-mix(in srgb, var(--error) 45%, var(--line)); border-inline-start-color: var(--error); }
+.tile.error { border-color: color-mix(in srgb, var(--error) 45%, var(--line)); }
 .tile.notConnected { background: var(--surface); }
 .body { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; flex: 1 1 auto; }
 .body .t, .body .s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

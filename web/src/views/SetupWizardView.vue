@@ -118,11 +118,7 @@ async function finish() {
 .top-row .brand { padding-inline: 0; }
 .exits { margin-inline-start: auto; display: flex; gap: 16px; font-size: 13px; }
 .exits .link { margin: 0; }
-.wcard { inline-size: 100%; max-inline-size: 760px; box-sizing: border-box; padding: 32px; border-radius: 16px; display: flex; flex-direction: column; gap: 22px; border-block-start: 4px solid var(--accent); }
-.wcard[data-step='connect'] { border-block-start-color: var(--client-line); }
-.wcard[data-step='ai'] { border-block-start-color: var(--strict-ink); }
-.wcard[data-step='chatbot'] { border-block-start-color: var(--risk); }
-.wcard[data-step='start'] { border-block-start-color: var(--constant-line); }
+.wcard { inline-size: 100%; max-inline-size: 760px; box-sizing: border-box; padding: 32px; border-radius: 16px; display: flex; flex-direction: column; gap: 22px; }
 .talk { margin: 0; }
 .foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ghost { border-color: transparent; background: none; color: var(--muted); }
