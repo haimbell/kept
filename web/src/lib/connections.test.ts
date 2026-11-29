@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { provider, status } from '../test/fixtures'
-import { ago, connectAction, connectionState, sourceRows, stateChip, visibleSources } from './connections'
+import { ago, connectAction, connectionState, sourceRows, stateChip, twentyTasksLine, visibleSources } from './connections'
 
 describe('connectionState', () => {
   it('reads connected, error, needs attention and not connected from the status', () => {
@@ -56,5 +56,20 @@ describe('visibleSources', () => {
     const off = status({ provider: 'slack', connected: false })
     expect(visibleSources([status(), quietOrg, busyOrg, off]).map((s) => s.provider)).toEqual(['gmail', 'webhook'])
     expect(visibleSources([])).toEqual([])
+  })
+})
+
+describe('twentyTasksLine', () => {
+  const tasks = { enabled: true, open: 12, assigned: 9, readAt: '2026-12-07T09:00:00Z', error: null }
+
+  it('says tasks are on and how many were found, and how many are for people in Kept', () => {
+    expect(twentyTasksLine(tasks)).toEqual({ key: 'connections.tasksFound', values: { open: 12, assigned: 9 } })
+  })
+
+  it('waits for the first read, shows a failed read, and says off when the org turned them off', () => {
+    expect(twentyTasksLine({ ...tasks, open: null, assigned: null, readAt: null }).key).toBe('connections.tasksPending')
+    expect(twentyTasksLine({ ...tasks, error: 'HTTP 400' })).toEqual({ key: 'connections.tasksError', values: { error: 'HTTP 400' } })
+    expect(twentyTasksLine({ ...tasks, enabled: false }).key).toBe('connections.tasksOff')
+    expect(twentyTasksLine(null).key).toBe('connections.tasksOff')
   })
 })

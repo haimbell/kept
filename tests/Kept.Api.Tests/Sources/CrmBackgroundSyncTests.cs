@@ -60,9 +60,9 @@ public sealed class CrmBackgroundSyncTests(KeptApiFactory factory) : IClassFixtu
             Assert.Equal("Key", resolver.Resolve("ana@brightpath.example").Tier);
         });
 
-        // Next run on the CRM interval (30 minutes), not the mail one.
+        // Tasks are on, so the next run is on the mail interval (5 minutes) for tasks; clients wait for the CRM one (30).
         var next = await _host.AsOrgAsync(async (_, db) => await db.JobLeases.Where(j => j.Key == JobLease.SyncKey(connectionId)).Select(j => j.NextRunAt).SingleAsync(Ct));
-        Assert.Equal(start.AddMinutes(30), next);
+        Assert.Equal(start.AddMinutes(5), next);
 
         // A company added in the CRM arrives on the next pass once it is due, and not before.
         _host.Twenty.Records["companies"].Add("""{"id":"c3","name":"Lumen Labs","domainName":{"primaryLinkUrl":"lumen.example"},"accountOwnerId":null}""");

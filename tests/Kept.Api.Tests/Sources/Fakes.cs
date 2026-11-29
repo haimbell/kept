@@ -105,9 +105,13 @@ internal sealed class FakeTwenty : ITwentyClient
     public Dictionary<string, List<string>> Records { get; } = [];
     public List<string> ApiKeysUsed { get; } = [];
 
-    public Task<TwentyPage> ListAsync(TwentySettings settings, string objectName, string? cursor, CancellationToken ct)
+    /// <summary>Every list call: the object and its extra query.</summary>
+    public ConcurrentQueue<(string Object, string? Query)> Calls { get; } = new();
+
+    public Task<TwentyPage> ListAsync(TwentySettings settings, string objectName, string? cursor, CancellationToken ct, string? query = null)
     {
         ApiKeysUsed.Add(settings.ApiKey);
+        Calls.Enqueue((objectName, query));
         var records = Records.GetValueOrDefault(objectName, []).Select(json => JsonDocument.Parse(json).RootElement.Clone()).ToList();
         return Task.FromResult(new TwentyPage(records, null));
     }
