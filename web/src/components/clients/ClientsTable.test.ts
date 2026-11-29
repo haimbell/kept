@@ -65,8 +65,9 @@ describe('TierChips', () => {
 })
 
 describe('ClientsTable', () => {
-  it('shows each client with domains, owner, counts, tier chips and where the tier came from', async () => {
-    const t = text(await render(ClientsTable, { rows, tiers, selected: [] }))
+  it('shows each client compactly: domains, owner, counts, the tier in effect and where it came from', async () => {
+    const html = await render(ClientsTable, { rows, tiers, selected: [] })
+    const t = text(html)
     expect(t).toContain('Brightpath')
     expect(t).toContain('brightpath.example')
     expect(t).toContain('Tom Levi')
@@ -76,10 +77,23 @@ describe('ClientsTable', () => {
     expect(t).toContain('no contacts')
     expect(t).toContain('CRM field')
     expect(t).toContain('Chosen in Kept')
-    expect(t).toContain('No tier')
     expect(t).toContain('CRM says Key')
     expect(t).toContain("Use the CRM's")
     expect(t).not.toContain('selected')
+    // The picker is on demand: no tier chips on any row until asked for.
+    expect(html).not.toContain('role="radiogroup"')
+    expect(t).toContain('Override')
+    expect(t).toContain('Change')
+    expect(t).toContain('Set a tier')
+  })
+
+  it('keeps a client without a tier quiet: no warning edge, just "No tier"', async () => {
+    const html = await render(ClientsTable, { rows, tiers, selected: [] })
+    const cls = (id: string) => new RegExp(`class="([^"]*)" data-id="${id}"`).exec(html)?.[1]?.split(' ').sort()
+    expect(cls('c-lumen')).toEqual(['row'])
+    expect(html).not.toMatch(/class="[^"]*untiered/)
+    expect(html).not.toContain('data-source="none"')
+    expect(html).toMatch(/data-no-tier[^>]*>No tier</)
   })
 
   it('with rows selected, offers to set the tier for all of them and marks them', async () => {
@@ -89,16 +103,22 @@ describe('ClientsTable', () => {
     expect(t).toContain('Clear their pick')
     const cls = (id: string) => new RegExp(`class="([^"]*)" data-id="${id}"`).exec(html)?.[1]?.split(' ').sort()
     expect(cls('c-bright')).toEqual(['row', 'sel'])
-    expect(cls('c-lumen')).toEqual(['row', 'sel', 'untiered'])
+    expect(cls('c-lumen')).toEqual(['row', 'sel'])
     expect(cls('c-north')).toEqual(['row'])
     expect(html.match(/type="checkbox" checked/g)).toHaveLength(2)
-    // One picker per row, one for the bulk bar.
-    expect(html.match(/role="radiogroup"/g)).toHaveLength(rows.length + 1)
+    // Only the bulk bar has a picker.
+    expect(html.match(/role="radiogroup"/g)).toHaveLength(1)
+  })
+
+  it('as search results, has no checkboxes', async () => {
+    const html = await render(ClientsTable, { rows, tiers, selectable: false })
+    expect(html).not.toContain('type="checkbox"')
   })
 
   it('reads right to left in Hebrew', async () => {
     const t = text(await render(ClientsTable, { rows, tiers, selected: ['c-bright'] }, 'he'))
     expect(t).toContain('הגדרת דרגה ל־1 שנבחרו')
     expect(t).toContain('נבחר ב־Kept')
+    expect(t).toContain('ללא דרגה')
   })
 })

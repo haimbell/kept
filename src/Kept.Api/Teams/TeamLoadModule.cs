@@ -58,7 +58,7 @@ public sealed class TeamLoadModule : IEndpointModule
             var moved = await ManagerReports.MovedPastWindowAsync(db, memberIds, from, to, ct);
             var slips = await ManagerReports.SilentSlipsAsync(db, memberIds, from, to, now, ct);
             var org = await db.Organisations.AsNoTracking().SingleAsync(o => o.Id == me.OrgId, ct);
-            var fullWeek = PlanningCalendar.Working(org.BusinessHours, PlanningCalendar.Days(weekStart, 7, me.TimeZone), me.TimeZone).Sum(i => i.Minutes);
+            var fullWeek = PlanningCalendar.Working(org.Week(), PlanningCalendar.Days(weekStart, 7, me.TimeZone), me.TimeZone).Sum(i => i.Minutes);
 
             var members = people.Select(p => new MemberLoadDto(
                 p.UserId, p.Name, p.JobRole, fullWeek > 0 && p.WeeklyWorkingMinutes < fullWeek * 0.9,

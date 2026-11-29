@@ -76,7 +76,9 @@ public sealed class TemplateDefaultsTests(KeptApiFactory factory) : IClassFixtur
         var lunch = he.GetProperty("constants").EnumerateArray().Single(c => c.GetProperty("key").GetString() == "lunch");
         Assert.Equal(("ארוחת צהריים", 45, "12:00", "14:00"), (lunch.GetProperty("name").GetString(), lunch.GetProperty("durationMinutes").GetInt32(),
             lunch.GetProperty("windowStart").GetString(), lunch.GetProperty("windowEnd").GetString()));
-        Assert.Equal(["monday", "tuesday", "wednesday", "thursday", "friday"], lunch.GetProperty("days").EnumerateArray().Select(d => d.GetString()));
+        // The org is in Israel and the admin hasn't saved their hours: the days follow its usual week, Sunday to Thursday.
+        Assert.Equal(["sunday", "monday", "tuesday", "wednesday", "thursday"], lunch.GetProperty("days").EnumerateArray().Select(d => d.GetString()));
+        Assert.Equal(JsonValueKind.Null, lunch.GetProperty("dayPattern").GetProperty("picks").ValueKind);
         var gym = he.GetProperty("constants").EnumerateArray().Single(c => c.GetProperty("key").GetString() == "gym");
         Assert.Equal(JsonValueKind.Null, gym.GetProperty("windowStart").ValueKind);
 
@@ -210,5 +212,35 @@ public sealed class TemplateApplyTests(KeptApiFactory factory) : IClassFixture<K
         Assert.Empty((await admin.GetFromJsonAsync<JsonElement>("/api/constants", Ct)).GetProperty("mine").EnumerateArray());
 
         await PostAsync(maya.Client, "/api/templates/constants/nope", null, HttpStatusCode.NotFound);
+    }
+
+    private static string[] Days(JsonElement constant) => [.. constant.GetProperty("days").EnumerateArray().Select(d => d.GetString()!)];
+
+    [Fact]
+    public async Task Constants_from_templates_land_on_the_persons_own_working_days()
+    {
+        var noa = await factory.MemberAsync("noa.sunday@example.com");
+        var week = Enum.GetValues<DayOfWeek>().Where(d => d is not (DayOfWeek.Friday or DayOfWeek.Saturday))
+            .Select(d => new { day = d.ToString().ToLowerInvariant(), start = "08:30:00", end = "17:00:00" }).ToArray();
+        Assert.Equal(HttpStatusCode.OK, (await noa.Client.PutAsJsonAsync("/api/working-hours", new { periods = week }, Ct)).StatusCode);
+
+        // The catalog shows them on her days…
+        var catalog = await noa.Client.GetFromJsonAsync<JsonElement>("/api/templates", Ct);
+        var offered = catalog.GetProperty("constants").EnumerateArray().ToDictionary(c => c.GetProperty("key").GetString()!);
+        Assert.Equal(["sunday", "monday", "tuesday", "wednesday", "thursday"], Days(offered["lunch"]));
+        Assert.Equal(["sunday", "tuesday"], Days(offered["gym"]));
+        Assert.Equal(["wednesday"], Days(offered["learning-time"]));
+
+        // …and adds them there: every working day, the week's first and third, the second-to-last, all but the last.
+        Assert.Equal(["sunday", "monday", "tuesday", "wednesday", "thursday"], Days(await PostAsync(noa.Client, "/api/templates/constants/lunch", null, HttpStatusCode.Created)));
+        Assert.Equal(["sunday", "tuesday"], Days(await PostAsync(noa.Client, "/api/templates/constants/gym", null, HttpStatusCode.Created)));
+        Assert.Equal(["wednesday"], Days(await PostAsync(noa.Client, "/api/templates/constants/learning-time", null, HttpStatusCode.Created)));
+        Assert.Equal(["sunday", "monday", "tuesday", "wednesday"], Days(await PostAsync(noa.Client, "/api/templates/constants/deep-work", null, HttpStatusCode.Created)));
+
+        // Someone on Monday to Friday (this org is in Malta) gets the same suggestions on their own week.
+        var tom = await factory.MemberAsync("tom.monday@example.com");
+        Assert.Equal(["monday", "wednesday"], Days(await PostAsync(tom.Client, "/api/templates/constants/gym", null, HttpStatusCode.Created)));
+        Assert.Equal(["thursday"], Days(await PostAsync(tom.Client, "/api/templates/constants/learning-time", null, HttpStatusCode.Created)));
+        Assert.Equal(["monday", "tuesday", "wednesday", "thursday"], Days(await PostAsync(tom.Client, "/api/templates/constants/deep-work", null, HttpStatusCode.Created)));
     }
 }

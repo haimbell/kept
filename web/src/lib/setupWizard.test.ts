@@ -6,6 +6,8 @@ import { provider } from '../test/fixtures'
 import {
   adminSteps,
   defaultWorkingDays,
+  orderedWeek,
+  patternDays,
   memberSteps,
   nextStep,
   prefillRecurring,
@@ -171,5 +173,30 @@ describe('default working days', () => {
   it('fall back to Monday to Friday', () => {
     expect(defaultWorkingDays('Europe/Malta')).toEqual(monFri)
     expect(defaultWorkingDays('Europe/Malta', ['not a locale'])).toEqual(monFri)
+  })
+})
+
+describe('template constant days on the person\'s own week', () => {
+  const sunThu = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday'] as const
+  const monFri = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'] as const
+
+  it('order a week from the day after its longest break', () => {
+    expect(orderedWeek(['thursday', 'sunday', 'monday', 'tuesday', 'wednesday'])).toEqual([...sunThu])
+    expect(orderedWeek(['saturday', 'tuesday', 'wednesday', 'thursday', 'friday'])).toEqual(['tuesday', 'wednesday', 'thursday', 'friday', 'saturday'])
+    expect(orderedWeek(['monday', 'saturday', 'sunday'])).toEqual(['saturday', 'sunday', 'monday'])
+  })
+
+  it('follow the days a Sunday-to-Thursday person picks, as the server adds them', () => {
+    expect(patternDays({ picks: null, exceptLast: false }, sunThu)).toEqual([...sunThu])
+    expect(patternDays({ picks: [0, 2], exceptLast: false }, sunThu)).toEqual(['sunday', 'tuesday'])
+    expect(patternDays({ picks: [-2], exceptLast: false }, sunThu)).toEqual(['wednesday'])
+    expect(patternDays({ picks: null, exceptLast: true }, sunThu)).toEqual(['sunday', 'monday', 'tuesday', 'wednesday'])
+  })
+
+  it('keep Monday to Friday where it was, and never come back empty', () => {
+    expect(patternDays({ picks: [0, 2], exceptLast: false }, monFri)).toEqual(['monday', 'wednesday'])
+    expect(patternDays({ picks: [-2], exceptLast: false }, monFri)).toEqual(['thursday'])
+    expect(patternDays({ picks: [4], exceptLast: false }, ['monday', 'tuesday'])).toEqual(['monday'])
+    expect(patternDays({ picks: null, exceptLast: false }, [])).toEqual([...monFri])
   })
 })

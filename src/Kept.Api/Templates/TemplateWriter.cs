@@ -76,7 +76,24 @@ public static class TemplateWriter
         }
     }
 
+    /// <summary>
+    /// The person's working days in the order their week runs: their saved hours, else the company week (which
+    /// follows the company's time zone until it is set). What planning uses for them, so suggestions land on days they work.
+    /// </summary>
+    public static async Task<List<DayOfWeek>> WorkDaysAsync(KeptDbContext db, Guid userId, CancellationToken ct)
+    {
+        var saved = await db.WorkingHours.AsNoTracking().Where(h => h.UserId == userId).Select(h => h.Periods).SingleOrDefaultAsync(ct);
+        if (saved is null)
+        {
+            var org = await db.Organisations.AsNoTracking().SingleAsync(o => o.Id == db.CurrentOrgId, ct);
+            saved = org.Week();
+        }
+
+        return WorkingPeriod.OrderedDays(saved);
+    }
+
     /// <summary>The person's constant from <paramref name="template"/>, or theirs of the same name (Added is then false). Null when they have the maximum.</summary>
+    /// <remarks>Its days are the template's pattern in the person's own working week.</remarks>
     public static async Task<(Constant? Constant, bool Added)> ConstantAsync(KeptDbContext db, Guid orgId, Guid ownerId, ConstantTemplate template, string language, CancellationToken ct)
     {
         var name = template.Name.In(language);
@@ -94,7 +111,7 @@ public static class TemplateWriter
         // What the manager sees starts where a constant made by hand does; the person changes it on the Constants screen.
         var constant = new Constant
         {
-            OrgId = orgId, OwnerId = ownerId, Name = name, Days = [.. template.Days],
+            OrgId = orgId, OwnerId = ownerId, Name = name, Days = [.. template.Days.In(await WorkDaysAsync(db, ownerId, ct))],
             DurationMinutes = template.DurationMinutes, WindowStart = template.WindowStart, WindowEnd = template.WindowEnd,
         };
         db.Constants.Add(constant);

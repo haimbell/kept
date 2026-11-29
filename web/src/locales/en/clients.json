@@ -14,13 +14,25 @@
   "autoSync": "Kept keeps this list in sync with the CRM in the background.",
   "firstSync": "The first sync with {provider} is running. Your clients appear here in a minute or two; there's no need to stay on this page.",
   "syncError": "The last sync failed ({error}). Kept tries again on its own.",
+  "lead": "Most clients need no tier: they're all handled the same, and that's fine. Give a tier only to the exceptions, the few that need faster replies. A tier set here wins over the CRM's tier field, which wins over a domain rule.",
+  "view": {
+    "label": "Show",
+    "tiered": "With a tier",
+    "all": "All clients"
+  },
+  "noExceptions": "No client has a tier, so every client is handled the same. Add a tier above only for the few that need it.",
+  "add": {
+    "title": "Add an exception",
+    "lead": "Find a client and set its tier in Kept. It stays until you clear it, even if the CRM says otherwise.",
+    "search": "Find a client by name, domain or owner",
+    "done": "{name} set to {tier}."
+  },
   "noTierField": {
     "title": "Tiers are optional",
     "body": "{provider} has no tier field, so every client counts the same. Mark the few that matter as Key here, or name a tier field in Connector apps.",
     "link": "Choose a tier field"
   },
   "search": "Search by name, domain or owner",
-  "untieredFirst": "Untiered first",
   "noMatch": "No clients match.",
   "noCompanies": "The CRM is connected but has no companies yet. They appear here after the next sync.",
   "pager": "Pages",
@@ -32,8 +44,7 @@
   "setInClients": "Client tiers are set in Clients",
   "filter": {
     "label": "Filter by tier",
-    "all": "All",
-    "untiered": "Untiered"
+    "all": "All"
   },
   "empty": {
     "title": "Your clients fill in by themselves",
@@ -69,6 +80,10 @@
   "useCrm": "Use the CRM's",
   "useRule": "Use the domain rule",
   "clear": "Clear",
+  "setTier": "Set a tier",
+  "override": "Override",
+  "change": "Change",
+  "cancel": "Cancel",
   "setTo": "Set to {tier}",
   "source": {
     "kept": "Chosen in Kept",

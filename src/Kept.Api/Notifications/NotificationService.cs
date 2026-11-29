@@ -268,8 +268,8 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
         var periods = await db.WorkingHours.AsNoTracking().Where(h => h.UserId == userId).Select(h => h.Periods).SingleOrDefaultAsync(ct);
         if (periods is null)
         {
-            var business = await db.Organisations.AsNoTracking().Where(o => o.Id == db.CurrentOrgId).Select(o => o.BusinessHours).SingleAsync(ct);
-            periods = business.Count > 0 ? business : WorkingPeriod.DefaultWeek();
+            var org = await db.Organisations.AsNoTracking().SingleAsync(o => o.Id == db.CurrentOrgId, ct);
+            periods = org.Week();
         }
 
         return new NotifyPerson(userId, user.Language, user.TimeZone, periods);

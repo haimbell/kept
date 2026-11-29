@@ -443,7 +443,7 @@ public sealed class IntakeService(
         return new TriggerInput
         {
             Source = source,
-            ExternalId = s.ExternalId,
+            ExternalId = TriggerKey(s),
             OccurredAt = s.OccurredAt,
             Title = s.ActionTitle ?? s.Title,
             Summary = s.Snippet ?? s.Title,
@@ -458,6 +458,14 @@ public sealed class IntakeService(
                 : null,
         };
     }
+
+    /// <summary>
+    /// The trigger's id. A Slack message is one trigger per person it waits on: a mention of three people, or a group
+    /// DM, gives each of them their own task and clock (each person's own Slack connection reports it to them), so the
+    /// id carries the person. Mail keeps the Message-ID alone: one thread in a shared inbox and a Cc is one trigger.
+    /// </summary>
+    internal static string TriggerKey(Signal s) =>
+        s.Provider == SignalProviders.Slack && s.UserId is { } user ? $"{s.ExternalId}#{user:N}" : s.ExternalId;
 
     // ---------- Done in the source ----------
 
@@ -520,7 +528,8 @@ public sealed class IntakeService(
             return await db.WorkItems.AsNoTracking().SingleOrDefaultAsync(w => w.Id == source.WorkItemId, ct);
         }
 
-        var trigger = await db.TriggerEvents.AsNoTracking().Where(e => e.ExternalId == s.ExternalId).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(ct);
+        var key = TriggerKey(s);
+        var trigger = await db.TriggerEvents.AsNoTracking().Where(e => e.ExternalId == key).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(ct);
         if (trigger is { } triggerId)
         {
             row.TriggerEventId = triggerId;
