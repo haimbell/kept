@@ -7,18 +7,18 @@ export type AppSource = 'environment' | 'database' | null
 
 /** An OAuth app as an admin sees it (GET /api/connector-apps). Never carries a secret, only whether one is set. */
 export interface ConnectorAppView {
-  key: 'google' | 'slack' | 'atlassian' | string
+  key: 'google' | 'slack' | 'atlassian' | 'github' | string
   name: Localized
   configured: boolean
   providers: Provider[]
   clientId: string | null
   hasSecret: boolean
-  /** Slack only; null for apps without a signing secret. */
+  /** Slack's signing secret or the GitHub App's webhook secret; null for apps without one. */
   hasSigningSecret: boolean | null
   sources: { clientId: AppSource; clientSecret: AppSource; signingSecret: AppSource }
   /** The redirect (callback) URL to register with the provider. */
   redirectUri: string
-  /** Slack only: the Events API request URL. */
+  /** Slack: the Events API request URL. GitHub: the webhook URL. */
   eventsUrl: string | null
   scopes: string[]
   docs: string
