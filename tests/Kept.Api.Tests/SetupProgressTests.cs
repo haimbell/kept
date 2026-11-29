@@ -106,15 +106,43 @@ public sealed class SetupProgressTests(KeptApiFactory factory) : IClassFixture<K
         var okBody = await ok.Content.ReadAsStringAsync(Ct);
         Assert.DoesNotContain("sk-ant-setup-secret", okBody);
         Assert.True(JsonDocument.Parse(okBody).RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
+            JsonDocument.Parse(okBody).RootElement.GetProperty("models").EnumerateArray().Select(m => m.GetString()));
         Assert.Contains(factory.Ai.Checks, c => c.ApiKey == "sk-ant-setup-secret");
 
         var refused = await (await admin.PostAsync($"/api/ai/providers/{bad.GetProperty("id").GetString()}/test", null, Ct)).Content.ReadFromJsonAsync<JsonElement>(Ct);
         Assert.False(refused.GetProperty("ok").GetBoolean());
         Assert.Equal("rejected", refused.GetProperty("problem").GetString());
+        Assert.Empty(refused.GetProperty("models").EnumerateArray());
 
         Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsync($"/api/ai/providers/{Guid.NewGuid()}/test", null, Ct)).StatusCode);
 
         var (member, _) = await factory.MemberAsync("eli.setup@example.com");
         Assert.Equal(HttpStatusCode.Forbidden, (await member.PostAsync($"/api/ai/providers/{good.GetProperty("id").GetString()}/test", null, Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_Grok_preset_is_saved_without_a_model_lists_its_models_and_the_picked_one_becomes_the_default()
+    {
+        var admin = await factory.ManagerAsync();
+        // The web app's xAI preset: an OpenAI-compatible provider with the endpoint filled in and no model yet.
+        var created = await admin.PostAsJsonAsync("/api/ai/providers",
+            new { kind = "openAiCompatible", name = "xAI (Grok)", endpoint = "https://api.x.ai/v1", apiKey = "xai-preset-secret", enabledFeatures = new[] { "recap" } }, Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var grok = await created.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var id = grok.GetProperty("id").GetString();
+        Assert.Empty(grok.GetProperty("models").EnumerateArray());
+
+        var check = await (await admin.PostAsync($"/api/ai/providers/{id}/test", null, Ct)).Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.True(check.GetProperty("ok").GetBoolean());
+        Assert.Equal(["grok-4", "grok-4-fast"], check.GetProperty("models").EnumerateArray().Select(m => m.GetString()));
+        Assert.Contains(factory.Ai.Checks, c => c.ApiKey == "xai-preset-secret" && c.Endpoint == "https://api.x.ai/v1");
+
+        // Picking a model saves it first; the key is kept because it isn't sent.
+        var picked = await admin.PutAsJsonAsync($"/api/ai/providers/{id}",
+            new { kind = "openAiCompatible", name = "xAI (Grok)", endpoint = "https://api.x.ai/v1", models = new[] { "grok-4-fast" }, enabledFeatures = new[] { "recap" } }, Ct);
+        var saved = await picked.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal("grok-4-fast", saved.GetProperty("models")[0].GetString());
+        Assert.Equal("cret", saved.GetProperty("keyHint").GetString());
     }
 }

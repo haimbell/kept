@@ -26,7 +26,8 @@ public sealed record AiSettingsDto(
     IReadOnlyList<FeatureModel> FeatureModels);
 
 /// <param name="Problem">rejected, unreachable or failed; null when the key works. Never carries the key.</param>
-public sealed record AiKeyCheckDto(bool Ok, string? Problem);
+/// <param name="Models">The vendor's chat models, for picking the default; empty when they couldn't be listed.</param>
+public sealed record AiKeyCheckDto(bool Ok, string? Problem, IReadOnlyList<string> Models);
 
 public sealed record SpendRowDto(string Key, string Label, decimal Cost, int Calls);
 
@@ -98,7 +99,8 @@ public sealed class AiModule : IEndpointModule
         admin.MapDelete("/providers/{id:guid}", async (Guid id, KeptDbContext db, CancellationToken ct) =>
             await db.AiProviders.Where(p => p.Id == id).ExecuteDeleteAsync(ct) == 0 ? Results.NotFound() : Results.NoContent());
 
-        // A free check (lists models, no tokens) that the stored key works. The key never leaves the server.
+        // A free check (lists models, no tokens) that the stored key works, with the vendor's chat models so the admin
+        // can pick the default (saved as the provider's first model). The key never leaves the server.
         admin.MapPost("/providers/{id:guid}/test", async (Guid id, KeptDbContext db, ISecretProtector secrets, IAiClient client, CancellationToken ct) =>
         {
             var provider = await db.AiProviders.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
@@ -114,16 +116,16 @@ public sealed class AiModule : IEndpointModule
             }
             catch (System.Security.Cryptography.CryptographicException)
             {
-                return Results.Ok(new AiKeyCheckDto(false, "rejected"));
+                return Results.Ok(new AiKeyCheckDto(false, "rejected", []));
             }
 
             if (key is null && provider.Kind != AiProviderKind.OpenAiCompatible)
             {
-                return Results.Ok(new AiKeyCheckDto(false, "rejected"));
+                return Results.Ok(new AiKeyCheckDto(false, "rejected", []));
             }
 
-            var problem = await client.CheckKeyAsync(new AiTarget(provider.Kind, provider.Endpoint, key, provider.Models.FirstOrDefault() ?? AiPrices.DefaultClaudeModel), ct);
-            return Results.Ok(new AiKeyCheckDto(problem is null, problem?.ToString().ToLowerInvariant()));
+            var check = await client.CheckKeyAsync(new AiTarget(provider.Kind, provider.Endpoint, key, provider.Models.FirstOrDefault() ?? AiPrices.DefaultClaudeModel), ct);
+            return Results.Ok(new AiKeyCheckDto(check.Problem is null, check.Problem?.ToString().ToLowerInvariant(), check.Models));
         });
 
         admin.MapGet("/prices", () => AiPrices.Defaults);
@@ -276,11 +278,6 @@ public sealed class AiModule : IEndpointModule
         else if (r.Kind == AiProviderKind.OpenAiCompatible && string.IsNullOrWhiteSpace(r.Endpoint))
         {
             errors["endpoint"] = ["An OpenAI-compatible provider needs its endpoint, e.g. http://ollama:11434/v1."];
-        }
-
-        if (r.Kind != AiProviderKind.Anthropic && (r.Models is not { Length: > 0 }))
-        {
-            errors["models"] = ["List at least one model."];
         }
 
         if (r.Models is { } models && (models.Length > 20 || models.Any(m => string.IsNullOrWhiteSpace(m) || m.Length > 200)))

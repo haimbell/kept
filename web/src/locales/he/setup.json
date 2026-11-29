@@ -90,28 +90,10 @@
       "lead": "Kept משתמש ב־AI כדי למיין את מה שמגיע מהמקורות שלך ולכתוב את תוכנית הבוקר. מביאים מפתח משלכם ומשלמים לספק ישירות.",
       "budgetLine": "תקציב חודשי מגביל את ההוצאה: התראה ב־80%, ובהגעה לתקרה AI שאינו חיוני מושהה והתכנון ממשיך לעבוד.",
       "provider": "ספק",
-      "kinds": {
-        "anthropic": "Anthropic ‏(Claude)",
-        "openAi": "OpenAI",
-        "openAiCompatible": "נקודת קצה תואמת OpenAI"
-      },
       "key": "מפתח API",
-      "keyHintAnthropic": "מתחיל ב־sk-ant-. יוצרים אותו ב־Claude Console.",
-      "keyHintOpenAi": "יוצרים אותו בלוח הבקרה של OpenAI.",
-      "keyHintCompatible": "השאירו ריק אם נקודת הקצה לא דורשת מפתח.",
       "endpoint": "נקודת קצה",
-      "models": "מודלים",
-      "modelsHint": "מופרדים בפסיקים, הראשון הוא ברירת המחדל.",
       "budget": "תקציב חודשי (דולר)",
       "budgetHint": "ריק: ללא תקרה.",
-      "test": "בדיקת המפתח",
-      "testing": "בודק…",
-      "ok": "המפתח עובד.",
-      "problem": {
-        "rejected": "הספק דחה את המפתח הזה.",
-        "unreachable": "לא הצלחנו להגיע לספק.",
-        "failed": "הבדיקה נכשלה. נסו שוב בעוד רגע."
-      },
       "existing": "{name} מוגדר · מפתח שמסתיים ב־{hint}",
       "existingNoKey": "{name} מוגדר",
       "needKey": "הוסיפו מפתח, או דלגו בינתיים.",

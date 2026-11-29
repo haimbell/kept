@@ -23,6 +23,10 @@ public enum AiKeyProblem
     Failed,
 }
 
+/// <summary>What a key check found: the problem (null: the key works) and the vendor's chat models, newest-first for
+/// Anthropic and by name otherwise. Models is empty when the check failed or the vendor listed none.</summary>
+public sealed record AiKeyCheck(AiKeyProblem? Problem, IReadOnlyList<string> Models);
+
 /// <summary>
 /// The one seam to the model vendors. <see cref="AiGateway"/> is the only caller of the metered calls, so every
 /// token is counted; <see cref="CheckKeyAsync"/> lists models only, which costs nothing. Tests replace this with a
@@ -34,6 +38,6 @@ public interface IAiClient
 
     Task<AiEmbedResult> EmbedAsync(AiTarget target, IReadOnlyList<string> inputs, CancellationToken ct);
 
-    /// <summary>Whether the key works, by listing the vendor's models (no tokens used). Null: it works.</summary>
-    Task<AiKeyProblem?> CheckKeyAsync(AiTarget target, CancellationToken ct);
+    /// <summary>Whether the key works, by listing the vendor's models (no tokens used), and the models it lists.</summary>
+    Task<AiKeyCheck> CheckKeyAsync(AiTarget target, CancellationToken ct);
 }

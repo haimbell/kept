@@ -19,12 +19,18 @@ public sealed class FakeAiClient : IAiClient
 
     /// <summary>What <see cref="CheckKeyAsync"/> says; the keys it was asked about are recorded.</summary>
     public Func<AiTarget, AiKeyProblem?> Check { get; set; } = t => t.ApiKey == "bad-key" ? AiKeyProblem.Rejected : null;
+
+    /// <summary>The models a working key lists.</summary>
+    public Func<AiTarget, IReadOnlyList<string>> ListedModels { get; set; } = t =>
+        t.Kind == Kept.Core.Ai.AiProviderKind.Anthropic ? ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] : ["grok-4", "grok-4-fast"];
+
     public ConcurrentQueue<AiTarget> Checks { get; } = new();
 
-    public Task<AiKeyProblem?> CheckKeyAsync(AiTarget target, CancellationToken ct)
+    public Task<AiKeyCheck> CheckKeyAsync(AiTarget target, CancellationToken ct)
     {
         Checks.Enqueue(target);
-        return Task.FromResult(Check(target));
+        var problem = Check(target);
+        return Task.FromResult(new AiKeyCheck(problem, problem is null ? ListedModels(target) : []));
     }
 
     public Task<AiEmbedResult> EmbedAsync(AiTarget target, IReadOnlyList<string> inputs, CancellationToken ct) =>

@@ -198,7 +198,7 @@ Kept is an MCP server at `https://<your Kept host>/mcp` (Streamable HTTP, statel
 
 ## AI providers
 
-Kept plans with rules alone; AI is optional and bring-your-own-key. An admin adds providers under **Settings → AI spend → Providers**: Anthropic, OpenAI, or any OpenAI-compatible endpoint (for example a local Ollama at `http://ollama:11434/v1`), and picks which features each one serves (intake triage, needs-reply check, recap, estimate hints, search embeddings, goal breakdown, push messages, speech).
+Kept plans with rules alone; AI is optional and bring-your-own-key. An admin adds providers under **Settings → AI spend → Providers**: Anthropic, OpenAI, xAI Grok, Google Gemini, or any OpenAI-compatible endpoint (for example a local Ollama at `http://ollama:11434/v1`), and picks which features each one serves (intake triage, needs-reply check, recap, estimate hints, search embeddings, goal breakdown, push messages, speech). **Test key** lists the vendor's models and the one picked becomes that provider's default; Grok and Gemini are OpenAI-compatible endpoints filled in for you. Search embeddings need an embedding model, so they're off for a new provider until an admin turns them on with one.
 
 - Every call is metered and shown on the AI spend screen by feature, person and model.
 - Budgets: a monthly budget, an optional per-person budget, an alert at a chosen percentage, and what happens at 100% (alert only, a cheaper model, or pause non-essential features; planning and reply checks keep working).

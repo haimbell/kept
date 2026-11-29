@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { aiApi, aiFeatures, type AiProvider, type AiProviderKind, type AiSettings, type AiSpend, type SpendRow } from '../../api/ai'
+import { aiApi, aiFeatures, type AiProvider, type AiSettings, type AiSpend, type SpendRow } from '../../api/ai'
 import { ApiError } from '../../api/http'
+import ModelCheck from '../../components/ai/ModelCheck.vue'
+import { aiPresets, defaultFeatures, preset, presetOf, type AiPresetId } from '../../lib/aiPresets'
 
 /**
  * AI spend (design: AiSpend): the last 30 days against the monthly budget, spend by week, by feature (intake
@@ -47,27 +49,43 @@ const rowLabel = (r: SpendRow) =>
   tab.value === 'feature' ? t(`aiSpend.features.${r.key}`, r.key) : tab.value === 'user' ? r.label || t('aiSpend.system') : r.label
 
 // ---- Providers ----
+// Presets as in the wizard: Grok and Gemini are OpenAI-compatible with the endpoint filled in. The default model is
+// picked after "Test key" on the provider's row (ModelCheck), which opens by itself for a provider just added.
 const adding = ref(false)
-const form = ref({ kind: 'anthropic' as AiProviderKind, name: '', endpoint: '', apiKey: '', models: '', features: [...aiFeatures] as string[] })
+const blankForm = () => ({ preset: 'anthropic' as AiPresetId, name: t('aiProviders.presets.anthropic'), endpoint: '', apiKey: '', features: defaultFeatures() })
+const form = ref(blankForm())
 const formErrors = ref<Record<string, string[]>>({})
+const formPreset = computed(() => preset(form.value.preset))
+const checking = ref<string | null>(null)
+const presetNames = computed(() => aiPresets.map((p) => t(`aiProviders.presets.${p.id}`)))
+watch(() => form.value.preset, (id) => {
+  const p = preset(id)
+  // Follow the preset unless the admin has typed their own name or endpoint.
+  if (!form.value.name.trim() || presetNames.value.includes(form.value.name)) form.value.name = t(`aiProviders.presets.${id}`)
+  if (!form.value.endpoint.trim() || aiPresets.some((x) => x.endpoint === form.value.endpoint)) form.value.endpoint = p.endpoint ?? ''
+})
 async function addProvider() {
   formErrors.value = {}
   try {
-    await aiApi.addProvider({
-      kind: form.value.kind,
+    const created = await aiApi.addProvider({
+      kind: formPreset.value.kind,
       name: form.value.name.trim(),
       endpoint: form.value.endpoint.trim() || null,
       apiKey: form.value.apiKey.trim() || null,
-      models: form.value.models.split(',').map((m) => m.trim()).filter(Boolean),
+      models: [],
       enabledFeatures: form.value.features,
     })
     adding.value = false
-    form.value = { kind: 'anthropic', name: '', endpoint: '', apiKey: '', models: '', features: [...aiFeatures] }
+    form.value = blankForm()
     providers.value = await aiApi.providers()
+    checking.value = created.id
   } catch (e) {
     if (e instanceof ApiError && e.status === 400) formErrors.value = e.fieldErrors
     else message.value = { text: t('aiSpend.saveFailed'), bad: true }
   }
+}
+function modelSaved(p: AiProvider) {
+  providers.value = providers.value.map((x) => (x.id === p.id ? p : x))
 }
 async function toggle(p: AiProvider) {
   await aiApi.updateProvider(p.id, { kind: p.kind, name: p.name, endpoint: p.endpoint, models: p.models, enabledFeatures: p.enabledFeatures, prices: p.prices, enabled: !p.enabled })
@@ -152,28 +170,34 @@ async function dismiss(id: string) {
       <section class="card sect" :aria-label="t('aiSpend.providers')">
         <p class="ch">{{ t('aiSpend.providers') }}</p>
         <p v-if="!providers.length" class="s">{{ t('aiSpend.noProviders') }}</p>
-        <div v-for="p in providers" :key="p.id" class="kv">
-          <span><b>{{ p.name }}</b> · {{ t(`aiSpend.kinds.${p.kind}`) }}<template v-if="p.keyHint"> · {{ t('aiSpend.keyEnding', { hint: p.keyHint }) }}</template><template v-if="p.models.length"> · <span dir="ltr">{{ p.models.join(', ') }}</span></template></span>
-          <span class="prov-acts">
-            <button class="chip" :class="{ ok: p.enabled }" type="button" :aria-pressed="p.enabled" @click="toggle(p)">{{ p.enabled ? t('aiSpend.on') : t('aiSpend.off') }}</button>
-            <button class="link" type="button" @click="removeProvider(p)">{{ t('aiSpend.remove') }}</button>
-          </span>
+        <div v-for="p in providers" :key="p.id" class="prov">
+          <div class="kv">
+            <span><b>{{ p.name }}</b> · {{ t(`aiProviders.presets.${presetOf(p)}`) }}<template v-if="p.keyHint"> · {{ t('aiSpend.keyEnding', { hint: p.keyHint }) }}</template><template v-if="p.models.length"> · <span dir="ltr">{{ p.models.join(', ') }}</span></template><template v-else> · <span class="warn-text">{{ t('aiSpend.noModel') }}</span></template></span>
+            <span class="prov-acts">
+              <button class="link" type="button" :aria-expanded="checking === p.id" @click="checking = checking === p.id ? null : p.id">{{ t('aiSpend.model') }}</button>
+              <button class="chip" :class="{ ok: p.enabled }" type="button" :aria-pressed="p.enabled" @click="toggle(p)">{{ p.enabled ? t('aiSpend.on') : t('aiSpend.off') }}</button>
+              <button class="link" type="button" @click="removeProvider(p)">{{ t('aiSpend.remove') }}</button>
+            </span>
+          </div>
+          <ModelCheck v-if="checking === p.id" :provider="p" @saved="modelSaved" />
         </div>
         <form v-if="adding" class="prov-form" @submit.prevent="addProvider">
           <div class="row">
             <label class="field">{{ t('aiSpend.kind') }}
-              <select v-model="form.kind"><option v-for="k in (['anthropic', 'openAi', 'openAiCompatible'] as const)" :key="k" :value="k">{{ t(`aiSpend.kinds.${k}`) }}</option></select>
+              <select v-model="form.preset" name="preset"><option v-for="p in aiPresets" :key="p.id" :value="p.id">{{ t(`aiProviders.presets.${p.id}`) }}</option></select>
             </label>
             <label class="field">{{ t('aiSpend.providerName') }}<input v-model="form.name" required maxlength="200" /><small v-if="formErrors.name" class="error">{{ formErrors.name[0] }}</small></label>
           </div>
           <div class="row">
-            <label class="field">{{ t('aiSpend.endpoint') }}<input v-model="form.endpoint" type="url" dir="ltr" :placeholder="form.kind === 'openAiCompatible' ? 'http://ollama:11434/v1' : ''" /><small v-if="formErrors.endpoint" class="error">{{ formErrors.endpoint[0] }}</small></label>
-            <label class="field">{{ t('aiSpend.apiKey') }}<input v-model="form.apiKey" type="password" autocomplete="off" dir="ltr" /></label>
+            <label class="field">{{ t('aiSpend.endpoint') }}<input v-model="form.endpoint" type="url" dir="ltr" :required="formPreset.kind === 'openAiCompatible'" :placeholder="formPreset.id === 'openAiCompatible' ? 'http://ollama:11434/v1' : ''" /><small v-if="formErrors.endpoint" class="error">{{ formErrors.endpoint[0] }}</small></label>
+            <label class="field">{{ t('aiSpend.apiKey') }}<input v-model="form.apiKey" type="password" autocomplete="off" dir="ltr" :required="formPreset.needsKey" />
+              <small class="muted">{{ t(`aiProviders.keyHint.${formPreset.id}`) }}<template v-if="formPreset.keyUrl"> <a :href="formPreset.keyUrl" target="_blank" rel="noopener noreferrer">{{ t(`aiProviders.keyLink.${formPreset.id}`) }}</a></template></small>
+            </label>
           </div>
-          <label class="field">{{ t('aiSpend.models') }}<input v-model="form.models" dir="ltr" :placeholder="t('aiSpend.modelsPlaceholder')" /><small v-if="formErrors.models" class="error">{{ formErrors.models[0] }}</small></label>
           <fieldset class="field">
             <legend>{{ t('aiSpend.featuresLabel') }}</legend>
             <div class="pills"><label v-for="f in aiFeatures" :key="f" class="chk"><input v-model="form.features" type="checkbox" :value="f" />{{ t(`aiSpend.features.${f}`) }}</label></div>
+            <small class="muted">{{ t('aiSpend.embeddingHint') }}</small>
           </fieldset>
           <div class="row-btns"><button class="btn" type="button" @click="adding = false">{{ t('aiSpend.cancel') }}</button><button class="btn pri" type="submit">{{ t('aiSpend.add') }}</button></div>
         </form>
@@ -229,6 +253,8 @@ async function dismiss(id: string) {
 .tr span { display: block; block-size: 100%; background: var(--accent); border-radius: 5px; }
 .n { text-align: end; font-variant-numeric: tabular-nums; }
 .c { text-align: end; }
+.prov { display: flex; flex-direction: column; gap: 8px; }
+.warn-text { color: var(--warn-ink); }
 .prov-acts { display: inline-flex; gap: 10px; align-items: center; }
 .prov-acts .link { margin: 0; }
 button.chip { border: 0; cursor: pointer; font: inherit; font-size: 12px; font-weight: 500; }

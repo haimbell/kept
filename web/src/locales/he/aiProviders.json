@@ -1,0 +1,40 @@
+{
+  "presets": {
+    "anthropic": "Anthropic ‏(Claude)",
+    "openAi": "OpenAI",
+    "grok": "xAI ‏(Grok)",
+    "gemini": "Google Gemini",
+    "openAiCompatible": "נקודת קצה תואמת OpenAI"
+  },
+  "keyHint": {
+    "anthropic": "מתחיל ב־sk-ant-.",
+    "openAi": "מתחיל ב־sk-.",
+    "grok": "מתחיל ב־xai-.",
+    "gemini": "מתחיל ב־AIza.",
+    "openAiCompatible": "השאירו ריק אם נקודת הקצה לא דורשת מפתח."
+  },
+  "keyLink": {
+    "anthropic": "יוצרים אותו ב־Claude Console",
+    "openAi": "יוצרים אותו בלוח הבקרה של OpenAI",
+    "grok": "יוצרים אותו ב־xAI Console",
+    "gemini": "יוצרים אותו ב־Google AI Studio"
+  },
+  "test": "בדיקת המפתח",
+  "testing": "בודק…",
+  "ok": "המפתח עובד.",
+  "problem": {
+    "rejected": "הספק דחה את המפתח הזה.",
+    "unreachable": "לא הצלחנו להגיע לספק.",
+    "failed": "הבדיקה נכשלה. נסו שוב בעוד רגע."
+  },
+  "testFailed": "לא הצלחנו לבדוק את המפתח. נסו שוב בעוד רגע.",
+  "model": "מודל ברירת מחדל",
+  "modelHint": "כל יכולות ה־AI משתמשות במודל הזה, אלא אם בהגדרות ← הוצאות AI נבחר להן מודל אחר.",
+  "typed": "מודלים",
+  "typedPlaceholder": "llama3.3",
+  "typedHint": "הספק לא החזיר את רשימת המודלים שלו. הקלידו אותם מופרדים בפסיקים; הראשון הוא ברירת המחדל.",
+  "saveModels": "שמירת המודלים",
+  "saveFailed": "לא הצלחנו לשמור את המודל.",
+  "needModel": "בדקו את המפתח ובחרו מודל, או דלגו בינתיים.",
+  "noPrices": "ל־Kept אין מחירים מובנים למודלים של הספק הזה, ולכן ההוצאה עליהם נספרת כ־0 בתקציב."
+}
