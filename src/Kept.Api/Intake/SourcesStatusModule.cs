@@ -30,7 +30,15 @@ public sealed record SourceStatusDto(
     DateTimeOffset? LastSyncAt,
     string? Error,
     SourceCountsDto Today,
-    int OpenTasks);
+    int OpenTasks,
+    IReadOnlyList<SourceAccountDto>? Accounts = null);
+
+/// <summary>
+/// One of the person's own connections of a source: a Google source may have several (work and personal). Status
+/// NeedsAttention with Error "reconnect": Google ended the grant, so the person signs in to that account again.
+/// </summary>
+public sealed record SourceAccountDto(
+    Guid ConnectionId, string DisplayName, string? Label, bool Private, ConnectionStatus Status, DateTimeOffset? LastSyncAt, string? Error, SourceCountsDto Today);
 
 /// <summary>What a manager may know of a person's sources: connected or not, per provider. Never what came in.</summary>
 public sealed record PersonConnectedDto(Guid UserId, string Name, IReadOnlyDictionary<string, bool> Connected);
@@ -58,19 +66,34 @@ public sealed class SourcesStatusModule : IEndpointModule
 
             var from = IncomingQueries.StartOfToday(me, clock);
             var counts = await db.IncomingSignals.AsNoTracking().Where(s => s.UserId == me.Id && s.ReceivedAt >= from)
-                .GroupBy(s => new { s.Provider, s.Outcome }).Select(g => new { g.Key.Provider, g.Key.Outcome, Count = g.Count() }).ToListAsync(ct);
+                .GroupBy(s => new { s.Provider, s.ConnectionId, s.Outcome }).Select(g => new { g.Key.Provider, g.Key.ConnectionId, g.Key.Outcome, Count = g.Count() }).ToListAsync(ct);
             var open = await db.WorkItemSources.AsNoTracking()
                 .Where(s => db.WorkItems.Any(w => w.Id == s.WorkItemId && w.OwnerId == me.Id && w.Status == WorkStatus.Open))
                 .GroupBy(s => s.Provider).Select(g => new { Provider = g.Key, Count = g.Select(x => x.WorkItemId).Distinct().Count() }).ToListAsync(ct);
 
             var sources = catalog.Select(d =>
             {
+                // A person may have several of a source (a work and a personal Gmail): the one needing attention leads.
+                var own = d.Scope == ConnectionScope.User
+                    ? connections.Where(c => c.Provider == d.Provider && c.Scope == ConnectionScope.User && c.UserId == me.Id)
+                        .OrderBy(c => c.Status == ConnectionStatus.NeedsAttention ? 0 : 1).ThenBy(c => c.ConnectedAt).ToList()
+                    : [];
                 var connection = d.Scope == ConnectionScope.User
-                    ? connections.FirstOrDefault(c => c.Provider == d.Provider && c.Scope == ConnectionScope.User && c.UserId == me.Id)
+                    ? own.FirstOrDefault()
                     : connections.FirstOrDefault(c => c.Provider == d.Provider && c.Scope == ConnectionScope.Org);
                 var connected = connection is not null || (d.Provider == SignalProviders.Webhook && webhooksOn);
                 var details = connection is not null && (connection.Scope == ConnectionScope.User || me.IsAdmin);
                 int Count(IntakeOutcome o) => counts.Where(c => c.Provider == d.Provider && c.Outcome == o).Sum(c => c.Count);
+                SourceCountsDto Of(Guid id)
+                {
+                    var mine = counts.Where(c => c.ConnectionId == id).ToList();
+                    int N(IntakeOutcome o) => mine.Where(c => c.Outcome == o).Sum(c => c.Count);
+                    return new SourceCountsDto(mine.Sum(c => c.Count), N(IntakeOutcome.Created), N(IntakeOutcome.Linked), N(IntakeOutcome.Ignored), N(IntakeOutcome.Calendar));
+                }
+
+                var accounts = own.OrderBy(c => c.ConnectedAt)
+                    .Select(c => new SourceAccountDto(c.Id, c.DisplayName, c.Label, c.Private, c.Status, c.LastSyncedAt, errors.GetValueOrDefault(c.Id), Of(c.Id)))
+                    .ToList();
                 return new SourceStatusDto(
                     d.Provider, d.Name, d.Scope, d.NeedsConsent, connected, connection?.Id,
                     details ? connection!.DisplayName : null,
@@ -79,7 +102,8 @@ public sealed class SourcesStatusModule : IEndpointModule
                     details ? errors.GetValueOrDefault(connection!.Id) : null,
                     new SourceCountsDto(counts.Where(c => c.Provider == d.Provider).Sum(c => c.Count), Count(IntakeOutcome.Created), Count(IntakeOutcome.Linked),
                         Count(IntakeOutcome.Ignored), Count(IntakeOutcome.Calendar)),
-                    open.FirstOrDefault(o => o.Provider == d.Provider)?.Count ?? 0);
+                    open.FirstOrDefault(o => o.Provider == d.Provider)?.Count ?? 0,
+                    accounts);
             }).ToList();
 
             var team = new List<PersonConnectedDto>();

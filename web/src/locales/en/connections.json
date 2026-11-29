@@ -62,5 +62,15 @@
   "webhookSigned": "Signed with a shared secret",
   "copy": "Copy",
   "webhookSecret": "Secret and settings in Response policies",
-  "setUpApp": "Set up the {app}"
+  "setUpApp": "Set up the {app}",
+  "account": {
+    "label": "Label",
+    "labelFor": "Label for {account}",
+    "private": "Private",
+    "privateChip": "Private",
+    "privateOn": "Only you see what comes from this account. Your manager, team views and search see it only as “Personal · busy”.",
+    "privateOff": "Treated like work: your manager sees it as they see the rest of your work.",
+    "reconnect": "Reconnect {account}",
+    "signInAgain": "Google ended Kept's access to {account} (revoked, or a test app's 7-day limit). Reconnect to keep it syncing."
+  }
 }

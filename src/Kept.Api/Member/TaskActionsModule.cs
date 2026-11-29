@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Kept.Api.Planning;
 using Kept.Api.Platform;
+using Kept.Api.Sources;
 using Kept.Api.Tasks;
 using Kept.Core.Planning;
 using Kept.Core.Policies;
@@ -294,7 +295,7 @@ public sealed class TaskActionsModule : IEndpointModule
 
         var titleIds = pushed.Select(e => e.WorkItemId!.Value).Concat(events.Where(e => e.CauseWorkItemId != null).Select(e => e.CauseWorkItemId!.Value)).Distinct().ToList();
         // Only titles the caller may see: their own work and unassigned work, or anything for a manager.
-        var titles = await db.WorkItems.AsNoTracking().Where(w => titleIds.Contains(w.Id) && (me.IsManager || w.OwnerId == me.Id || w.OwnerId == null))
+        var titles = await db.WorkItems.AsNoTracking().Where(w => titleIds.Contains(w.Id)).Where(TaskAccess.Visible(me))
             .ToDictionaryAsync(w => w.Id, w => w.Title, ct);
         var actorIds = events.Where(e => e.ActorId != null).Select(e => e.ActorId!.Value).Append(item.CreatedById).Distinct().ToList();
         var actors = await db.Users.AsNoTracking().Where(u => actorIds.Contains(u.Id) && u.OrgId == me.OrgId).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
@@ -326,6 +327,8 @@ public sealed class TaskActionsModule : IEndpointModule
         {
             sources.Add(new SourceDto("person", from, null));
         }
+
+        ConnectionPrivacy.Label(sources, (await ConnectionPrivacy.TaskLabelsAsync(db, [id], ct)).GetValueOrDefault(id));
 
         var last = events.LastOrDefault(e => SchedulerKinds.Contains(e.Kind));
         var rule = blocks.Any(b => b.Pinned) ? "pinned"

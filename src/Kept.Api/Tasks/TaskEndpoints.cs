@@ -112,7 +112,8 @@ public static class TaskEndpoints
             {
                 case "mine": query = query.Where(i => i.OwnerId == me.Id); break;
                 case "unassigned": query = query.Where(i => i.OwnerId == null); break;
-                case "all" when me.IsManager: break;
+                // Everyone's, except someone else's private work (from their personal account).
+                case "all" when me.IsManager: query = query.Where(TaskAccess.NotOthersPrivate(me)); break;
                 case "all": return Results.Forbid();
                 default: return Results.ValidationProblem(new Dictionary<string, string[]> { ["scope"] = ["Use mine, unassigned or all."] });
             }
@@ -411,13 +412,24 @@ public static class TaskEndpoints
 /// <summary>Who may see and change a task.</summary>
 public static class TaskAccess
 {
-    /// <summary>Your own tasks and unassigned ones; managers see everyone's in the org.</summary>
+    /// <summary>Your own tasks and unassigned ones; managers see everyone's in the org, except someone's private work.</summary>
     public static Task<WorkItem?> FindVisibleTaskAsync(this Actor me, KeptDbContext db, Guid id) => db.WorkItems
-        .Where(i => i.Id == id && (me.IsManager || i.OwnerId == me.Id || i.OwnerId == null))
+        .Where(i => i.Id == id).Where(Visible(me))
         .SingleOrDefaultAsync();
 
+    /// <summary>
+    /// Who sees a task: its owner; anyone while it is unassigned; managers everyone's. A private task (from its owner's
+    /// personal account) only its owner, for managers and admins too.
+    /// </summary>
+    public static System.Linq.Expressions.Expression<Func<WorkItem, bool>> Visible(Actor me) =>
+        i => (me.IsManager || i.OwnerId == me.Id || i.OwnerId == null) && (!i.Private || i.OwnerId == me.Id);
+
+    /// <summary>Leaves out someone else's private work.</summary>
+    public static System.Linq.Expressions.Expression<Func<WorkItem, bool>> NotOthersPrivate(Actor me) => i => !i.Private || i.OwnerId == me.Id;
+
     public static bool CanEdit(this Actor me, WorkItem item) =>
-        me.IsManager || item.OwnerId == me.Id || (item.OwnerId == null && item.CreatedById == me.Id);
+        (!item.Private || item.OwnerId == me.Id)
+        && (me.IsManager || item.OwnerId == me.Id || (item.OwnerId == null && item.CreatedById == me.Id));
 }
 
 public sealed class TaskModule : IEndpointModule

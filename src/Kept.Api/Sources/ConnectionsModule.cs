@@ -23,7 +23,15 @@ public sealed record ConnectionDto(
     DateTimeOffset ConnectedAt,
     DateTimeOffset? LastSyncedAt,
     string? LastError,
-    TwentySettingsDto? Twenty);
+    TwentySettingsDto? Twenty,
+    string? Label = null,
+    bool Private = false);
+
+/// <summary>
+/// A person's change to their own account: its label ("Work", "Personal", "Side project") and whether it is Private.
+/// Applies to the account's Gmail and Calendar together. Omitted fields stay as they are.
+/// </summary>
+public sealed record ConnectionUpdate(string? Label = null, bool? Private = null);
 
 /// <summary>Twenty's settings for the admin; the API key is never sent back.</summary>
 /// <param name="TierField">The field the admin chose; null when Kept detects it.</param>
@@ -65,7 +73,8 @@ public sealed class ConnectionsModule : IEndpointModule
             ConnectionDto Dto(Connection c, bool details) => new(
                 c.Id, c.Provider, c.Scope, c.DisplayName, c.Status, c.ConnectedAt, c.LastSyncedAt,
                 details ? errors.GetValueOrDefault(c.Id) : null,
-                details && c.Provider == Providers.Twenty && c.CredentialsCiphertext is { } cipher ? TwentyDto(protector.Unprotect(cipher)) : null);
+                details && c.Provider == Providers.Twenty && c.CredentialsCiphertext is { } cipher ? TwentyDto(protector.Unprotect(cipher)) : null,
+                c.Label, c.Private);
 
             var mine = all.Where(c => c.Scope == ConnectionScope.User && c.UserId == me.Id).Select(c => Dto(c, true)).ToList();
             var org = all.Where(c => c.Scope == ConnectionScope.Org).Select(c => Dto(c, me.IsAdmin)).ToList();
@@ -118,6 +127,43 @@ public sealed class ConnectionsModule : IEndpointModule
             db.Connections.Remove(connection);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
+        });
+
+        // The owner names their account and marks it Private; the account's other connection (Gmail and Calendar) follows.
+        group.MapPatch("/{id:guid}", async (Guid id, ConnectionUpdate input, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
+        {
+            var me = await Actor.LoadAsync(p, users, db);
+            var connection = await db.Connections.SingleOrDefaultAsync(c => c.Id == id, ct);
+            if (connection is null) return Results.NotFound();
+            if (connection.Scope != ConnectionScope.User || connection.UserId != me.Id) return Results.Forbid();
+            if (!ConnectionPrivacy.IsGoogleAccount(connection))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["id"] = ["Only a Google account has a label and a Private switch."] });
+            }
+
+            if (input.Label is not null && AccountLabels.Clean(input.Label) is null)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["label"] = ["Give the account a name, e.g. Work or Personal."] });
+            }
+
+            var account = await db.Connections
+                .Where(c => c.UserId == me.Id && c.DisplayName == connection.DisplayName && (c.Provider == Providers.Gmail || c.Provider == Providers.GoogleCalendar))
+                .ToListAsync(ct);
+            foreach (var c in account)
+            {
+                if (input.Label is not null) c.Label = AccountLabels.Clean(input.Label);
+                if (input.Private is { } priv) c.Private = priv;
+            }
+
+            await db.SaveChangesAsync(ct);
+            if (input.Private is { } isPrivate)
+            {
+                // Work already created from the account follows the switch.
+                await ConnectionPrivacy.ApplyAsync(db, [.. account.Select(c => c.Id)], isPrivate, ct);
+            }
+
+            return Results.Ok(new ConnectionDto(connection.Id, connection.Provider, connection.Scope, connection.DisplayName, connection.Status, connection.ConnectedAt,
+                connection.LastSyncedAt, null, null, connection.Label, connection.Private));
         });
 
         group.MapPost("/{id:guid}/sync", async (Guid id, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, SyncService sync, CancellationToken ct) =>

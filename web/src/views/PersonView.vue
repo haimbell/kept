@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { shownTitle } from '../lib/privateTitle'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -218,7 +219,7 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
             <thead><tr><th>{{ t('team.moved.task') }}</th><th>{{ t('team.moved.fromTo') }}</th><th>{{ t('team.moved.reason') }}</th></tr></thead>
             <tbody>
               <tr v-for="(x, i) in history.moved" :key="i">
-                <td>{{ x.title }}</td>
+                <td>{{ shownTitle(x.title, t) }}</td>
                 <td>{{ t('team.moved.span', { from: x.from ? when(x.from) : '–', to: x.to ? when(x.to) : '–' }) }}</td>
                 <td :class="{ muted: !x.reason }">{{ x.reason ?? t('team.moved.noReason') }}</td>
               </tr>
@@ -231,7 +232,7 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
         <p v-if="!history?.commitments.recent.length" class="s">{{ t('person.commitments.none') }}</p>
         <ul v-else class="list">
           <li v-for="c in history.commitments.recent" :key="c.taskId + c.dueAt">
-            <span class="t">{{ c.title }}</span>
+            <span class="t">{{ shownTitle(c.title, t) }}</span>
             <span class="s">{{ t('person.commitments.due', { when: when(c.dueAt) }) }}</span>
             <span class="chip" :class="{ ok: c.state === 'kept', warn: c.state === 'missed' }">{{ t(`person.commitments.state.${c.state}`) }}</span>
           </li>
