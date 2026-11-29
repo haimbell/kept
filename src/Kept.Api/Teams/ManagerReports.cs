@@ -90,7 +90,7 @@ public static class ManagerReports
     {
         var rows = await db.WorkItems.AsNoTracking()
             .Where(i => i.OwnerId != null && userIds.Contains(i.OwnerId.Value) && i.TriggerEventId != null)
-            .Join(db.TriggerEvents.Where(t => t.Source != TriggerSource.Webhook && t.OccurredAt >= from && t.OccurredAt < to),
+            .Join(db.TriggerEvents.Where(t => (t.Source == TriggerSource.Mailbox || t.Source == TriggerSource.SharedInbox) && t.OccurredAt >= from && t.OccurredAt < to),
                 i => i.TriggerEventId, t => t.Id, (i, t) => new { i.DeadlineAt, t.ResolvedAt, t.ClientTier })
             .ToListAsync(ct);
         // Count those answered, and those whose deadline already passed unanswered.

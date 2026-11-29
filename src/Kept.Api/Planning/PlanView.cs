@@ -185,7 +185,7 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
 
         if (t.TriggerEventId is { } trigger && _triggers.TryGetValue(trigger, out var e))
         {
-            sources.Add(new SourceDto(e.Source == TriggerSource.Webhook ? "webhook" : "email", e.Summary, e.Url));
+            sources.Add(new SourceDto(TriggerSources.ChipKind(e.Source), e.Summary, e.Url));
         }
 
         if (t.RecurringWorkId is not null)

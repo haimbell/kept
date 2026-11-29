@@ -20,6 +20,9 @@ public sealed record TriggerInput
     public required DateTimeOffset OccurredAt { get; init; }
 
     public required string Title { get; init; }
+
+    /// <summary>The effort intake estimated; null uses the policy's task effort.</summary>
+    public int? EffortSeconds { get; init; }
     public required string Summary { get; init; }
     public string? Url { get; init; }
     public string? SenderEmail { get; init; }
@@ -111,7 +114,7 @@ public sealed class TriggerService(KeptDbContext db, PlanningService planning, C
             TimeClass = TimeClass.DeadlineBound,
             Horizon = Horizon.Today,
             Rank = 80,
-            HintEffortSeconds = policy.TaskEffortSeconds ?? 20 * 60,
+            HintEffortSeconds = input.EffortSeconds ?? policy.TaskEffortSeconds ?? 20 * 60,
             MinBlockMinutes = policy.TaskMinBlockMinutes,
             ContextId = policy.TaskContextId,
             TargetAt = target,

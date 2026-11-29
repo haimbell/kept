@@ -91,7 +91,7 @@ public sealed class TeamLoadModule : IEndpointModule
         var triggerIds = open.Where(i => i.TriggerEventId != null).Select(i => i.TriggerEventId!.Value).ToList();
         var triggers = await db.TriggerEvents.AsNoTracking().Where(t => triggerIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Source, ct);
         return [.. open.Select(i => new MissionDto(i.Id, i.Title, i.CreatedAt, i.TargetAt, i.DeadlineAt, PastHalfWindow(i, now),
-            i.TriggerEventId is { } t && triggers.TryGetValue(t, out var source) ? (source == TriggerSource.Webhook ? "webhook" : "email") : null))];
+            i.TriggerEventId is { } t && triggers.TryGetValue(t, out var source) ? TriggerSources.ChipKind(source) : null))];
     }
 
     /// <summary>The claim rule: first to claim wins; once half the window has gone unclaimed, Kept suggests the least loaded.</summary>

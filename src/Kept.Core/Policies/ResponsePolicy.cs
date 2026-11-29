@@ -89,6 +89,9 @@ public enum TriggerSource
     Mailbox = 0,
     Webhook = 1,
     SharedInbox = 2,
+
+    /// <summary>A Slack direct message or mention waiting for the person's reply.</summary>
+    Slack = 3,
 }
 
 public enum AssignmentStrategy
@@ -107,4 +110,15 @@ public enum PolicyClock
 {
     OwnerWorkingHours = 0,
     BusinessDays = 1,
+}
+
+public static class TriggerSources
+{
+    /// <summary>The source chip kind of a trigger: "webhook", "slack" or "email".</summary>
+    public static string ChipKind(TriggerSource source) => source switch
+    {
+        TriggerSource.Webhook => "webhook",
+        TriggerSource.Slack => "slack",
+        _ => "email",
+    };
 }
