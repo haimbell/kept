@@ -68,7 +68,8 @@ onMounted(async () => {
   const q = route.query
   let justConnected: string | null = null
   if (typeof q.connected === 'string') {
-    justConnected = q.connected === 'calendar' ? 'google-calendar' : q.connected
+    // The GitHub App's install lands as github-app: show it as GitHub and open that drawer.
+    justConnected = ({ calendar: 'google-calendar', 'github-app': 'github' } as Record<string, string>)[q.connected] ?? q.connected
     message.value = { text: t('connections.connected', { name: catalog.name(justConnected) }), bad: false }
   } else {
     const failure = Object.values(q).find((v): v is string => typeof v === 'string' && ['denied', 'failed', 'scope', 'invalid'].includes(v))
