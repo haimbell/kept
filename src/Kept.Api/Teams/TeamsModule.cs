@@ -152,7 +152,7 @@ public sealed class TeamsModule : IEndpointModule
     }
 
     /// <summary>Managing a team needs the manager access role; it takes effect at their next sign-in.</summary>
-    private static async Task EnsureManagerRoleAsync(Guid? userId, UserManager<KeptUser> users, CancellationToken ct)
+    internal static async Task EnsureManagerRoleAsync(Guid? userId, UserManager<KeptUser> users, CancellationToken ct)
     {
         if (userId is not { } id || await users.FindByIdAsync(id.ToString()) is not { } user)
         {

@@ -45,11 +45,26 @@ export interface SetupWeekView extends SetupWeek {
   isDefault?: boolean
 }
 
+/** The team setup made for an admin's own team (an organisation only). */
+export interface SetupTeam {
+  id: string
+  name: string
+}
+
+/** PUT /api/setup/team: name blank uses the template's team name. */
+export interface SaveSetupTeam {
+  template: string
+  name: string | null
+  policies: boolean
+}
+
 export const setupApi = {
   status: () => request<{ needsSetup: boolean }>('GET', '/api/setup'),
   setup: (body: SetupRequest) => request<CurrentUser>('POST', '/api/setup', body),
   week: () => request<SetupWeekView>('GET', '/api/setup/week'),
   saveWeek: (body: SetupWeek) => request<void>('PUT', '/api/setup/week', body),
+  team: () => request<{ team: SetupTeam | null }>('GET', '/api/setup/team'),
+  saveTeam: (body: SaveSetupTeam) => request<SetupTeam>('PUT', '/api/setup/team', body),
   progress: () => request<SetupProgress>('GET', '/api/setup/progress'),
   saveProgress: (body: { step?: SetupStep; template?: string; done?: boolean }) => request<SetupProgress>('PUT', '/api/setup/progress', body),
 }
