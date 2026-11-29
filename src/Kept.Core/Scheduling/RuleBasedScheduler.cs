@@ -506,13 +506,13 @@ public sealed class RuleBasedScheduler : IScheduler
 
         /// <summary>
         /// Places <paramref name="need"/> minutes of a unit between <paramref name="notBefore"/> and <paramref name="limit"/>:
-        /// first by keeping its previous slots (stability), then in the earliest slots that fit its minimum block.
+        /// first by keeping its previous slots (stability, unless reflowing), then in the earliest slots that fit its minimum block.
         /// All or nothing unless <paramref name="allowPartial"/>. Returns the minutes placed.
         /// </summary>
         private int PlaceUnit(Unit unit, int need, DateTimeOffset notBefore, DateTimeOffset limit, bool allowPartial, bool batch)
         {
             var snapshot = _items.Count;
-            var kept = KeepPrevious(unit, need, notBefore, limit);
+            var kept = _r.Reflow ? 0 : KeepPrevious(unit, need, notBefore, limit);
             var placed = kept + (need > kept ? PlaceFresh(unit, need - kept, notBefore, limit, batch) : 0);
             if (placed < need && !allowPartial)
             {

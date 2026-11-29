@@ -79,6 +79,8 @@ export interface ConstantRoom extends Span {
   minutes: number
   fullRoom: boolean
   setByManager: boolean
+  /** You moved it on this day only. */
+  moved?: boolean
 }
 
 export interface DaySummary {
@@ -141,6 +143,25 @@ export interface DayView {
   now: NowView | null
   /** Present on /api/day and replan; null on each day of /api/week (the week has one report). */
   report: PlanReport | null
+  /** Only on replan: what it did, counted over the week. */
+  replan?: ReplanSummary | null
+}
+
+/** What "Replan week" did: tasks moved, newly placed, not fitting this week, and what it had to work with. */
+export interface ReplanSummary {
+  openTasks: number
+  recurring: number
+  moved: number
+  placed: number
+  didNotFit: number
+  pinned: number
+}
+
+/** A block's new place: pinned keeps it exactly there; false hands it back to Kept. */
+export interface BlockEdit {
+  start: string
+  end: string
+  pinned: boolean
 }
 
 export interface WeekView {
@@ -179,5 +200,8 @@ export const planApi = {
   day: (date?: string) => request<DayView>('GET', `/api/day${query({ date })}`),
   week: (start?: string) => request<WeekView>('GET', `/api/week${query({ start })}`),
   replan: (body: { date?: string; interrupt?: boolean } = {}) => request<DayView>('POST', '/api/plan/replan', body),
+  /** Move or resize one of your blocks. Resizing a task's only block sets its estimate (effortSeconds in the answer). */
+  editBlock: (id: string, body: BlockEdit) =>
+    request<{ id: string; start: string; end: string; pinned: boolean; effortSeconds: number | null }>('PUT', `/api/plan/blocks/${id}`, body),
   fit: (body: FitRequest) => request<FitView>('POST', '/api/plan/fit', body),
 }

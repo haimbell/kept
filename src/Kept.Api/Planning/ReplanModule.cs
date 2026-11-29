@@ -10,7 +10,11 @@ namespace Kept.Api.Planning;
 /// <param name="Interrupt">Something arrived mid-day: place deadline-bound work in the rest of today only.</param>
 public sealed record ReplanRequest(DateOnly? Date = null, bool Interrupt = false);
 
-/// <summary>POST /api/plan/replan: "replan my day/week". Returns the day with the report of what moved and why.</summary>
+/// <summary>
+/// POST /api/plan/replan: "replan my day/week". Reading the day already keeps the plan up to date and stable, so
+/// "Replan week" places the week's unpinned work afresh (pinned blocks and work under way stay) rather than
+/// re-saving the same plan. Returns the day with the report of what moved and why, and a summary of the counts.
+/// </summary>
 public sealed class ReplanModule : IEndpointModule
 {
     public void Map(IEndpointRouteBuilder app) =>
@@ -19,7 +23,7 @@ public sealed class ReplanModule : IEndpointModule
         {
             var me = await Actor.LoadAsync(principal, users, db);
             var day = request?.Date ?? me.Today(clock);
-            var outcome = await planning.PlanAsync(me.Id, day, request?.Interrupt == true ? ReplanMode.Interrupt : ReplanMode.Week, ct);
-            return Results.Ok(await views.DayAsync(outcome, day, ct));
+            var outcome = await planning.PlanAsync(me.Id, day, request?.Interrupt == true ? ReplanMode.Interrupt : ReplanMode.Reflow, ct);
+            return Results.Ok(await views.DayAsync(outcome, day, ct) with { Replan = PlanViewBuilder.Summary(outcome) });
         }).RequireAuthorization();
 }

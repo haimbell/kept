@@ -295,6 +295,14 @@ button.blk { cursor: pointer; }
   background: repeating-linear-gradient(135deg, var(--shoulder-a) 0 3px, var(--shoulder-b) 3px 7px); border: 1px solid var(--shoulder-line);
   color: var(--shoulder-ink); font-size: 11px; font-weight: 600; flex-direction: row; align-items: center; padding: 0 10px; border-radius: 5px;
 }
+/* Editable calendars (drag to move, bottom edge to resize): a ghost shows where the item lands. */
+.cal.editable { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.blk.movable { cursor: grab; }
+.blk.dragging { opacity: 0.35; }
+.blk .grip { position: absolute; inset-inline: 0; inset-block-end: 0; block-size: 7px; cursor: ns-resize; }
+.blk .grip::after { content: ""; position: absolute; inset-inline-start: 50%; inset-block-end: 2px; inline-size: 24px; block-size: 3px; margin-inline-start: -12px; border-radius: 2px; background: currentColor; opacity: 0; }
+.blk:hover .grip::after, .blk:focus-visible .grip::after { opacity: 0.35; }
+.blk.ghost { z-index: 4; pointer-events: none; box-shadow: 0 0 0 2px var(--focus), 0 6px 16px rgb(0 0 0 / 0.15); font-weight: 600; }
 .now { position: absolute; inset-inline: -8px 0; border-block-start: 2px solid var(--risk); z-index: 3; pointer-events: none; }
 .now span { position: absolute; inset-inline-start: -52px; inset-block-start: -10px; font-size: 12px; font-weight: 600; color: var(--risk); }
 .cal.compact .now span { display: none; }

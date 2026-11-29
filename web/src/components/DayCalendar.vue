@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Span } from '../api/plan'
+import { useCalendarDrag, type DragColumn } from '../composables/useCalendarDrag'
 import { columns, MIN_BLOCK_PX, ONELINE_PX } from '../lib/calendarLayout'
+import type { DragMode } from '../lib/dragPlan'
 import { hourRange, sourceLabel, type CalendarItem, type CalendarVariant } from '../lib/planCalendar'
 import { formatMinutes, formatTime, minutesFrom } from '../lib/time'
 import SourceChip from './SourceChip.vue'
@@ -11,6 +13,8 @@ import SourceChip from './SourceChip.vue'
  * The day as an hour grid with positioned blocks, a now line and the legend (designs: Main, MainActual).
  * Today, Week (compact, one per column), Team and Person reuse it. Map your data with lib/planCalendar's
  * dayItems() or build CalendarItems yourself; override any block's content with the #block slot.
+ * With editable, blocks and your own constants can be dragged to move and resized by their bottom edge: the page
+ * provides the drag controller (composables/useCalendarDrag), this draws the ghost where the item would land.
  */
 const props = withDefaults(
   defineProps<{
@@ -34,6 +38,8 @@ const props = withDefaults(
     /** The key of the item to highlight (the block whose panel is open). */
     selectedKey?: string | null
     label?: string
+    /** Drag to move and resize, through the page's drag controller. */
+    editable?: boolean
   }>(),
   {
     now: null,
@@ -46,6 +52,7 @@ const props = withDefaults(
     selectable: false,
     selectedKey: null,
     label: undefined,
+    editable: false,
   },
 )
 
@@ -83,6 +90,39 @@ const positioned = computed(() => {
   columns(boxed.map((p) => ({ top: p.top, bottom: p.top + p.height }))).forEach((c, i) => Object.assign(boxed[i]!, c))
   return drawn
 })
+
+// ---- Drag to move and resize (the page's controller does the work; this column registers and draws the ghost) ----
+const drag = props.editable ? useCalendarDrag() : null
+const grid = ref<HTMLElement | null>(null)
+const column: DragColumn = {
+  get dayStart() { return props.dayStart },
+  rect: () => grid.value?.getBoundingClientRect() ?? { left: 0, right: 0, top: 0 },
+  get fromHour() { return hours.value[0] },
+  get toHour() { return hours.value[1] },
+  get pxPerMinute() { return pxPerMinute.value },
+}
+let unregister: (() => void) | undefined
+onMounted(() => (unregister = drag?.register(column)))
+onBeforeUnmount(() => unregister?.())
+
+/** Blocks and your own constants can change length; meetings, free time and shoulders can't. */
+const resizable = (item: CalendarItem) =>
+  item.source.type === 'block' ? !!(item.source.block.task || item.source.block.recurring) : item.source.type === 'constant' && !item.source.constant.setByManager
+/** What a press can start a drag on: anything but free time and shoulders (a meeting answers with why not). */
+const pressable = (item: CalendarItem) => item.variant !== 'free' && item.variant !== 'shoulder'
+function press(e: PointerEvent, item: CalendarItem, mode: DragMode) {
+  if (drag && pressable(item)) drag.press(e, item, mode, column)
+}
+function onClick(item: CalendarItem) {
+  if (props.selectable && !drag?.swallowClick()) emit('select', item)
+}
+const ghost = computed(() => {
+  const s = drag?.state.value
+  if (!s || s.target.dayStart !== props.dayStart) return null
+  const y = Math.max(0, top(s.target.start))
+  return { top: y + 1, height: Math.max(MIN_BLOCK_PX, Math.min(height.value, top(s.target.end)) - y - 2), label: `${time(s.target.start)}–${time(s.target.end)}`, variant: s.item.variant }
+})
+const draggingKey = computed(() => drag?.state.value?.item.key ?? null)
 
 const nowTop = computed(() => {
   if (!props.now) return null
@@ -168,7 +208,7 @@ const plain = (item: CalendarItem) => item.variant === 'shoulder' || item.varian
 
 <template>
   <div>
-    <div class="cal" :class="{ compact }" :style="{ blockSize: `${height}px` }" role="list" :aria-label="label ?? t('calendar.label')">
+    <div ref="grid" class="cal" :class="{ compact, editable: !!drag }" :style="{ blockSize: `${height}px` }" role="list" :aria-label="label ?? t('calendar.label')">
       <template v-for="h in gridHours" :key="h">
         <div class="gl" :style="{ insetBlockStart: `${(h - hours[0]) * hourHeight}px` }"></div>
         <div v-if="!compact" class="hl" :style="{ insetBlockStart: `${(h - hours[0]) * hourHeight}px` }">{{ hourLabel(h) }}</div>
@@ -182,11 +222,12 @@ const plain = (item: CalendarItem) => item.variant === 'shoulder' || item.varian
         :type="selectable ? 'button' : undefined"
         role="listitem"
         class="blk"
-        :class="[p.item.variant, { oneline: p.oneline || plain(p.item), tight: p.tight && !plain(p.item), col: p.cols > 1, selected: p.item.key === selectedKey }]"
+        :class="[p.item.variant, { oneline: p.oneline || plain(p.item), tight: p.tight && !plain(p.item), col: p.cols > 1, selected: p.item.key === selectedKey, movable: !!drag && resizable(p.item), dragging: p.item.key === draggingKey }]"
         :aria-pressed="selectable ? p.item.key === selectedKey : undefined"
         :style="{ insetBlockStart: `${p.top}px`, blockSize: `${p.height}px`, ...(p.cols > 1 ? { '--c': p.col, '--n': p.cols } : {}) }"
         :title="tooltip(p)"
-        @click="selectable && emit('select', p.item)"
+        @click="onClick(p.item)"
+        @pointerdown="press($event, p.item, 'move')"
       >
         <slot name="block" :item="p.item" :height="p.height" :oneline="p.oneline">
           <!-- One line: the title and at most one key chip; the rest is in the tooltip, for screen readers, and in the panel. -->
@@ -214,7 +255,13 @@ const plain = (item: CalendarItem) => item.variant === 'shoulder' || item.varian
             </span>
           </template>
         </slot>
+        <span v-if="drag && resizable(p.item)" class="grip" aria-hidden="true" @pointerdown.stop="press($event, p.item, 'resize')"></span>
       </component>
+
+      <div v-if="ghost" class="blk ghost" :class="ghost.variant" :style="{ insetBlockStart: `${ghost.top}px`, blockSize: `${ghost.height}px` }" aria-hidden="true">
+        <span class="t"><bdi dir="ltr">{{ ghost.label }}</bdi></span>
+      </div>
+      <p v-if="drag?.state.value && ghost" class="sr-only" role="status">{{ ghost.label }}</p>
 
       <div v-if="nowTop !== null" class="now" :style="{ insetBlockStart: `${nowTop}px` }"><span>{{ time(now!) }}</span></div>
     </div>

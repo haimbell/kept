@@ -10,12 +10,19 @@ namespace Kept.Api.Member;
 
 /// <summary>
 /// One of your own constants. Deliberately no timestamps: nobody can tell when it was set or changed.
-/// <see cref="SkippedOn"/> is the one day you skip it, today or later (an earlier one is no longer reported).
+/// <see cref="SkippedOn"/> is the one day you skip it, today or later (an earlier one is no longer reported);
+/// <see cref="Moved"/> the days, today or later, it sits somewhere else.
 /// </summary>
-public sealed record ConstantDto(Guid Id, string Name, IReadOnlyList<DayOfWeek> Days, int DurationMinutes, TimeOnly? WindowStart, TimeOnly? WindowEnd, ConstantVisibility ManagerSees, DateOnly? SkippedOn);
+public sealed record ConstantDto(Guid Id, string Name, IReadOnlyList<DayOfWeek> Days, int DurationMinutes, TimeOnly? WindowStart, TimeOnly? WindowEnd, ConstantVisibility ManagerSees, DateOnly? SkippedOn, IReadOnlyList<ConstantDayDto> Moved);
+
+/// <summary>One day a constant sits somewhere else: from Start, for DurationMinutes.</summary>
+public sealed record ConstantDayDto(DateOnly Date, TimeOnly Start, int DurationMinutes);
 
 /// <summary>The day to skip a constant on.</summary>
 public sealed record SkipRequest(DateOnly Date);
+
+/// <summary>Where a constant sits on one day.</summary>
+public sealed record ConstantDayRequest(TimeOnly Start, int DurationMinutes);
 
 /// <summary>A known constant a manager set for one of your teams.</summary>
 public sealed record TeamConstantDto(Guid Id, string Name, IReadOnlyList<DayOfWeek> Days, int DurationMinutes, TimeOnly? WindowStart, TimeOnly? WindowEnd, string Team, string? SetBy);
@@ -30,7 +37,9 @@ public sealed record ConstantFields(string Name, DayOfWeek[] Days, int DurationM
 /// views get only "constant" or busy room from the plan, as <see cref="Constant.ManagerSees"/> allows.
 /// Changing a constant writes no PlanEvent and does not replan on the spot, so nothing records the moment.
 /// POST/DELETE /{id}/skip skip one of your own constants for one day ("not today") or undo it; the next read of
-/// the day replans around it.
+/// the day replans around it. PUT/DELETE /{id}/days/{date} move it on one day only (a drag on the calendar: "lunch at
+/// 13:30 on Tuesday") or put it back; moving it every day is a plain PUT of its window. Days before today are dropped
+/// on every change, so nothing keeps where a constant used to be.
 /// </summary>
 public sealed class ConstantsModule : IEndpointModule
 {
@@ -99,6 +108,64 @@ public sealed class ConstantsModule : IEndpointModule
             }
 
             Apply(constant, request);
+            constant.PruneOverrides(me.Today(clock));
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(Dto(constant, me.Today(clock)));
+        });
+
+        // Move your own constant on one day: a fixed start and length for that date. A new move that day replaces the old.
+        group.MapPut("/{id:guid}/days/{date}", async (Guid id, DateOnly date, ConstantDayRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
+        {
+            var me = await Actor.LoadAsync(principal, users, db);
+            var today = me.Today(clock);
+            var constant = await db.Constants.SingleOrDefaultAsync(c => c.Id == id && c.OwnerId == me.Id, ct);
+            if (constant is null)
+            {
+                return Results.NotFound();
+            }
+
+            var errors = new Dictionary<string, string[]>();
+            if (date < today || date > today.AddDays(Constant.OverrideDaysAhead))
+            {
+                errors["date"] = ["Move it today or on a day in the next two weeks."];
+            }
+            else if (!constant.Days.Contains(date.DayOfWeek))
+            {
+                errors["date"] = ["It isn't kept on that day."];
+            }
+
+            if (request.DurationMinutes is < 5 or > Constant.MaxDurationMinutes)
+            {
+                errors["durationMinutes"] = ["Keep between 5 minutes and 8 hours."];
+            }
+            else if (request.Start.ToTimeSpan().TotalMinutes + request.DurationMinutes > 24 * 60)
+            {
+                errors["start"] = ["It has to end the same day."];
+            }
+
+            if (errors.Count > 0)
+            {
+                return Results.ValidationProblem(errors);
+            }
+
+            constant.PruneOverrides(today);
+            constant.Overrides.RemoveAll(o => o.Date == date);
+            constant.Overrides.Add(new ConstantOverride { Date = date, Start = request.Start, DurationMinutes = request.DurationMinutes });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(Dto(constant, today));
+        });
+
+        group.MapDelete("/{id:guid}/days/{date}", async (Guid id, DateOnly date, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
+        {
+            var me = await Actor.LoadAsync(principal, users, db);
+            var constant = await db.Constants.SingleOrDefaultAsync(c => c.Id == id && c.OwnerId == me.Id, ct);
+            if (constant is null)
+            {
+                return Results.NotFound();
+            }
+
+            constant.PruneOverrides(me.Today(clock));
+            constant.Overrides.RemoveAll(o => o.Date == date);
             await db.SaveChangesAsync(ct);
             return Results.Ok(Dto(constant, me.Today(clock)));
         });
@@ -120,6 +187,7 @@ public sealed class ConstantsModule : IEndpointModule
             }
 
             constant.SkippedOn = request.Date;
+            constant.PruneOverrides(today);
             await db.SaveChangesAsync(ct);
             return Results.Ok(Dto(constant, today));
         });
@@ -147,7 +215,8 @@ public sealed class ConstantsModule : IEndpointModule
     }
 
     internal static ConstantDto Dto(Constant c, DateOnly today) =>
-        new(c.Id, c.Name, c.Days, c.DurationMinutes, c.WindowStart, c.WindowEnd, c.ManagerSees, c.SkippedOn >= today ? c.SkippedOn : null);
+        new(c.Id, c.Name, c.Days, c.DurationMinutes, c.WindowStart, c.WindowEnd, c.ManagerSees, c.SkippedOn >= today ? c.SkippedOn : null,
+            [.. c.Overrides.Where(o => o.Date >= today).OrderBy(o => o.Date).Select(o => new ConstantDayDto(o.Date, o.Start, o.DurationMinutes))]);
 
     private static void Apply(Constant c, ConstantFields f)
     {

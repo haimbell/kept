@@ -6,6 +6,10 @@ import { directionOf } from '../../i18n'
 import { memberApi } from '../../api/member'
 import { planApi, type DayView, type WeekView } from '../../api/plan'
 import DayCalendar from '../DayCalendar.vue'
+import PlanToast from './PlanToast.vue'
+import { createCalendarDrag, provideCalendarDrag } from '../../composables/useCalendarDrag'
+import { usePlanEdits } from '../../composables/usePlanEdits'
+import { replanMessage } from '../../lib/dragPlan'
 import { dayItems, hourRange, type CalendarItem } from '../../lib/planCalendar'
 import { addDays, formatMinutes, formatTime, todayIn } from '../../lib/time'
 import { currentUser } from '../../session'
@@ -14,7 +18,10 @@ import { selectionQuery } from '../../composables/useDaySelection'
 /**
  * Today's week mode (design: Week; D · Today only), at /today?view=week&start=: the working days side by side on the
  * shared calendar, each with its load against the time available, then the week's totals and recurring budgets.
- * Clicking anything (a block, a meeting, a constant) opens its panel on that day in day mode. TodayView fills #toggle (Day/Week) and #attention (the strip).
+ * Clicking anything (a block, a meeting, a constant) opens its panel on that day in day mode. Dragging moves it: a
+ * task to any time on any day (pinned there), a constant within its day; the bottom edge resizes (composables/
+ * usePlanEdits, with Undo). "Replan week" places the week's unpinned work afresh and says what it did.
+ * TodayView fills #toggle (Day/Week) and #attention (the strip).
  */
 const emit = defineEmits<{ changed: [] }>()
 defineExpose({ reload: () => load() })
@@ -42,12 +49,21 @@ async function load() {
 }
 watch(start, load, { immediate: true })
 
+async function reload() {
+  await load()
+  emit('changed')
+}
+const edits = usePlanEdits({ reload, timeZone: () => week.value?.timeZone ?? zone.value, dateOf: (dayStart) => week.value?.days.find((d) => d.dayStart === dayStart)?.date ?? start.value })
+provideCalendarDrag(createCalendarDrag({ check: edits.check, sameDay: edits.sameDay, limits: edits.limits, drop: edits.drop, blocked: edits.blocked }))
+
 async function replan() {
   replanning.value = true
   try {
-    await planApi.replan({ date: week.value?.start })
-    await load()
-    emit('changed')
+    const result = await planApi.replan({ date: week.value?.start })
+    await reload()
+    edits.show(result.replan ? replanMessage(result.replan, t) : t('week.replanNoChange'))
+  } catch {
+    edits.show(t('week.replanFailed'), [], true)
   } finally {
     replanning.value = false
   }
@@ -175,7 +191,7 @@ const budgets = computed(() => {
         </div>
         <div v-for="d in days" :key="d.date" class="col" :class="{ today: d.date === today }">
           <DayCalendar :day-start="d.dayStart" :time-zone="d.timeZone" :items="items(d)" :now="d.date === today ? new Date().toISOString() : null" :hour-height="hourHeight"
-            :range="range" compact :legend="false" selectable :label="dayLabel(d.date)" @select="open(d, $event)">
+            :range="range" compact :legend="false" selectable editable :label="dayLabel(d.date)" @select="open(d, $event)">
             <template #block="{ item, oneline }">
               <span class="t">{{ itemTitle(item) }}</span>
               <span v-if="pastWindow(item)" class="s"><span class="chip warn mini">{{ t('week.pastWindow') }}</span></span>
@@ -199,6 +215,7 @@ const budgets = computed(() => {
     </div>
   </template>
   <p v-else class="muted">{{ t('common.loading') }}</p>
+  <PlanToast :toast="edits.toast.value" @close="edits.dismiss" />
 </template>
 
 <style scoped>

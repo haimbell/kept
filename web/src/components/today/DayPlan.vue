@@ -11,6 +11,8 @@ import DayAgenda from '../member/DayAgenda.vue'
 import MoveDialog from '../member/MoveDialog.vue'
 import TaskPanel from '../member/TaskPanel.vue'
 import SchedulePanel from './SchedulePanel.vue'
+import PlanToast from './PlanToast.vue'
+import TimeEdit from './TimeEdit.vue'
 import IncomingFeed from './IncomingFeed.vue'
 import TodayMore from './TodayMore.vue'
 import SourcesHint from './SourcesHint.vue'
@@ -19,11 +21,13 @@ import SetupNudge from '../setup/SetupNudge.vue'
 import { currentUser } from '../../session'
 import { useDay } from '../../composables/useDay'
 import { useDaySelection } from '../../composables/useDaySelection'
+import { createCalendarDrag, provideCalendarDrag } from '../../composables/useCalendarDrag'
+import { usePlanEdits } from '../../composables/usePlanEdits'
 import { useIncoming } from '../../composables/useIncoming'
 import type { IncomingItem } from '../../api/incoming'
 import type { FeedbackKind } from '../../lib/incoming'
 import { visibleSources } from '../../lib/connections'
-import { dayItems } from '../../lib/planCalendar'
+import { dayItems, type CalendarItem } from '../../lib/planCalendar'
 import { canSpeak, daySpeech, speak } from '../../lib/readAloud'
 import { addDays, formatDay, formatMinutes, formatTime, minutesFrom } from '../../lib/time'
 
@@ -34,6 +38,8 @@ import { addDays, formatDay, formatMinutes, formatTime, minutesFrom } from '../.
  * the same way (?item=): a constant (Skip today, Edit), a free slot (Add something here, prefilled), a meeting. Work arrives from connectors: the Incoming card
  * shows each source's state in its header and what came in today and what intake did; Add is only a small fallback.
  * The header keeps the date, Add and Day/Week; Actual time, Read aloud and Ask your chatbot sit in its More menu.
+ * The day is editable: drag a block or your own constant to move it, its bottom edge to resize it, or use the time
+ * fields in its panel (TimeEdit); each change replans, and its toast offers Undo (composables/usePlanEdits).
  * TodayView puts the Day/Week switch in the #toggle slot and the "need you" strip in #attention.
  */
 const emit = defineEmits<{ changed: [] }>()
@@ -63,6 +69,24 @@ async function undoSkip() {
   skipped.value = null
   await memberApi.unskipConstant(c.id).catch(() => undefined)
   await refresh()
+}
+
+// ---- Changing the plan by hand: drag on the calendar, or the time fields in the panel ----
+const edits = usePlanEdits({ reload: () => refresh(), timeZone: () => day.value?.timeZone ?? 'UTC', dateOf: () => date.value })
+provideCalendarDrag(createCalendarDrag({ check: edits.check, sameDay: edits.sameDay, limits: edits.limits, drop: edits.drop, blocked: edits.blocked }))
+const selectedOnCalendar = computed(() => items.value.find((i) => i.key === selectedKey.value) ?? null)
+const sourceId = (i: CalendarItem) => (i.source.type === 'block' ? i.source.block.id : i.source.type === 'constant' ? i.source.constant.id : null)
+async function saveTime(item: CalendarItem, start: string, end: string, scope: 'day' | 'everyDay') {
+  if (!day.value) return
+  await edits.save(item, day.value.dayStart, start, end, scope)
+  // A task's panel is linked by the task. A constant's or recurring block's key has its start in it: follow it.
+  if (item.source.type === 'block' && item.source.block.task) return
+  const id = sourceId(item)
+  const moved = items.value.find((i) => i.source.type === item.source.type && sourceId(i) === id)
+  if (moved) select(moved)
+}
+async function unpinSelected(item: CalendarItem) {
+  if (item.source.type === 'block') await edits.unpin(item.source.block, item.source.block.task?.title ?? item.source.block.recurring?.title ?? '')
 }
 
 // ---- Sources (a status in the Incoming card, or a one-time hint when there are none) and the Incoming feed ----
@@ -173,7 +197,7 @@ function readAloud() {
   <div v-else-if="day" class="layout">
     <section class="card primary cal-card" :aria-label="t('calendar.label')">
       <div class="wide">
-        <DayCalendar :day-start="day.dayStart" :time-zone="day.timeZone" :items="items" :now="now" :working-hours="day.workingHours" selectable
+        <DayCalendar :day-start="day.dayStart" :time-zone="day.timeZone" :items="items" :now="now" :working-hours="day.workingHours" selectable editable
           :selected-key="selectedKey" @select="select">
           <template #legend>
             <span class="legend-note">{{ t('today.shouldersHidden') }} · <RouterLink :to="{ name: 'today-actual', query: { date: route.query.date } }">{{ t('today.seeActual') }}</RouterLink></span>
@@ -185,9 +209,17 @@ function readAloud() {
       </div>
     </section>
 
-    <TaskPanel v-if="selectedTask" ref="panelRef" :task-id="selectedTask" :time-zone="day.timeZone" :now="now" @close="closePanel" @changed="refresh" @move="moving = $event" />
+    <TaskPanel v-if="selectedTask" ref="panelRef" :task-id="selectedTask" :time-zone="day.timeZone" :now="now" @close="closePanel" @changed="refresh" @move="moving = $event">
+      <template v-if="selectedOnCalendar?.source.type === 'block'" #schedule>
+        <TimeEdit :item="selectedOnCalendar" :day-start="day.dayStart" :now="now" @save="(s, e, scope) => saveTime(selectedOnCalendar!, s, e, scope)" @unpin="unpinSelected(selectedOnCalendar!)" />
+      </template>
+    </TaskPanel>
     <SchedulePanel v-else-if="selectedItem" :key="selectedItem.key" :item="selectedItem" :time-zone="day.timeZone" :date="date" :is-today="isToday" :now="now"
-      @close="closePanel" @add="addInSlot" @skipped="onSkipped" />
+      @close="closePanel" @add="addInSlot" @skipped="onSkipped">
+      <template v-if="selectedItem.source.type === 'constant' || (selectedItem.source.type === 'block' && selectedItem.source.block.id)" #schedule>
+        <TimeEdit :item="selectedItem" :day-start="day.dayStart" :now="now" @save="(s, e, scope) => saveTime(selectedItem!, s, e, scope)" @unpin="unpinSelected(selectedItem!)" />
+      </template>
+    </SchedulePanel>
     <aside v-else class="aside">
       <p v-if="skipped" class="card skipped" role="status">
         {{ isToday ? t('calendar.panel.skippedToday', { name: skipped.name }) : t('calendar.panel.skippedDay', { name: skipped.name }) }}
@@ -220,6 +252,7 @@ function readAloud() {
   </div>
   <p v-else class="muted">{{ t('common.loading') }}</p>
 
+  <PlanToast :toast="edits.toast.value" @close="edits.dismiss" />
   <MoveDialog v-if="moving && day" :panel="moving" :time-zone="day.timeZone" @close="moving = null" @moved="moved" />
   <AddTask v-if="adding && day" :time-zone="day.timeZone" :slot="addSlot" @close="closeAdd" @added="added" />
 </template>

@@ -23,5 +23,12 @@
   "recurringBudgets": "Recurring budgets",
   "budget": "{planned} of {min}–{max}",
   "thisWeekRange": "This week · {range}",
-  "numberRange": "Week {n} · {range}"
+  "numberRange": "Week {n} · {range}",
+  "replanNothingToPlace": "No tasks to place yet: add one or connect a source. Constants stay where you put them.",
+  "replanNoChange": "Nothing needed to move: the week already fits.",
+  "replanMoved": "Moved {n} task | Moved {n} tasks",
+  "replanPlaced": "placed {n} new | placed {n} new",
+  "replanDidNotFit": "{n} didn't fit this week | {n} didn't fit this week",
+  "replanPinned": "{n} pinned block stayed where you put it. | {n} pinned blocks stayed where you put them.",
+  "replanFailed": "Couldn't replan the week. Try again."
 }
