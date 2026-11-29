@@ -96,10 +96,13 @@ export interface TwentyInput {
 export const sourcesApi = {
   providers: () => request<ProvidersResponse>('GET', '/api/sources/providers'),
   connections: () => request<ConnectionsResponse>('GET', '/api/connections'),
-  /** Starts the provider's sign-in; the caller sends the browser to the returned URL. */
-  connect: (info: Pick<ProviderInfo, 'connect'>, consent: boolean) => {
+  /**
+   * Starts the provider's sign-in; the caller sends the browser to the returned URL. returnTo is where the callback
+   * lands afterwards (Settings → Connections when left out); the server honours only its own allow-list.
+   */
+  connect: (info: Pick<ProviderInfo, 'connect'>, consent: boolean, returnTo?: string) => {
     if (!info.connect) throw new Error('This source has no sign-in flow.')
-    return request<{ url: string }>('POST', info.connect.path, { ...(info.connect.body ?? {}), consent })
+    return request<{ url: string }>('POST', info.connect.path, { ...(info.connect.body ?? {}), consent, ...(returnTo ? { returnTo } : {}) })
   },
   sync: (connectionId: string) => request<{ error: string | null }>('POST', `/api/connections/${connectionId}/sync`),
   disconnect: (connectionId: string) => request<void>('DELETE', `/api/connections/${connectionId}`),

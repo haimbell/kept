@@ -81,6 +81,8 @@ export const aiApi = {
   providers: () => request<AiProvider[]>('GET', '/api/ai/providers'),
   addProvider: (input: AiProviderInput) => request<AiProvider>('POST', '/api/ai/providers', input),
   updateProvider: (id: string, input: AiProviderInput) => request<AiProvider>('PUT', `/api/ai/providers/${id}`, input),
+  /** A free check that the stored key works (lists models, no tokens); the key never comes back. */
+  testProvider: (id: string) => request<{ ok: boolean; problem: 'rejected' | 'unreachable' | 'failed' | null }>('POST', `/api/ai/providers/${id}/test`),
   removeProvider: (id: string) => request<void>('DELETE', `/api/ai/providers/${id}`),
   settings: () => request<AiSettings>('GET', '/api/ai/settings'),
   saveSettings: (settings: AiSettings) => request<AiSettings>('PUT', '/api/ai/settings', settings),
