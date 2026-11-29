@@ -245,6 +245,12 @@ public sealed class MemberTests(KeptApiFactory factory) : IClassFixture<KeptApiF
         var periods = new[] { "sunday", "monday", "tuesday", "wednesday", "thursday" }.Select(d => new { day = d, start = "08:30:00", end = "16:30:00" }).ToArray();
         var saved = await Json(await maya.Client.PutAsJsonAsync("/api/working-hours", new { periods }, Ct), HttpStatusCode.OK);
         Assert.Equal(5, saved.GetProperty("periods").GetArrayLength());
+        // Loaded as an entity, the hours are exactly what was saved: no default Monday to Friday added on top.
+        await factory.AsOrgAsync(async (db, _) =>
+        {
+            var loaded = await db.WorkingHours.AsNoTracking().SingleAsync(h => h.UserId == maya.Id, Ct);
+            Assert.Equal([DayOfWeek.Sunday, DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday], loaded.Periods.Select(p => p.Day).ToArray());
+        });
         Assert.Equal(HttpStatusCode.BadRequest, (await maya.Client.PutAsJsonAsync("/api/working-hours", new { periods = new[] { new { day = "monday", start = "12:00:00", end = "09:00:00" } } }, Ct)).StatusCode);
 
         Guid email = default;

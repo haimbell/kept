@@ -23,7 +23,7 @@ const { t, locale } = useI18n()
 const solo = computed(() => currentUser.value?.org.mode === 'solo')
 const week = useSetupWeek({ admin: props.admin, solo: solo.value })
 const { form, teams, team, kept, addPolicies, teamName, errors } = week
-const where = computed(() => t('setup.wizard.week.where', { settings: t('nav.settings'), tab: t('settings.targets') }))
+const where = computed(() => t('setup.wizard.week.where', { settings: t('nav.admin'), tab: t('settings.targets') }))
 
 onMounted(() => week.load(props.template))
 watch(() => form.language, (value, old) => {
