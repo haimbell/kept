@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129150544_ItemNotesAndLinks";
+    public override string LastMigrationId => "20261129151305_SampleSources";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1071,6 +1071,10 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(200)
                     .HasColumnType("character varying(200)")
                     .HasColumnName("display_name");
+
+                b.Property<bool>("IsSample")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_sample");
 
                 b.Property<string>("Label")
                     .HasMaxLength(60)

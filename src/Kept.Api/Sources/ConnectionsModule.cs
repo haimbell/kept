@@ -25,7 +25,8 @@ public sealed record ConnectionDto(
     string? LastError,
     TwentySettingsDto? Twenty,
     string? Label = null,
-    bool Private = false);
+    bool Private = false,
+    bool Sample = false);
 
 /// <summary>
 /// A person's change to their own account: its label ("Work", "Personal", "Side project") and whether it is Private.
@@ -84,7 +85,7 @@ public sealed class ConnectionsModule : IEndpointModule
                 c.Id, c.Provider, c.Scope, c.DisplayName, c.Status, c.ConnectedAt, c.LastSyncedAt,
                 details ? errors.GetValueOrDefault(c.Id) : null,
                 details && c.Provider == Providers.Twenty && c.CredentialsCiphertext is { } cipher ? TwentyDto(protector.Unprotect(cipher), c.SyncCursor) : null,
-                c.Label, c.Private);
+                c.Label, c.Private, c.IsSample);
 
             var mine = all.Where(c => c.Scope == ConnectionScope.User && c.UserId == me.Id).Select(c => Dto(c, true)).ToList();
             var org = all.Where(c => c.Scope == ConnectionScope.Org).Select(c => Dto(c, me.IsAdmin)).ToList();
@@ -101,7 +102,8 @@ public sealed class ConnectionsModule : IEndpointModule
                     ? await db.Users.AsNoTracking().Where(u => u.OrgId == me.OrgId).Select(u => new { u.Id, u.DisplayName }).ToListAsync(ct)
                     : await db.Users.AsNoTracking().Where(u => db.TeamMembers.Any(m => m.UserId == u.Id && db.Teams.Any(t => t.Id == m.TeamId && t.ManagerId == me.Id)))
                         .Select(u => new { u.Id, u.DisplayName }).ToListAsync(ct);
-                var personal = all.Where(c => c.Scope == ConnectionScope.User).ToList();
+                // A sample source isn't the person's real one.
+                var personal = all.Where(c => c.Scope == ConnectionScope.User && !c.IsSample).ToList();
                 people = [.. visible.OrderBy(u => u.DisplayName).Select(u => new PersonSourcesDto(u.Id, u.DisplayName,
                     personal.Any(c => c.UserId == u.Id && c.Provider == Providers.GoogleCalendar),
                     personal.Any(c => c.UserId == u.Id && c.Provider == Providers.Gmail)))];
@@ -112,7 +114,7 @@ public sealed class ConnectionsModule : IEndpointModule
         });
 
         group.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, ISecretProtector protector,
-            IEnumerable<IConnectionRevoker> revokers, ILogger<ConnectionsModule> log, CancellationToken ct) =>
+            IEnumerable<IConnectionRevoker> revokers, Kept.Api.Sample.SampleDataService samples, ILogger<ConnectionsModule> log, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(p, users, db);
             var connection = await db.Connections.SingleOrDefaultAsync(c => c.Id == id, ct);
@@ -120,6 +122,13 @@ public sealed class ConnectionsModule : IEndpointModule
             // A person disconnects their own; an admin the org's. Nobody removes someone else's personal connection.
             var allowed = connection.Scope == ConnectionScope.User ? connection.UserId == me.Id : me.IsAdmin;
             if (!allowed) return Results.Forbid();
+            // A sample source goes with everything it made, as "Remove sample data" does.
+            if (connection.IsSample)
+            {
+                await samples.RemoveAsync(me.Id, connection.Provider, me.IsAdmin, ct);
+                return Results.NoContent();
+            }
+
             // Revoke the grant at the provider first (Slack's auth.revoke), best effort: the connection goes either way.
             foreach (var revoker in revokers.Where(r => r.Provider == connection.Provider))
             {
@@ -156,8 +165,10 @@ public sealed class ConnectionsModule : IEndpointModule
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["label"] = ["Give the account a name, e.g. Work or Personal."] });
             }
 
+            // The sample calendar and mailbox are one sample account, apart from any real one.
             var account = await db.Connections
-                .Where(c => c.UserId == me.Id && c.DisplayName == connection.DisplayName && (c.Provider == Providers.Gmail || c.Provider == Providers.GoogleCalendar))
+                .Where(c => c.UserId == me.Id && c.IsSample == connection.IsSample && (connection.IsSample || c.DisplayName == connection.DisplayName)
+                    && (c.Provider == Providers.Gmail || c.Provider == Providers.GoogleCalendar))
                 .ToListAsync(ct);
             foreach (var c in account)
             {
@@ -173,7 +184,7 @@ public sealed class ConnectionsModule : IEndpointModule
             }
 
             return Results.Ok(new ConnectionDto(connection.Id, connection.Provider, connection.Scope, connection.DisplayName, connection.Status, connection.ConnectedAt,
-                connection.LastSyncedAt, null, null, connection.Label, connection.Private));
+                connection.LastSyncedAt, null, null, connection.Label, connection.Private, connection.IsSample));
         });
 
         group.MapPost("/{id:guid}/sync", async (Guid id, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, SyncService sync, CancellationToken ct) =>
@@ -191,7 +202,8 @@ public sealed class ConnectionsModule : IEndpointModule
         {
             var me = await Actor.LoadAsync(p, users, db);
             if (!me.IsAdmin) return Results.Forbid();
-            var existing = await db.Connections.FirstOrDefaultAsync(c => c.Provider == Providers.Twenty, ct);
+            // A sample CRM stays beside the real one until the admin removes it.
+            var existing = await db.Connections.FirstOrDefaultAsync(c => c.Provider == Providers.Twenty && !c.IsSample, ct);
             var previous = existing?.CredentialsCiphertext is { } cipher ? TwentySettings.FromJson(protector.Unprotect(cipher)) : null;
 
             var errors = new Dictionary<string, string[]>();
@@ -226,7 +238,8 @@ public sealed class ConnectionsModule : IEndpointModule
         {
             var me = await Actor.LoadAsync(p, users, db);
             if (!me.IsAdmin) return Results.Forbid();
-            var existing = await db.Connections.FirstOrDefaultAsync(c => c.Provider == Providers.Twenty && c.Status != ConnectionStatus.Disconnected, ct);
+            // The real CRM's tasks: the sample CRM has none.
+            var existing = await db.Connections.FirstOrDefaultAsync(c => c.Provider == Providers.Twenty && c.Status != ConnectionStatus.Disconnected && !c.IsSample, ct);
             if (existing?.CredentialsCiphertext is not { } cipher) return Results.NotFound();
             var settings = TwentySettings.FromJson(protector.Unprotect(cipher)) with { TasksEnabled = input.Enabled };
             existing.CredentialsCiphertext = protector.Protect(settings.ToJson());

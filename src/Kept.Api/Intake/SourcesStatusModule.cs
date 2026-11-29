@@ -31,14 +31,18 @@ public sealed record SourceStatusDto(
     string? Error,
     SourceCountsDto Today,
     int OpenTasks,
-    IReadOnlyList<SourceAccountDto>? Accounts = null);
+    IReadOnlyList<SourceAccountDto>? Accounts = null,
+    bool Sample = false,
+    Guid? SampleConnectionId = null);
 
 /// <summary>
 /// One of the person's own connections of a source: a Google source may have several (work and personal). Status
 /// NeedsAttention with Error "reconnect": Google ended the grant, so the person signs in to that account again.
+/// <c>Sample</c>: a sample source ("Try with sample data"), its own connection beside any real account.
 /// </summary>
 public sealed record SourceAccountDto(
-    Guid ConnectionId, string DisplayName, string? Label, bool Private, ConnectionStatus Status, DateTimeOffset? LastSyncAt, string? Error, SourceCountsDto Today);
+    Guid ConnectionId, string DisplayName, string? Label, bool Private, ConnectionStatus Status, DateTimeOffset? LastSyncAt, string? Error, SourceCountsDto Today,
+    bool Sample = false);
 
 /// <summary>What a manager may know of a person's sources: connected or not, per provider. Never what came in.</summary>
 public sealed record PersonConnectedDto(Guid UserId, string Name, IReadOnlyDictionary<string, bool> Connected);
@@ -73,14 +77,17 @@ public sealed class SourcesStatusModule : IEndpointModule
 
             var sources = catalog.Select(d =>
             {
-                // A person may have several of a source (a work and a personal Gmail): the one needing attention leads.
+                // A person may have several of a source (a work and a personal Gmail): a real one leads over a sample
+                // one, and of those the one needing attention. A sample one beside a real one is offered for removal.
                 var own = d.Scope == ConnectionScope.User
                     ? connections.Where(c => c.Provider == d.Provider && c.Scope == ConnectionScope.User && c.UserId == me.Id)
-                        .OrderBy(c => c.Status == ConnectionStatus.NeedsAttention ? 0 : 1).ThenBy(c => c.ConnectedAt).ToList()
+                        .OrderBy(c => c.IsSample).ThenBy(c => c.Status == ConnectionStatus.NeedsAttention ? 0 : 1).ThenBy(c => c.ConnectedAt).ToList()
                     : [];
-                var connection = d.Scope == ConnectionScope.User
-                    ? own.FirstOrDefault()
-                    : connections.FirstOrDefault(c => c.Provider == d.Provider && c.Scope == ConnectionScope.Org);
+                var mine = d.Scope == ConnectionScope.User
+                    ? own
+                    : connections.Where(c => c.Provider == d.Provider && c.Scope == ConnectionScope.Org).OrderBy(c => c.IsSample).ThenBy(c => c.ConnectedAt).ToList();
+                var connection = mine.FirstOrDefault();
+                var sampleBeside = connection is { IsSample: false } ? mine.FirstOrDefault(c => c.IsSample) : null;
                 var connected = connection is not null || (d.Provider == SignalProviders.Webhook && webhooksOn);
                 var details = connection is not null && (connection.Scope == ConnectionScope.User || me.IsAdmin);
                 int Count(IntakeOutcome o) => counts.Where(c => c.Provider == d.Provider && c.Outcome == o).Sum(c => c.Count);
@@ -92,7 +99,7 @@ public sealed class SourcesStatusModule : IEndpointModule
                 }
 
                 var accounts = own.OrderBy(c => c.ConnectedAt)
-                    .Select(c => new SourceAccountDto(c.Id, c.DisplayName, c.Label, c.Private, c.Status, c.LastSyncedAt, errors.GetValueOrDefault(c.Id), Of(c.Id)))
+                    .Select(c => new SourceAccountDto(c.Id, c.DisplayName, c.Label, c.Private, c.Status, c.LastSyncedAt, errors.GetValueOrDefault(c.Id), Of(c.Id), c.IsSample))
                     .ToList();
                 return new SourceStatusDto(
                     d.Provider, d.Name, d.Scope, d.NeedsConsent, connected, connection?.Id,
@@ -103,7 +110,9 @@ public sealed class SourcesStatusModule : IEndpointModule
                     new SourceCountsDto(counts.Where(c => c.Provider == d.Provider).Sum(c => c.Count), Count(IntakeOutcome.Created), Count(IntakeOutcome.Linked),
                         Count(IntakeOutcome.Ignored), Count(IntakeOutcome.Calendar)),
                     open.FirstOrDefault(o => o.Provider == d.Provider)?.Count ?? 0,
-                    accounts);
+                    accounts,
+                    connection?.IsSample ?? false,
+                    sampleBeside?.Id);
             }).ToList();
 
             var team = new List<PersonConnectedDto>();
@@ -115,7 +124,7 @@ public sealed class SourcesStatusModule : IEndpointModule
                         .Select(u => new { u.Id, u.DisplayName }).ToListAsync(ct);
                 var personal = catalog.Where(d => d.Scope == ConnectionScope.User).Select(d => d.Provider).ToList();
                 team = [.. people.OrderBy(u => u.DisplayName).Select(u => new PersonConnectedDto(u.Id, u.DisplayName,
-                    personal.ToDictionary(x => x, x => connections.Any(c => c.Scope == ConnectionScope.User && c.UserId == u.Id && c.Provider == x))))];
+                    personal.ToDictionary(x => x, x => connections.Any(c => c.Scope == ConnectionScope.User && c.UserId == u.Id && c.Provider == x && !c.IsSample))))];
             }
 
             return Results.Ok(new SourcesStatusDto(sources, team));

@@ -113,7 +113,7 @@ public sealed class GitHubOAuthModule : IEndpointModule
             }
 
             var now = clock.GetUtcNow();
-            var connection = await db.Connections.FirstOrDefaultAsync(c => c.Provider == SignalProviders.GitHub && c.UserId == user.Id, ct);
+            var connection = await db.Connections.FirstOrDefaultAsync(c => c.Provider == SignalProviders.GitHub && c.UserId == user.Id && !c.IsSample, ct);
             if (connection is null)
             {
                 connection = new Connection

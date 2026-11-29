@@ -50,6 +50,18 @@ describe('task detail sections', () => {
     expect(t).not.toContain('Kept has nothing more')
   })
 
+  it('show sample links as a "Sample · no real link" chip, never a link', async () => {
+    const link = 'https://sample.kept.invalid/gmail/thread/smp-1'
+    const sample = panel({
+      client: { ...rich.client!, url: 'https://sample.kept.invalid/twenty/company/c1' },
+      links: [{ provider: 'gmail', label: 'Question about the new pricing tiers', url: link }],
+    })
+    const html = await render(TaskDetailSections, props(sample, [{ ...email, url: link }]))
+    expect(html).not.toContain('sample.kept.invalid')
+    expect(text(html)).toContain('Question about the new pricing tiers · Sample · no real link')
+    expect(html.match(/data-sample-link="true"/g)).toHaveLength(3)
+  })
+
   it('show nothing but a plain line when there is nothing, and leave out empty sections', async () => {
     const html = await render(TaskDetailSections, props(panel()))
     expect(html).not.toContain('data-section="what"')

@@ -1,0 +1,31 @@
+{
+  "title": "Try Kept with sample data",
+  "intro": "Not ready to connect your tools? Kept fills your own day with realistic sample email, meetings, Slack, GitHub and CRM clients, timed to your working hours. New items arrive through the day and some get done on their own, so you can see how Kept plans and reminds. Remove it in one click whenever you like.",
+  "start": "Try with sample data",
+  "starting": "Filling your day…",
+  "started": "Sample data is on. Your day is filling up: open Today to see it.",
+  "on": "Sample data is on",
+  "onNote": "Sample sources are marked Sample everywhere. More arrives through your working day. Connect your real tools any time; Kept offers to remove the matching sample source.",
+  "openToday": "Open Today",
+  "remove": "Remove sample data",
+  "removing": "Removing…",
+  "confirmRemove": "Remove all sample data? This deletes:\n{lines}\nYour own tasks and settings stay as they are.",
+  "confirmRemoveOne": "Remove the sample {name}? This deletes:\n{lines}",
+  "removed": "Sample data removed.",
+  "removedOne": "The sample {name} is removed.",
+  "failed": "That didn't work. Try again.",
+  "badge": "Sample",
+  "beside": "You connected your real {name}. The sample one is still here too.",
+  "removeOne": "Remove the sample {name}",
+  "link": "Sample link: there is nothing to open",
+  "noLink": "Sample · no real link",
+  "counts": {
+    "connections": "{n} sample source | {n} sample sources",
+    "signals": "{n} incoming item | {n} incoming items",
+    "tasks": "{n} task | {n} tasks",
+    "meetings": "{n} meeting | {n} meetings",
+    "clients": "{n} CRM record | {n} CRM records",
+    "alerts": "{n} alert | {n} alerts",
+    "notifications": "{n} notification | {n} notifications"
+  }
+}

@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { loc, type ConnectionUpdate, type ConnectOptions, type ProviderInfo } from '../../api/sources'
 import { ago, connectAction, stateChip } from '../../lib/connections'
 import { canAddAnother, type Instance } from '../../lib/gallery'
+import SampleBadge from '../sample/SampleBadge.vue'
 
 /**
  * A source's drawer on Connections: every instance with its state, last sync or error, Sync now and Disconnect; the
@@ -22,8 +23,10 @@ const props = withDefaults(
     appName?: string | null
     /** The viewer is an admin who can set up the missing app here: offer that instead of "ask your admin". */
     canSetUp?: boolean
+    /** The real one is connected and a sample one is still beside it: offer to remove the sample. */
+    sampleBeside?: boolean
   }>(),
-  { now: () => new Date(), busy: null, note: null, appName: null, canSetUp: false },
+  { now: () => new Date(), busy: null, note: null, appName: null, canSetUp: false, sampleBeside: false },
 )
 const emit = defineEmits<{
   connect: [options?: ConnectOptions]
@@ -31,6 +34,7 @@ const emit = defineEmits<{
   disconnect: [instance: Instance]
   update: [instance: Instance, update: ConnectionUpdate]
   setup: []
+  removeSample: []
 }>()
 const { t, locale } = useI18n()
 
@@ -66,8 +70,10 @@ function rename(i: Instance, event: Event) {
       <ul class="instances">
         <li v-for="i in instances" :key="i.id" class="inst" :data-state="i.state">
           <div class="row">
-            <span v-if="i.account?.label" class="chip acct">{{ i.account.label }}</span>
+            <!-- A sample account is labelled Sample: the badge says it. -->
+            <span v-if="i.account?.label && !i.sample" class="chip acct">{{ i.account.label }}</span>
             <span class="t name">{{ i.name }}</span>
+            <SampleBadge v-if="i.sample" />
             <span v-if="i.account?.private" class="chip">{{ t('connections.account.privateChip') }}</span>
             <span class="chip" :class="stateChip(i.state).cls">{{ t(stateChip(i.state).key) }}</span>
           </div>
@@ -106,6 +112,11 @@ function rename(i: Instance, event: Event) {
         </li>
       </ul>
     </section>
+
+    <div v-if="sampleBeside" class="beside" role="status">
+      <p class="s">{{ t('sample.beside', { name }) }}</p>
+      <button class="btn sm" type="button" :disabled="working()" @click="emit('removeSample')">{{ t('sample.removeOne', { name }) }}</button>
+    </div>
 
     <div v-if="none || another" class="next">
       <p v-if="note && none" class="s">{{ note }}</p>
@@ -152,6 +163,8 @@ function rename(i: Instance, event: Event) {
 .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .acts:empty, .next:empty { display: none; }
 .next .s { margin: 0 0 8px; }
+.beside { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 12px; border: 1px dashed var(--accent-line); border-radius: var(--radius-sm); background: var(--accent-soft); }
+.beside .s { margin: 0; }
 .reads ul, .never ul { margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .reads li::marker { color: var(--ok-ink); }
 .never li::marker { color: var(--error); }

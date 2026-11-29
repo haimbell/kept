@@ -4,7 +4,9 @@ import { useI18n } from 'vue-i18n'
 import type { Source } from '../api/plan'
 import { sourceLabel } from '../lib/planCalendar'
 import type { IconName } from './Icon.vue'
+import { isSampleUrl } from '../lib/sample'
 import ProviderIcon from './sources/ProviderIcon.vue'
+import SampleBadge from './sample/SampleBadge.vue'
 
 /** A task's source as the design's .sr chip: "From Dana", "Email", "Jira FIN-230", with a brand mark when the kind is a known app. Links out when there is a URL. */
 const props = defineProps<{ source: Source }>()
@@ -29,6 +31,7 @@ const icon = computed<IconName>(() => {
 </script>
 
 <template>
-  <a v-if="source.url" class="sr" :href="source.url" target="_blank" rel="noopener noreferrer" @click.stop><ProviderIcon :provider="source.kind" :icon="icon" size="xs" />{{ label }}</a>
+  <span v-if="isSampleUrl(source.url)" class="sr" :title="t('sample.link')"><ProviderIcon :provider="source.kind" :icon="icon" size="xs" />{{ label }} <SampleBadge /></span>
+  <a v-else-if="source.url" class="sr" :href="source.url" target="_blank" rel="noopener noreferrer" @click.stop><ProviderIcon :provider="source.kind" :icon="icon" size="xs" />{{ label }}</a>
   <span v-else class="sr"><ProviderIcon :provider="source.kind" :icon="icon" size="xs" />{{ label }}</span>
 </template>

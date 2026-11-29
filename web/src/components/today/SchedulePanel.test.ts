@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { constantItem, dayAt, freeItem } from '../../test/fixtures'
+import { constantItem, dayAt, freeItem, meetingItem } from '../../test/fixtures'
 import { render, text } from '../../test/render'
 import AddTask from '../member/AddTask.vue'
 import DayAgenda from '../member/DayAgenda.vue'
@@ -41,6 +41,15 @@ describe('SchedulePanel', () => {
     const t = text(await render(SchedulePanel, { ...base, now: dayAt('16:00'), item: freeItem() }))
     expect(t).toContain('This free time has passed.')
     expect(t).not.toContain('Add something here')
+  })
+
+  it('a meeting opens in the calendar, but a sample meeting has no real link: a chip, not a button', async () => {
+    const real = await render(SchedulePanel, { ...base, item: meetingItem() })
+    expect(real).toMatch(/<a class="btn sm" href="https:\/\/calendar.example\/e1"/)
+    const sample = await render(SchedulePanel, { ...base, item: meetingItem('https://sample.kept.invalid/calendar/event/m1') })
+    expect(sample).not.toContain('sample.kept.invalid')
+    expect(text(sample)).toContain('Sample · no real link')
+    expect(text(sample)).not.toContain('Open in')
   })
 
   it('in Hebrew', async () => {

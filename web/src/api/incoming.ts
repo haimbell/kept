@@ -130,6 +130,10 @@ export interface SourceStatus {
   openTasks: number
   /** The person's own connections of it: a Google source may have several (work and personal). */
   accounts?: SourceAccount[] | null
+  /** The connection shown is a sample source. */
+  sample?: boolean
+  /** The real one is connected and a sample one is still beside it: offer to remove the sample. */
+  sampleConnectionId?: string | null
 }
 
 /**
@@ -148,6 +152,8 @@ export interface SourceAccount {
   lastSyncAt: string | null
   error: string | null
   today: SourceCounts
+  /** A sample source ("Try with sample data"): its own connection beside any real account, labelled Sample. */
+  sample?: boolean
 }
 
 /** A manager sees only whether each person connected each personal source. */

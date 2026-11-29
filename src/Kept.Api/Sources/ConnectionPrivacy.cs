@@ -36,9 +36,10 @@ public static class ConnectionPrivacy
         var owners = rows.Select(r => r.UserId!.Value).Distinct().ToList();
         var accounts = await db.Connections.AsNoTracking()
             .Where(c => c.UserId != null && owners.Contains(c.UserId.Value) && (c.Provider == Providers.Gmail || c.Provider == Providers.GoogleCalendar) && c.Status != ConnectionStatus.Disconnected)
-            .GroupBy(c => c.UserId!.Value).Select(g => new { g.Key, Count = g.Select(c => c.DisplayName).Distinct().Count() })
-            .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
-        return rows.Where(r => accounts.GetValueOrDefault(r.UserId!.Value) > 1).ToDictionary(r => r.Id, r => r.Label!);
+            .Select(c => new { UserId = c.UserId!.Value, c.DisplayName, c.IsSample }).ToListAsync(ct);
+        // The sample calendar and mailbox count as one account.
+        var counts = accounts.GroupBy(c => c.UserId).ToDictionary(g => g.Key, g => g.Select(c => c.IsSample ? "" : c.DisplayName).Distinct().Count());
+        return rows.Where(r => counts.GetValueOrDefault(r.UserId!.Value) > 1).ToDictionary(r => r.Id, r => r.Label!);
     }
 
     /// <summary>The account label of the connection each task came from, when the owner has several Google accounts.</summary>

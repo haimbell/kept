@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Connection } from '../api/sources'
 import { connectionState } from './connections'
-import { accountName, callbackOutcome, canAddAnother, groupOrder, linkify, orgInstances, scopeGroups, sourceTile, stripEntries, tileChip, tileState, twentyKeysUrl, userInstances } from './gallery'
+import { accountName, callbackOutcome, canAddAnother, groupOrder, isSampleOnly, linkify, orgInstances, scopeGroups, sourceTile, stripEntries, tileChip, tileState, twentyKeysUrl, userInstances } from './gallery'
 import { provider, status } from '../test/fixtures'
 
 const conn = (over: Partial<Connection> = {}): Connection => ({
@@ -27,6 +27,16 @@ describe('gallery tiles', () => {
     ])
     const off = status({ connected: false, connectionId: null })
     expect(userInstances({ info: provider(), status: off, state: connectionState(off) })).toEqual([])
+  })
+
+  it('marks sample sources, and a tile as Sample only while every instance is one', () => {
+    const s = status({ sample: true })
+    const mine = userInstances({ info: provider(), status: s, state: connectionState(s) })
+    expect(mine[0]?.sample).toBe(true)
+    expect(sourceTile({ info: provider(), status: s, state: connectionState(s) }, mine, 'yours').sample).toBe(true)
+    expect(orgInstances([conn({ id: 'crm', provider: 'twenty', sample: true })], 'twenty')[0]?.sample).toBe(true)
+    expect(isSampleOnly([{ sample: true }, { sample: false }])).toBe(false)
+    expect(isSampleOnly([])).toBe(false)
   })
 
   it('reads the tile state: needs setup, error, connected, not connected, each with a coloured chip', () => {
@@ -121,5 +131,20 @@ describe('several Google accounts', () => {
       ['gmail:p', 'needsAttention', 'maya@gmail.com'],
       ['slack', 'active', null],
     ])
+  })
+
+  it('a sample mailbox beside a real account is its own instance, badged Sample, and the tile is not sample-only', () => {
+    const withSample = status({
+      sampleConnectionId: 's',
+      accounts: [
+        { connectionId: 'w', displayName: 'maya@halden.example', label: 'Work', private: false, status: 'active', lastSyncAt: null, error: null, today: zero },
+        { connectionId: 's', displayName: 'Sample mailbox', label: 'Sample', private: false, status: 'active', lastSyncAt: null, error: null, today: zero, sample: true },
+      ],
+    })
+    const row = { info: provider(), status: withSample, state: connectionState(withSample) }
+    const list = userInstances(row)
+    expect(list.map((i) => [i.id, !!i.sample])).toEqual([['w', false], ['s', true]])
+    expect(sourceTile(row, list, 'yours').sample).toBe(false)
+    expect(stripEntries([withSample]).map((e) => !!e.source.sample)).toEqual([false, true])
   })
 })

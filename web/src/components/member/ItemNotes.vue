@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SampleLinkChip from '../sample/SampleLinkChip.vue'
+import { isSampleUrl } from '../../lib/sample'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../../api/http'
@@ -64,7 +66,8 @@ async function submit() {
     <template v-else-if="note || link">
       <p v-if="note" class="body" dir="auto">{{ note }}</p>
       <div class="chips">
-        <a v-if="link" class="btn sm" :href="link" target="_blank" rel="noopener noreferrer">{{ t('itemNotes.open') }} ↗</a>
+        <SampleLinkChip v-if="isSampleUrl(link)" />
+        <a v-else-if="link" class="btn sm" :href="link" target="_blank" rel="noopener noreferrer">{{ t('itemNotes.open') }} ↗</a>
         <button v-if="canEdit && save" class="btn sm" type="button" @click="start">{{ t('itemNotes.edit') }}</button>
       </div>
     </template>

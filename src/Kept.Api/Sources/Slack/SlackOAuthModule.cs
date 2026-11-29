@@ -122,7 +122,7 @@ public sealed class SlackOAuthModule : IEndpointModule
             }
 
             var now = clock.GetUtcNow();
-            var connection = await db.Connections.FirstOrDefaultAsync(c => c.Provider == SignalProviders.Slack && c.UserId == user.Id, ct);
+            var connection = await db.Connections.FirstOrDefaultAsync(c => c.Provider == SignalProviders.Slack && c.UserId == user.Id && !c.IsSample, ct);
             var display = $"{who.User} · {who.Team}";
             if (connection is null)
             {

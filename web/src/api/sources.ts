@@ -107,6 +107,8 @@ export interface Connection {
   label?: string | null
   /** What comes through it is the person's alone: others see only busy time. */
   private?: boolean
+  /** A sample source ("Try with sample data"): shown with a Sample badge. */
+  sample?: boolean
 }
 
 /** A person's change to their own Google account (its Gmail and Calendar together). */

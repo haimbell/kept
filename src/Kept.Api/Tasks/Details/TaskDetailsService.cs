@@ -238,7 +238,7 @@ public sealed class TaskDetailsService(
     private async Task<string?> TwentyBaseAsync(CancellationToken ct)
     {
         var cipher = await db.Connections.AsNoTracking().Where(c => c.Provider == Providers.Twenty && c.Status != ConnectionStatus.Disconnected)
-            .Select(c => c.CredentialsCiphertext).FirstOrDefaultAsync(ct);
+            .OrderBy(c => c.IsSample).Select(c => c.CredentialsCiphertext).FirstOrDefaultAsync(ct);
         if (cipher is null)
         {
             return null;
@@ -292,7 +292,8 @@ public sealed class TaskDetailsService(
     {
         var stored = Stored(r, "stored");
         var reader = connection is null ? null : readers.FirstOrDefault(x => x.Providers.Contains(connection.Provider));
-        if (reader is null || connection?.CredentialsCiphertext is not { } cipher)
+        // A sample source has nothing live behind it: what it stored is all there is.
+        if (reader is null || connection is { IsSample: true } || connection?.CredentialsCiphertext is not { } cipher)
         {
             // Nothing to read with (Jira, a webhook, a connection without a token): what Kept kept.
             return stored;
@@ -402,12 +403,12 @@ public sealed class TaskDetailsService(
             var connectionId = external.ConnectionId;
             if (external.Provider == Providers.Twenty)
             {
-                connectionId ??= await db.Connections.AsNoTracking().Where(c => c.Provider == Providers.Twenty).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
+                connectionId ??= await db.Connections.AsNoTracking().Where(c => c.Provider == Providers.Twenty).OrderBy(c => c.IsSample).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
             }
             else if (external.Provider == SignalProviders.GitHub && mine && connectionId is null && item.OwnerId is { } owner)
             {
                 // A linked issue: read it with the owner's own GitHub.
-                connectionId = await db.Connections.AsNoTracking().Where(c => c.Provider == SignalProviders.GitHub && c.UserId == owner).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
+                connectionId = await db.Connections.AsNoTracking().Where(c => c.Provider == SignalProviders.GitHub && c.UserId == owner).OrderBy(c => c.IsSample).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
             }
 
             refs.Add(new Ref(new SourceRef(external.Provider, external.ExternalId, external.Provider == SignalProviders.GitHub ? null : external.ExternalId, external.Url,

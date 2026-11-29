@@ -152,7 +152,12 @@ public sealed class SyncService(
         var tasksPoll = false;
 
         var session = new ConnectorSession(protector.Unprotect(connection.CredentialsCiphertext), connection.SyncCursor);
-        switch (connection.Provider)
+        // A sample source: generated items through the same syncs and intake as the real provider.
+        if (connection.IsSample)
+        {
+            await sp.GetRequiredService<Kept.Api.Sample.SampleSync>().SyncAsync(connection, session, ct);
+        }
+        else switch (connection.Provider)
         {
             case Providers.GoogleCalendar:
                 await sp.GetRequiredService<CalendarSync>().SyncAsync(connection, sp.GetRequiredService<GoogleCalendarConnector>(), session, ct);

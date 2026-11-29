@@ -20,6 +20,8 @@ export interface Instance {
   lastSyncAt: string | null
   error: string | null
   today?: SourceStatus['today'] | null
+  /** A sample source: badged Sample. */
+  sample?: boolean
   /** A person's own Google account: the account (email), its label and whether it is Private, all editable. */
   account?: { email: string; label: string | null; private: boolean } | null
 }
@@ -35,6 +37,8 @@ export interface Tile {
   count: number
   /** Under gallery.count: what the instances are called ("inboxes", "workspaces"). */
   countKey: string
+  /** Every instance is a sample source: the tile says Sample. */
+  sample?: boolean
 }
 
 /** The person's own connections of a source, as instances: one per account (a work and a personal Gmail). */
@@ -50,9 +54,10 @@ export function userInstances(row: SourceRow): Instance[] {
       error: a.error,
       today: a.today,
       account: a.label === null && !a.private ? null : { email: a.displayName, label: a.label, private: a.private },
+      sample: !!a.sample,
     }))
   }
-  return [{ id: s.connectionId, name: s.displayName ?? s.name, state: row.state, lastSyncAt: s.lastSyncAt, error: s.error, today: s.today }]
+  return [{ id: s.connectionId, name: s.displayName ?? s.name, state: row.state, lastSyncAt: s.lastSyncAt, error: s.error, today: s.today, sample: !!s.sample }]
 }
 
 /** "Personal · maya@gmail.com": an account's label and address, or just the address. */
@@ -75,7 +80,7 @@ export function stripEntries(sources: SourceStatus[]): StripEntry[] {
       ? s.accounts.map((a) => ({
           key: `${s.provider}:${a.connectionId}`,
           account: a,
-          source: { ...s, connectionId: a.connectionId, displayName: a.displayName, status: a.status, lastSyncAt: a.lastSyncAt, error: a.error, today: a.today },
+          source: { ...s, connectionId: a.connectionId, displayName: a.displayName, status: a.status, lastSyncAt: a.lastSyncAt, error: a.error, today: a.today, sample: !!a.sample },
         }))
       : [{ key: s.provider, source: s, account: s.accounts?.[0] ?? null }],
   )
@@ -91,6 +96,7 @@ export function orgInstances(connections: Connection[], provider: string): Insta
       state: connectionState({ connected: true, status: c.status === 'needsAttention' ? 'needsAttention' : 'active', error: c.lastError }),
       lastSyncAt: c.lastSyncedAt,
       error: c.lastError,
+      sample: !!c.sample,
     }))
 }
 
@@ -130,9 +136,13 @@ export const countKey = (provider: string) => countKeys[provider] ?? 'connection
 export const canAddAnother = (info: Pick<ProviderInfo, 'multiple' | 'connect'>, instances: Instance[]) =>
   !!info.multiple && !!info.connect && instances.length > 0
 
+/** Connected, and only through sample sources. */
+export const isSampleOnly = (instances: Pick<Instance, 'sample'>[]) => instances.length > 0 && instances.every((i) => i.sample)
+
 export function sourceTile(row: SourceRow, instances: Instance[], group: TileGroup): Tile {
   const p = row.info.provider
-  return { key: p, kind: 'source', group, provider: p, state: tileState(instances, row.info.appConfigured === false), count: instances.length, countKey: countKey(p) }
+  return { key: p, kind: 'source', group, provider: p, state: tileState(instances, row.info.appConfigured === false), count: instances.length, countKey: countKey(p),
+    sample: isSampleOnly(instances) }
 }
 
 /** Groups in page order. While an OAuth app is missing, the admin's next step is to set it up, so that group comes first. */

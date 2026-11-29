@@ -5,6 +5,8 @@ import type { SourceContent, TaskPanel } from '../../api/member'
 import { formatSlot } from '../../lib/moveSlots'
 import { formatTime, todayIn } from '../../lib/time'
 import ProviderIcon from '../sources/ProviderIcon.vue'
+import SampleLinkChip from '../sample/SampleLinkChip.vue'
+import { isSampleUrl } from '../../lib/sample'
 
 /**
  * The task panel's detail sections (design: Block): What (each source's own content, read live for the owner),
@@ -63,7 +65,8 @@ const empty = computed(() => !showWhat.value && !client.value && !links.value.le
         <span v-if="src.status === 'failed'" class="error" role="status">{{ t('task.details.whatFailed', { source: nameOf(src.provider) }) }}</span>
         <span v-else-if="src.status === 'stored'" class="muted">{{ t('task.details.whatStored', { source: nameOf(src.provider) }) }}</span>
         <span class="spacer"></span>
-        <a v-if="src.url" :href="src.url" target="_blank" rel="noopener noreferrer">{{ t('task.details.openIn', { source: nameOf(src.provider) }) }} ↗</a>
+        <SampleLinkChip v-if="isSampleUrl(src.url)" />
+        <a v-else-if="src.url" :href="src.url" target="_blank" rel="noopener noreferrer">{{ t('task.details.openIn', { source: nameOf(src.provider) }) }} ↗</a>
       </div>
     </article>
   </section>
@@ -77,13 +80,17 @@ const empty = computed(() => !showWhat.value && !client.value && !links.value.le
       <div v-if="client.ownerName" class="kv"><span class="muted">{{ t('task.details.accountOwner') }}</span><span>{{ client.ownerName }}</span></div>
       <div v-if="client.lastContactAt" class="kv"><span class="muted">{{ t('task.details.lastContact') }}</span><span>{{ when(client.lastContactAt) }}</span></div>
     </div>
-    <a v-if="client.url" class="btn sm" :href="client.url" target="_blank" rel="noopener noreferrer"><ProviderIcon provider="twenty" icon="crm" size="xs" /> {{ t('task.details.openInCrm') }} ↗</a>
+    <SampleLinkChip v-if="isSampleUrl(client.url)" />
+    <a v-else-if="client.url" class="btn sm" :href="client.url" target="_blank" rel="noopener noreferrer"><ProviderIcon provider="twenty" icon="crm" size="xs" /> {{ t('task.details.openInCrm') }} ↗</a>
   </section>
 
   <section v-if="links.length" class="sec" data-section="links">
     <p class="ch">{{ t('task.details.links') }}</p>
     <div class="links">
-      <a v-for="l in links" :key="l.url" class="lk" :href="l.url" target="_blank" rel="noopener noreferrer"><ProviderIcon :provider="l.provider" size="xs" /><span dir="auto">{{ l.label }}</span></a>
+      <template v-for="l in links" :key="l.url">
+        <SampleLinkChip v-if="isSampleUrl(l.url)" :label="l.label" />
+        <a v-else class="lk" :href="l.url" target="_blank" rel="noopener noreferrer"><ProviderIcon :provider="l.provider" size="xs" /><span dir="auto">{{ l.label }}</span></a>
+      </template>
     </div>
   </section>
 

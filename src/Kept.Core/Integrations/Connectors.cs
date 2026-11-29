@@ -23,6 +23,9 @@ public interface ITriggerSource : IConnector
     Task<IReadOnlyList<MailThreadRef>> FindThreadsAsync(ConnectorSession session, IReadOnlyCollection<string> senders, DateTimeOffset since, CancellationToken ct);
 
     Task<IReadOnlyList<MailMessage>> ReadThreadAsync(ConnectorSession session, string threadId, CancellationToken ct);
+
+    /// <summary>The link that opens a thread in the mailbox; null for the provider's default (Gmail).</summary>
+    string? ThreadUrl(string mailbox, string threadId) => null;
 }
 
 /// <summary>The CRM's client list: companies and people, their tier and account owner. Twenty now, HubSpot later.</summary>

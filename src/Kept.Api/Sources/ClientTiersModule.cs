@@ -33,7 +33,7 @@ public sealed class ClientTiersModule : IEndpointModule
             if (!me.IsManager) return Results.Forbid();
             var rules = await db.ClientTierRules.AsNoTracking().OrderBy(r => r.Tier).ThenBy(r => r.Pattern)
                 .Select(r => new ClientTierRuleDto(r.Id, r.Pattern, r.Tier)).ToListAsync(ct);
-            var crm = await db.Connections.AsNoTracking().FirstOrDefaultAsync(c => c.Provider == Providers.Twenty, ct);
+            var crm = await db.Connections.AsNoTracking().Where(c => c.Provider == Providers.Twenty).OrderBy(c => c.IsSample).FirstOrDefaultAsync(ct);
             string? field = null;
             if (crm?.CredentialsCiphertext is { } cipher)
             {
