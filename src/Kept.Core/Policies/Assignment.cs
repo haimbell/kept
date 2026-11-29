@@ -30,7 +30,7 @@ public enum AssignmentReason
 public static class Assignment
 {
     /// <param name="strategy">The policy's strategy.</param>
-    /// <param name="preferred">For named person or CRM owner: the person, in order of preference (the CRM owner, else the recipient).</param>
+    /// <param name="preferred">For named person, CRM owner or recipient: the person, in order of preference (the CRM owner, else the recipient).</param>
     /// <param name="pool">Everyone eligible for round robin, least loaded or by role, in a stable order.</param>
     /// <param name="backupId">The policy's backup owner, else the preferred person's own backup.</param>
     /// <param name="lastAssignedId">The round robin cursor: who got the previous one.</param>
@@ -51,6 +51,8 @@ public static class Assignment
         AssignmentCandidate? chosen = strategy switch
         {
             AssignmentStrategy.NamedPerson or AssignmentStrategy.CrmOwner => preferred.FirstOrDefault(Ok),
+            // Nobody else can answer a message sent to someone: theirs, room or not.
+            AssignmentStrategy.Recipient => preferred.FirstOrDefault(),
             AssignmentStrategy.RoundRobin => RoundRobin(pool.Where(Ok).ToList(), pool, lastAssignedId),
             AssignmentStrategy.LeastLoaded or AssignmentStrategy.ByRole => pool.Where(Ok).OrderBy(c => c.LoadMinutes).ThenBy(c => c.EarliestFinish ?? DateTimeOffset.MaxValue).FirstOrDefault(),
             _ => null,

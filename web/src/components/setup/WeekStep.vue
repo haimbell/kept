@@ -2,10 +2,11 @@
 import { computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Weekday } from '../../api/member'
+import type { ConstantTemplate } from '../../api/templates'
 import { locales, setLocale, type Locale } from '../../i18n'
 import { useSetupWeek } from '../../composables/useSetupWeek'
 import { formatMinutes } from '../../lib/time'
-import { teamLook } from '../../lib/setupWizard'
+import { patternDays, teamLook } from '../../lib/setupWizard'
 import Icon from '../Icon.vue'
 import { currentUser } from '../../session'
 
@@ -34,6 +35,8 @@ const order: Weekday[] = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday'
 const dayName = (d: Weekday, style: 'short' | 'long' = 'short') =>
   new Intl.DateTimeFormat(locale.value, { weekday: style, timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 10, 29 + order.indexOf(d))))
 const days = (list: Weekday[]) => new Intl.ListFormat(locale.value, { style: 'narrow', type: 'unit' }).format(order.filter((d) => list.includes(d)).map((d) => dayName(d)))
+// Template constants land on the person's own working days: follow the days picked above, before they are saved.
+const constantDays = (c: ConstantTemplate) => (c.dayPattern ? patternDays(c.dayPattern, form.days) : c.days)
 const timeZones = computed(() => {
   const all = Intl.supportedValuesOf('timeZone')
   return all.includes(form.timeZone) ? all : [form.timeZone, ...all]
@@ -75,8 +78,8 @@ defineExpose({ save: week.save, template: () => team.value?.key ?? null })
           <label v-for="c in team.constants" :key="c.key" class="chk">
             <input v-model="kept[c.key]" type="checkbox" :name="`constant-${c.key}`" />
             <span><b>{{ c.name }}</b> · <span class="s">{{ c.windowStart && c.windowEnd
-              ? t('setup.wizard.week.constantWindow', { duration: formatMinutes(c.durationMinutes, locale), days: days(c.days), from: c.windowStart, to: c.windowEnd })
-              : t('setup.wizard.week.constantLine', { duration: formatMinutes(c.durationMinutes, locale), days: days(c.days) }) }}</span></span>
+              ? t('setup.wizard.week.constantWindow', { duration: formatMinutes(c.durationMinutes, locale), days: days(constantDays(c)), from: c.windowStart, to: c.windowEnd })
+              : t('setup.wizard.week.constantLine', { duration: formatMinutes(c.durationMinutes, locale), days: days(constantDays(c)) }) }}</span></span>
           </label>
         </fieldset>
         <label v-if="team.policies.length" class="chk"><input v-model="addPolicies" type="checkbox" name="policies" />{{ t('setup.wizard.week.policies') }}</label>

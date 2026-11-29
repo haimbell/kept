@@ -55,7 +55,7 @@ public sealed class PersonWeekModule : IEndpointModule
 
             var days = outcome.Inputs.Days.Select(d => Day(outcome, d, me.Id, load.Current.Days.Single(x => x.Date == d.Date))).ToList();
             var periods = (await db.WorkingHours.AsNoTracking().Where(h => h.UserId == id).Select(h => h.Periods).SingleOrDefaultAsync(ct))
-                          ?? outcome.Inputs.Org.BusinessHours;
+                          ?? outcome.Inputs.Org.Week();
             var teams = await db.Teams.AsNoTracking().Where(t => t.Members.Any(m => m.UserId == id)).OrderBy(t => t.Name)
                 .Select(t => new TeamNameDto(t.Id, t.Name)).ToListAsync(ct);
             var connected = (await loads.ConnectionsAsync([id], ct))[id];

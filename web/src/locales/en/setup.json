@@ -88,7 +88,7 @@
     },
     "ai": {
       "title": "Add your AI key",
-      "lead": "Kept uses AI to triage what comes in from your sources and to write the morning plan. Bring your own key; you pay the provider directly.",
+      "lead": "Kept uses AI to triage what comes in from your sources and to estimate how long it takes. Bring your own key; you pay the provider directly.",
       "budgetLine": "A monthly budget caps the spend: alerts at 80%, and at the limit non-essential AI pauses while planning keeps working.",
       "provider": "Provider",
       "key": "API key",

@@ -13,8 +13,18 @@ public sealed class Organisation
     public required string TimeZone { get; set; }
     public required string DefaultLanguage { get; set; }
 
-    /// <summary>Company hours: the clock for unassigned work and the default for new people.</summary>
-    public List<WorkingPeriod> BusinessHours { get; set; } = WorkingPeriod.DefaultWeek();
+    /// <summary>
+    /// Company hours as saved: the clock for unassigned work and the default for new people. Empty until someone sets
+    /// them (an initial value here would be loaded twice: EF adds the stored periods to it); read them through <see cref="Week"/>.
+    /// </summary>
+    public List<WorkingPeriod> BusinessHours { get; set; } = [];
+
+    /// <summary>
+    /// The company week in use: the hours saved for it, or while they are still Kept's Monday-to-Friday default, the
+    /// usual week where the company is (Asia/Jerusalem → Sunday to Thursday).
+    /// </summary>
+    public List<WorkingPeriod> Week() =>
+        BusinessHours.Count == 0 || WorkingPeriod.IsDefault(BusinessHours) ? WorkingPeriod.DefaultWeek(TimeZone) : BusinessHours;
 
     /// <summary>Default context switch cost, in minutes, when a context has none of its own.</summary>
     public int DefaultSwitchCostMinutes { get; set; } = 10;

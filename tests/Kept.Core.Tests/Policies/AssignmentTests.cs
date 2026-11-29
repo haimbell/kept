@@ -26,6 +26,15 @@ public sealed class AssignmentTests
     }
 
     [Fact]
+    public void The_recipient_keeps_a_message_sent_to_them_even_without_room()
+    {
+        // Only the person messaged or mentioned can answer it: no backup, no unassigned mission.
+        Assert.Equal(new AssignmentDecision(Maya, AssignmentReason.Strategy), Assignment.Decide(AssignmentStrategy.Recipient, [Free(Maya)], [], Free(Dana), null));
+        Assert.Equal(new AssignmentDecision(Maya, AssignmentReason.Strategy), Assignment.Decide(AssignmentStrategy.Recipient, [Full(Maya)], [], Free(Dana), null));
+        Assert.Equal(Maya, Assignment.Decide(AssignmentStrategy.Recipient, [Away(Maya)], [], Free(Dana), null).OwnerId);
+    }
+
+    [Fact]
     public void An_owner_away_hands_it_to_the_backup() =>
         Assert.Equal(new AssignmentDecision(Dana, AssignmentReason.Backup), Assignment.Decide(AssignmentStrategy.NamedPerson, [Away(Maya)], [], Free(Dana), null));
 

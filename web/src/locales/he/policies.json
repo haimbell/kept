@@ -5,6 +5,7 @@
   "summaryDeadline": "מועד אחרון {d}",
   "assignments": {
     "crmOwner": "בעל התיק ב-CRM, אחרת הנמען",
+    "recipient": "מי שקיבל את ההודעה או תויג בה",
     "roundRobin": "סבב",
     "leastLoaded": "העמוס פחות",
     "byRole": "לפי תפקיד",

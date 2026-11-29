@@ -30,7 +30,7 @@ public sealed class WorkingHoursModule : IEndpointModule
             }
 
             var org = await db.Organisations.AsNoTracking().SingleAsync(o => o.Id == me.OrgId, ct);
-            return Results.Ok(new WorkingHoursDto(Dtos(org.BusinessHours.Count > 0 ? org.BusinessHours : WorkingPeriod.DefaultWeek()), true));
+            return Results.Ok(new WorkingHoursDto(Dtos(org.Week()), true));
         }).RequireAuthorization();
 
         app.MapPut("/api/working-hours", async (WorkingHoursRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>

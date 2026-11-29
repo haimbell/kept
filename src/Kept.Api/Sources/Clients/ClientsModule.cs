@@ -103,7 +103,13 @@ public sealed class ClientsModule : IEndpointModule
 
             if (!string.IsNullOrWhiteSpace(tier))
             {
-                filtered = tier == "none" ? filtered.Where(r => r.Tier is null) : filtered.Where(r => r.Tier is not null && ClientTierCatalog.Same(r.Tier, tier));
+                // "any": the exceptions, every client with a tier from any source; "none": the rest.
+                filtered = tier switch
+                {
+                    "none" => filtered.Where(r => r.Tier is null),
+                    "any" => filtered.Where(r => r.Tier is not null),
+                    _ => filtered.Where(r => r.Tier is not null && ClientTierCatalog.Same(r.Tier, tier)),
+                };
             }
 
             var ordered = (untieredFirst ?? false ? filtered.OrderBy(r => r.Tier is null ? 0 : 1) : filtered.OrderBy(_ => 0))
