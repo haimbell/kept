@@ -48,6 +48,8 @@
   "tierFieldDetected": "tier field {field} (found automatically)",
   "noTierField": "no tier field, so tiers are optional",
   "twentyUrl": "Workspace address",
+  "twentyLinkUrl": "Link address (optional)",
+  "twentyLinkHint": "Only if Kept reaches Twenty at a different address than people do, for example an in-cluster service.",
   "twentyKey": "API key",
   "keepKey": "Leave empty to keep the saved key",
   "twentyTierField": "Tier field (optional)",

@@ -249,7 +249,7 @@ public sealed class TwentyDetails(ITwentyClient twenty) : ISourceDetails
         Add("linkedin", Path(r, "linkedinLink", "primaryLinkUrl"));
         var name = Str(r, "name") ?? source.Title;
         return new SourceContentDto(source.Provider, "company", "live", name, null, null, null, null,
-            TwentyLinks.Company(settings.BaseUrl, source.ExternalId), Fields: fields);
+            settings.RecordUrl("company", source.ExternalId), Fields: fields);
     }
 
     private async Task<SourceContentDto?> TaskAsync(SourceRef source, TwentySettings settings, string id, CancellationToken ct)

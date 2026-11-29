@@ -18,6 +18,7 @@ import AppTile from '../../components/sources/AppTile.vue'
 import ConnectorAppCard from '../../components/sources/ConnectorAppCard.vue'
 import SideDrawer from '../../components/sources/SideDrawer.vue'
 import SourcePanel from '../../components/sources/SourcePanel.vue'
+import TwentyForm from '../../components/sources/TwentyForm.vue'
 import { providerIcon, useProviders } from '../../composables/useProviders'
 import { twentyTasksLine, ago, sourceRows, stateChip, type SourceRow } from '../../lib/connections'
 import { accountName, countKey, groupOrder, orgInstances, sourceTile, tileChip, tileState, twentyKeysUrl, userInstances, type Instance, type Tile, callbackOutcome, scopeGroups } from '../../lib/gallery'
@@ -230,7 +231,7 @@ const revokeClient = (c: ConnectedClient) =>
 // The real CRM first; a sample one beside it is offered for removal.
 const twentyConnection = computed(() => orgConnections.value.find((c) => c.provider === 'twenty' && !c.sample) ?? orgConnections.value.find((c) => c.provider === 'twenty') ?? null)
 const twentySampleBeside = computed(() => !twentyConnection.value?.sample && orgConnections.value.some((c) => c.provider === 'twenty' && c.sample))
-const twenty = ref<TwentyInput>({ baseUrl: 'https://api.twenty.com', apiKey: '', tierField: '' })
+const twenty = ref<TwentyInput>({ baseUrl: 'https://api.twenty.com', linkUrl: '', apiKey: '', tierField: '' })
 const twentyOpen = ref(false)
 const twentyErrors = ref<Record<string, string[]>>({})
 const twentyKeys = computed(() => twentyKeysUrl(twentyOpen.value ? twenty.value.baseUrl : twentyConnection.value?.twenty?.baseUrl))
@@ -254,7 +255,7 @@ const toggleTwentyTasks = () =>
 function editTwenty() {
   // Connecting the real CRM beside the sample one starts from a blank form.
   const s = twentyConnection.value?.sample ? null : twentyConnection.value?.twenty
-  twenty.value = { baseUrl: s?.baseUrl ?? 'https://api.twenty.com', apiKey: '', tierField: s?.tierField ?? '', tierMap: s?.tierMap ?? null }
+  twenty.value = { baseUrl: s?.baseUrl ?? 'https://api.twenty.com', linkUrl: s?.linkUrl ?? '', apiKey: '', tierField: s?.tierField ?? '', tierMap: s?.tierMap ?? null }
   twentyErrors.value = {}
   twentyOpen.value = true
 }
@@ -441,12 +442,7 @@ async function copy(text: string) {
               <a class="key-link" :href="twentyKeys" target="_blank" rel="noopener noreferrer">{{ t('gallery.twentyKeyLink') }}</a>
             </li>
           </ol>
-          <form v-if="twentyOpen" class="mini" @submit.prevent="saveTwenty">
-            <label class="field">{{ t('connections.twentyUrl') }}<input v-model="twenty.baseUrl" type="url" required dir="ltr" /><small v-if="twentyErrors.baseUrl" class="error">{{ twentyErrors.baseUrl[0] }}</small></label>
-            <label class="field">{{ t('connections.twentyKey') }}<input v-model="twenty.apiKey" type="password" autocomplete="off" dir="ltr" :placeholder="twentyConnection && !twentyConnection.sample ? t('connections.keepKey') : ''" /><small v-if="twentyErrors.apiKey" class="error">{{ twentyErrors.apiKey[0] }}</small></label>
-            <label class="field">{{ t('connections.twentyTierField') }}<input v-model="twenty.tierField" dir="ltr" :placeholder="t('connections.twentyTierAuto')" /><small class="s">{{ t('connections.twentyTierHint') }}</small><small v-if="twentyErrors.tierField" class="error">{{ twentyErrors.tierField[0] }}</small></label>
-            <div class="acts"><button class="btn" type="button" @click="twentyOpen = false">{{ t('connections.cancel') }}</button><button class="btn pri" type="submit" :disabled="busy === 'twenty'">{{ t('connections.save') }}</button></div>
-          </form>
+          <TwentyForm v-if="twentyOpen" v-model="twenty" :keep-key="!!twentyConnection && !twentyConnection.sample" :busy="busy === 'twenty'" :errors="twentyErrors" @save="saveTwenty" @cancel="twentyOpen = false" />
           <div v-else class="acts"><button class="btn pri" type="button" @click="editTwenty">{{ t('connections.connect') }}</button></div>
         </section>
         <section v-if="currentRow?.info.reads.length" class="block reads">
@@ -503,8 +499,6 @@ async function copy(text: string) {
 .block .ch { margin: 0; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .err { color: var(--error); margin: 0; overflow-wrap: anywhere; }
-.mini { display: flex; flex-direction: column; gap: 10px; }
-.field input { inline-size: 100%; box-sizing: border-box; }
 .code-row { display: flex; gap: 6px; align-items: center; min-inline-size: 0; }
 .code-row .code { flex: 1 1 auto; min-inline-size: 0; }
 .steps { margin: 0; padding-inline-start: 20px; font-size: 13px; }

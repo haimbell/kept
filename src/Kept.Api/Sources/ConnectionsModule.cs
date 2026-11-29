@@ -35,10 +35,12 @@ public sealed record ConnectionDto(
 public sealed record ConnectionUpdate(string? Label = null, bool? Private = null);
 
 /// <summary>Twenty's settings for the admin; the API key is never sent back.</summary>
+/// <param name="BaseUrl">Where Kept calls Twenty's API.</param>
 /// <param name="TierField">The field the admin chose; null when Kept detects it.</param>
 /// <param name="DetectedTierField">What the last sync detected while <paramref name="TierField"/> is null; null when the CRM has no tier field.</param>
 /// <param name="Tasks">Whether Twenty tasks become work in Kept, and what the last read found.</param>
-public sealed record TwentySettingsDto(string BaseUrl, string? TierField, IReadOnlyDictionary<string, string>? TierMap, string? DetectedTierField, TwentyTasksDto Tasks);
+/// <param name="LinkUrl">Where people open Twenty, when it differs from <paramref name="BaseUrl"/>; null when links follow it.</param>
+public sealed record TwentySettingsDto(string BaseUrl, string? TierField, IReadOnlyDictionary<string, string>? TierMap, string? DetectedTierField, TwentyTasksDto Tasks, string? LinkUrl);
 
 /// <summary>Twenty tasks for the admin. The counts are null until tasks were read (or while tasks are off).</summary>
 /// <param name="Open">Open tasks found in the workspace, assigned or not.</param>
@@ -63,7 +65,8 @@ public sealed record ConnectionsDto(
     IReadOnlyList<PersonSourcesDto> People);
 
 /// <param name="Tasks">Tasks on or off; null keeps what was set (on for a new connection).</param>
-public sealed record TwentyInput(string? BaseUrl, string? ApiKey, string? TierField, Dictionary<string, string>? TierMap, bool? Tasks = null);
+/// <param name="LinkUrl">Optional: where people open Twenty, when Kept reaches it at another address. Empty: links follow <paramref name="BaseUrl"/>.</param>
+public sealed record TwentyInput(string? BaseUrl, string? ApiKey, string? TierField, Dictionary<string, string>? TierMap, bool? Tasks = null, string? LinkUrl = null);
 
 /// <summary>
 /// <c>/api/connections</c>: the person's own connections (calendar, mailbox), the org's (CRM, shared inbox,
@@ -209,6 +212,9 @@ public sealed class ConnectionsModule : IEndpointModule
             var errors = new Dictionary<string, string[]>();
             var baseUrl = input.BaseUrl?.Trim().TrimEnd('/') ?? "";
             if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http")) errors["baseUrl"] = ["Use the workspace's address, e.g. https://api.twenty.com."];
+            // Optional: empty means links open at the API's address.
+            var linkUrl = string.IsNullOrWhiteSpace(input.LinkUrl) ? null : input.LinkUrl.Trim().TrimEnd('/');
+            if (linkUrl is not null && (!Uri.TryCreate(linkUrl, UriKind.Absolute, out var link) || link.Scheme is not ("https" or "http"))) errors["linkUrl"] = ["Use the address people open Twenty at, e.g. https://crm.example.com, or leave it empty."];
             var apiKey = string.IsNullOrWhiteSpace(input.ApiKey) ? previous?.ApiKey : input.ApiKey.Trim();
             if (string.IsNullOrEmpty(apiKey)) errors["apiKey"] = ["Paste an API key from Twenty's settings."];
             // Optional: empty means "detect it", and a CRM with no tier field is fine.
@@ -217,7 +223,7 @@ public sealed class ConnectionsModule : IEndpointModule
             if (errors.Count > 0) return Results.ValidationProblem(errors);
 
             var settings = new TwentySettings(baseUrl, apiKey!, tierField, input.TierMap is { Count: > 0 } map ? map : null, previous?.DetectedTierField,
-                input.Tasks ?? previous?.TasksEnabled ?? true);
+                input.Tasks ?? previous?.TasksEnabled ?? true, linkUrl);
             if (existing is null)
             {
                 existing = new Connection { Provider = Providers.Twenty, Scope = ConnectionScope.Org, ConnectedById = me.Id, DisplayName = "Twenty CRM", ConnectedAt = clock.GetUtcNow() };
@@ -274,6 +280,7 @@ public sealed class ConnectionsModule : IEndpointModule
         var tasks = s.TasksEnabled
             ? new TwentyTasksDto(true, state.OpenTasks, state.AssignedTasks, state.TasksAt, state.TasksError)
             : new TwentyTasksDto(false, null, null, null, null);
-        return new TwentySettingsDto(s.BaseUrl, string.IsNullOrWhiteSpace(s.TierField) ? null : s.TierField, s.TierMap, string.IsNullOrWhiteSpace(s.TierField) ? s.DetectedTierField : null, tasks);
+        return new TwentySettingsDto(s.BaseUrl, string.IsNullOrWhiteSpace(s.TierField) ? null : s.TierField, s.TierMap, string.IsNullOrWhiteSpace(s.TierField) ? s.DetectedTierField : null, tasks,
+            string.IsNullOrWhiteSpace(s.LinkUrl) ? null : s.LinkUrl);
     }
 }

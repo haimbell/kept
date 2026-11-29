@@ -59,7 +59,7 @@ public sealed class TaskDetailsService(
         var threads = item.TriggerEventId is { } t2
             ? await db.TriggerThreads.AsNoTracking().Where(t => t.TriggerEventId == t2 && !hidden.Contains(t.ConnectionId)).OrderBy(t => t.LastInboundAt).ToListAsync(ct)
             : [];
-        var twentyBase = await TwentyBaseAsync(ct);
+        var twentyApp = await TwentyAppUrlAsync(ct);
 
         // Links: every place it lives, once each.
         var links = new List<TaskLinkDto>();
@@ -116,7 +116,7 @@ public sealed class TaskDetailsService(
                 company?.Name ?? match?.Company ?? domain ?? "",
                 domain, tier, source, ownerName,
                 await LastContactAsync(company, domain, hidden, ct),
-                company is not null && (twentyBase ?? await LinkedTwentyBaseAsync(ct)) is { } crmBase ? TwentyLinks.Company(crmBase, company.ExternalId) : null,
+                company is not null && (twentyApp ?? await LinkedTwentyAppUrlAsync(ct)) is { } crmApp ? TwentyLinks.Record(crmApp, "company", company.ExternalId) : null,
                 sender.Email is { } c ? (sender.Name is { Length: > 0 } n ? $"{n} <{c}>" : c) : null);
             if (client.Url is { } crmUrl)
             {
@@ -228,14 +228,15 @@ public sealed class TaskDetailsService(
     /// Without a readable key (a demo, a key that can't be decrypted), the address from a Twenty record a task already
     /// links to: "https://crm.example.com/object/company/…" gives "https://crm.example.com".
     /// </summary>
-    private async Task<string?> LinkedTwentyBaseAsync(CancellationToken ct)
+    private async Task<string?> LinkedTwentyAppUrlAsync(CancellationToken ct)
     {
         var url = await db.ExternalItems.AsNoTracking().Where(e => e.Provider == Providers.Twenty).Select(e => e.Url).FirstOrDefaultAsync(ct);
         var at = url?.IndexOf("/object/", StringComparison.Ordinal) ?? -1;
         return at > 0 ? url![..at] : null;
     }
 
-    private async Task<string?> TwentyBaseAsync(CancellationToken ct)
+    /// <summary>Where the connected Twenty opens for people (<see cref="TwentySettings.AppUrl"/>); null without a readable connection.</summary>
+    private async Task<string?> TwentyAppUrlAsync(CancellationToken ct)
     {
         var cipher = await db.Connections.AsNoTracking().Where(c => c.Provider == Providers.Twenty && c.Status != ConnectionStatus.Disconnected)
             .OrderBy(c => c.IsSample).Select(c => c.CredentialsCiphertext).FirstOrDefaultAsync(ct);
@@ -246,7 +247,7 @@ public sealed class TaskDetailsService(
 
         try
         {
-            return TwentySettings.FromJson(protector.Unprotect(cipher)).BaseUrl;
+            return TwentySettings.FromJson(protector.Unprotect(cipher)).AppUrl;
         }
         catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException)
         {

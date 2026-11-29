@@ -14,27 +14,11 @@ public interface ITwentyClient
     Task<JsonElement?> GetAsync(TwentySettings settings, string objectName, string id, CancellationToken ct) => Task.FromResult<JsonElement?>(null);
 }
 
-/// <summary>Links people open in Twenty (not the API).</summary>
+/// <summary>Links people open in Twenty (not the API). The app address comes from <see cref="TwentySettings.AppUrl"/>.</summary>
 public static class TwentyLinks
 {
-    /// <summary>
-    /// The app address for a workspace's API root: Twenty Cloud's API (api.twenty.com) is served from app.twenty.com;
-    /// a self-hosted workspace serves both from the same address.
-    /// </summary>
-    public static string AppBase(string apiBase)
-    {
-        var trimmed = apiBase.TrimEnd('/');
-        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)) return trimmed;
-        var host = uri.Host.StartsWith("api.", StringComparison.OrdinalIgnoreCase) && uri.Host.EndsWith("twenty.com", StringComparison.OrdinalIgnoreCase)
-            ? "app." + uri.Host[4..]
-            : uri.Host;
-        return new UriBuilder(uri.Scheme, host, uri.IsDefaultPort ? -1 : uri.Port).Uri.ToString().TrimEnd('/');
-    }
-
-    /// <summary>"https://app.twenty.com/object/company/{id}".</summary>
-    public static string Company(string apiBase, string id) => $"{AppBase(apiBase)}/object/company/{Uri.EscapeDataString(id)}";
-
-    public static string Person(string apiBase, string id) => $"{AppBase(apiBase)}/object/person/{Uri.EscapeDataString(id)}";
+    /// <summary>The link to one record in Twenty's app: {app}/object/{object}/{id} ("task", "company").</summary>
+    public static string Record(string appUrl, string objectNameSingular, string id) => $"{appUrl.TrimEnd('/')}/object/{objectNameSingular}/{Uri.EscapeDataString(id)}";
 }
 
 /// <summary>Each record is raw JSON, so the configured tier field can be any field, custom ones included.</summary>
@@ -49,8 +33,12 @@ public sealed record TwentyPage(IReadOnlyList<JsonElement> Records, string? Next
 /// <param name="TierMap">Optional mapping from the field's raw values to Kept tier names ("KEY_ACCOUNT" → "Key account").</param>
 /// <param name="DetectedTierField">What the last sync found when <paramref name="TierField"/> is null; null when nothing looked like a tier.</param>
 /// <param name="TasksEnabled">Twenty tasks assigned to people in Kept become their work. On unless an admin turns it off.</param>
+/// <param name="LinkUrl">
+/// Where people open Twenty, when Kept calls it at another address (an in-cluster service behind a public host). Null:
+/// links follow <paramref name="BaseUrl"/>.
+/// </param>
 public sealed record TwentySettings(string BaseUrl, string ApiKey, string? TierField, IReadOnlyDictionary<string, string>? TierMap, string? DetectedTierField = null,
-    bool TasksEnabled = true)
+    bool TasksEnabled = true, string? LinkUrl = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -59,17 +47,18 @@ public sealed record TwentySettings(string BaseUrl, string ApiKey, string? TierF
     public string? EffectiveTierField => string.IsNullOrWhiteSpace(TierField) ? DetectedTierField : TierField;
 
     /// <summary>
-    /// Where records open in Twenty's app. Self-hosted, the app and the API share one address; Twenty Cloud's API at
-    /// api.twenty.com serves app.twenty.com, which sends a signed-in person on to their workspace.
+    /// Where records open in Twenty's app: the link address when one is set. Otherwise, self-hosted, the app and the API
+    /// share one address; Twenty Cloud's API at api.twenty.com serves app.twenty.com, which sends a signed-in person on
+    /// to their workspace.
     /// </summary>
     [JsonIgnore]
     public string AppUrl =>
-        Uri.TryCreate(BaseUrl, UriKind.Absolute, out var uri) && uri.Host.Equals("api.twenty.com", StringComparison.OrdinalIgnoreCase)
-            ? "https://app.twenty.com"
-            : BaseUrl.TrimEnd('/');
+        !string.IsNullOrWhiteSpace(LinkUrl) ? LinkUrl.Trim().TrimEnd('/')
+        : Uri.TryCreate(BaseUrl, UriKind.Absolute, out var uri) && uri.Host.Equals("api.twenty.com", StringComparison.OrdinalIgnoreCase) ? "https://app.twenty.com"
+        : BaseUrl.TrimEnd('/');
 
     /// <summary>The link to one record in Twenty's app: {app}/object/{object}/{id} ("task", "company").</summary>
-    public string RecordUrl(string objectNameSingular, string id) => $"{AppUrl}/object/{objectNameSingular}/{Uri.EscapeDataString(id)}";
+    public string RecordUrl(string objectNameSingular, string id) => TwentyLinks.Record(AppUrl, objectNameSingular, id);
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
