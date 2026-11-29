@@ -18,7 +18,8 @@ namespace Kept.Api.Sources.Confluence;
 
 /// <param name="Consent">The person agreed to what Kept reads (tasks assigned to them, mentions, comments addressed to them).</param>
 /// <param name="Site">Optional: the site's address or host ("acme.atlassian.net") when the account has several.</param>
-public sealed record ConfluenceStartRequest(bool Consent, string? Site);
+/// <param name="ReturnTo">Where the callback sends the browser back to; see <see cref="OAuthReturn"/>.</param>
+public sealed record ConfluenceStartRequest(bool Consent, string? Site, string? ReturnTo = null);
 
 public sealed record ConfluenceSiteRequest(string? SiteId);
 
@@ -40,9 +41,8 @@ public sealed class ConfluenceOAuthModule : IEndpointModule
     public const string CallbackPath = "/api/connections/confluence/callback";
     private const string NonceCookie = "kept.confluence";
     private const string Purpose = "kept.confluence-oauth";
-    private const string Back = "/settings/connections";
 
-    private sealed record OAuthState(Guid UserId, Guid OrgId, string? Site, string Nonce);
+    private sealed record OAuthState(Guid UserId, Guid OrgId, string? Site, string Nonce, string? ReturnTo = null);
 
     public void Map(IEndpointRouteBuilder app)
     {
@@ -67,7 +67,7 @@ public sealed class ConfluenceOAuthModule : IEndpointModule
 
             var nonce = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
             var state = protection.CreateProtector(Purpose).ToTimeLimitedDataProtector()
-                .Protect(JsonSerializer.Serialize(new OAuthState(me.Id, me.OrgId, request.Site?.Trim(), nonce)), TimeSpan.FromMinutes(15));
+                .Protect(JsonSerializer.Serialize(new OAuthState(me.Id, me.OrgId, request.Site?.Trim(), nonce, OAuthReturn.Resolve(request.ReturnTo))), TimeSpan.FromMinutes(15));
             // Lax: Atlassian's redirect back is a top-level navigation from another site, which Strict cookies skip.
             http.Response.Cookies.Append(NonceCookie, nonce, new CookieOptions
             {
@@ -95,18 +95,19 @@ public sealed class ConfluenceOAuthModule : IEndpointModule
                 s = null;
             }
 
+            var back = s?.ReturnTo;
             var nonce = http.Request.Cookies[NonceCookie];
             http.Response.Cookies.Delete(NonceCookie, new CookieOptions { Path = CallbackPath });
             if (s is null || nonce is null || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(nonce), Encoding.ASCII.GetBytes(s.Nonce)))
             {
-                return Results.Redirect($"{Back}?confluence=invalid");
+                return Results.Redirect(OAuthReturn.To(back, "confluence=invalid"));
             }
 
-            if (error is not null || code is null) return Results.Redirect($"{Back}?confluence=denied");
+            if (error is not null || code is null) return Results.Redirect(OAuthReturn.To(back, "confluence=denied"));
 
             using var _ = currentOrg.Use(s.OrgId);
             var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == s.UserId && u.OrgId == s.OrgId, ct);
-            if (user is null) return Results.Redirect($"{Back}?confluence=invalid");
+            if (user is null) return Results.Redirect(OAuthReturn.To(back, "confluence=invalid"));
 
             AtlassianToken token;
             AtlassianAccount account;
@@ -119,22 +120,22 @@ public sealed class ConfluenceOAuthModule : IEndpointModule
             }
             catch (Exception e) when (e is AtlassianAuthException or AtlassianRateLimitedException or HttpRequestException)
             {
-                return Results.Redirect($"{Back}?confluence=failed");
+                return Results.Redirect(OAuthReturn.To(back, "confluence=failed"));
             }
 
             var granted = token.Scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (AtlassianScopes.Required.Any(x => !granted.Contains(x)))
             {
                 // A permission was left out on Atlassian's screen: nothing is stored.
-                return Results.Redirect($"{Back}?confluence=scope");
+                return Results.Redirect(OAuthReturn.To(back, "confluence=scope"));
             }
 
-            if (sites.Count == 0) return Results.Redirect($"{Back}?confluence=noSite");
+            if (sites.Count == 0) return Results.Redirect(OAuthReturn.To(back, "confluence=noSite"));
 
             var connection = await db.Connections.FirstOrDefaultAsync(c => c.Provider == SignalProviders.Confluence && c.Scope == ConnectionScope.User && c.UserId == user.Id, ct);
             var previous = connection?.CredentialsCiphertext is { } cipher ? ConfluenceCredentials.FromJson(secrets.Unprotect(cipher)) : null;
             var refresh = token.RefreshToken ?? (previous?.AccountId == account.AccountId ? previous.RefreshToken : null);
-            if (refresh is null) return Results.Redirect($"{Back}?confluence=failed");
+            if (refresh is null) return Results.Redirect(OAuthReturn.To(back, "confluence=failed"));
 
             var site = PickSite(sites, s.Site) ?? (sites.Count == 1 ? sites[0] : null)
                        ?? (previous?.AccountId == account.AccountId ? sites.FirstOrDefault(x => x.Id == previous.SiteId) : null);
@@ -167,13 +168,13 @@ public sealed class ConfluenceOAuthModule : IEndpointModule
                 // Several sites: nothing is read until the person picks one.
                 connection.Status = ConnectionStatus.NeedsAttention;
                 await db.SaveChangesAsync(ct);
-                return Results.Redirect($"{Back}?confluence=pickSite");
+                return Results.Redirect(OAuthReturn.To(back, "confluence=pickSite"));
             }
 
             connection.Status = ConnectionStatus.Active;
             await ConnectionsModule.Schedule(db, connection.Id, now, ct);
             await db.SaveChangesAsync(ct);
-            return Results.Redirect($"{Back}?connected={SignalProviders.Confluence}");
+            return Results.Redirect(OAuthReturn.To(back, $"connected={SignalProviders.Confluence}"));
         }).AllowAnonymous();
 
         app.MapPut("/api/connections/confluence/site", async (ConfluenceSiteRequest request, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db,
