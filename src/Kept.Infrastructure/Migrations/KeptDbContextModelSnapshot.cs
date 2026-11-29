@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129035831_ConnectorApps";
+    public override string LastMigrationId => "20261129043710_M3ClientTiers";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2477,6 +2477,87 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Kept.Core.Policies.ClientTier", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Colour")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("colour");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("name");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<int>("Position")
+                    .HasColumnType("integer")
+                    .HasColumnName("position");
+
+                b.HasKey("Id")
+                    .HasName("pk_client_tiers");
+
+                b.HasIndex("OrgId", "Name")
+                    .IsUnique()
+                    .HasDatabaseName("ix_client_tiers_org_id_name");
+
+                b.ToTable("client_tiers");
+            });
+
+        modelBuilder.Entity("Kept.Core.Policies.ClientTierAssignment", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("CompanyExternalId")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("company_external_id");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<DateTimeOffset>("SetAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("set_at");
+
+                b.Property<Guid?>("SetByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("set_by_user_id");
+
+                b.Property<string>("Tier")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("tier");
+
+                b.HasKey("Id")
+                    .HasName("pk_client_tier_assignments");
+
+                b.HasIndex("SetByUserId")
+                    .HasDatabaseName("ix_client_tier_assignments_set_by_user_id");
+
+                b.HasIndex("OrgId", "CompanyExternalId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_client_tier_assignments_org_id_company_external_id");
+
+                b.ToTable("client_tier_assignments");
+            });
+
         modelBuilder.Entity("Kept.Core.Policies.ClientTierRule", b =>
             {
                 b.Property<Guid>("Id")
@@ -4105,6 +4186,32 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("TriggerEventId")
                     .OnDelete(DeleteBehavior.SetNull)
                     .HasConstraintName("fk_work_items_trigger_events_trigger_event_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Policies.ClientTier", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_client_tiers_organisations_org_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Policies.ClientTierAssignment", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_client_tier_assignments_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("SetByUserId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_client_tier_assignments_asp_net_users_set_by_user_id");
             });
 
         modelBuilder.Entity("Kept.Core.Policies.ClientTierRule", b =>

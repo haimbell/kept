@@ -3,8 +3,8 @@ using Kept.Core.Organisations;
 namespace Kept.Core.Policies;
 
 /// <summary>
-/// Maps a sender to a client tier: a domain ("brightpath.com", subdomains included) or an exact email.
-/// If <see cref="CrmOverrideField"/> is set and the CRM has a value in that field for the sender, the CRM wins.
+/// Maps a sender to a client tier: a domain ("brightpath.com", subdomains included) or an exact email. The fallback:
+/// a tier chosen in Kept for the sender's CRM company wins, then the CRM's tier field, then these rules.
 /// </summary>
 public sealed class ClientTierRule : IOrgScoped
 {
@@ -18,13 +18,32 @@ public sealed class ClientTierRule : IOrgScoped
 public static class ClientTiers
 {
     /// <summary>The tier for a sender: an exact email rule beats a domain rule; a longer domain beats a shorter one.</summary>
-    public static string? Resolve(string email, IEnumerable<ClientTierRule> rules, string? crmTier = null)
+    public static string? Resolve(string email, IEnumerable<ClientTierRule> rules, string? crmTier = null) =>
+        Resolve(email, rules, crmTier, keptTier: null).Tier;
+
+    /// <summary>
+    /// The tier and where it came from: a pick in Kept for the sender's company, else the CRM's tier field, else the
+    /// most specific rule. An explicit choice beats a synced field, and a synced field beats a pattern.
+    /// </summary>
+    public static (string? Tier, TierSource Source) Resolve(string email, IEnumerable<ClientTierRule> rules, string? crmTier, string? keptTier)
     {
-        if (!string.IsNullOrWhiteSpace(crmTier))
+        if (!string.IsNullOrWhiteSpace(keptTier))
         {
-            return crmTier;
+            return (keptTier, TierSource.Kept);
         }
 
+        if (!string.IsNullOrWhiteSpace(crmTier))
+        {
+            return (crmTier, TierSource.Crm);
+        }
+
+        var rule = RuleTier(email, rules);
+        return (rule, rule is null ? TierSource.None : TierSource.Rule);
+    }
+
+    /// <summary>The most specific rule's tier for a sender, or null.</summary>
+    public static string? RuleTier(string email, IEnumerable<ClientTierRule> rules)
+    {
         var address = email.Trim().ToLowerInvariant();
         var at = address.LastIndexOf('@');
         if (at < 0)
