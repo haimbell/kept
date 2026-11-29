@@ -97,7 +97,10 @@ export interface Connection {
   lastError: string | null
   /** tierField: the admin's pick, null when Kept detects it (detectedTierField; null there too: the CRM has none). */
   twenty: {
+    /** Where Kept calls Twenty's API. */
     baseUrl: string
+    /** Where people open Twenty, when it differs from baseUrl; null: links follow baseUrl. */
+    linkUrl: string | null
     tierField: string | null
     tierMap: Record<string, string> | null
     detectedTierField: string | null
@@ -153,6 +156,8 @@ export interface ConnectionsResponse {
 
 export interface TwentyInput {
   baseUrl: string
+  /** Optional: where people open Twenty, when Kept reaches it at another address. Empty: links follow baseUrl. */
+  linkUrl?: string | null
   apiKey?: string
   /** Empty: Kept finds it, and a CRM without one is fine. */
   tierField?: string | null

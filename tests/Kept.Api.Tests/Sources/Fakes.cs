@@ -127,9 +127,13 @@ internal sealed class FakeTwenty : ITwentyClient
     public Dictionary<string, List<string>> Records { get; } = [];
     public List<string> ApiKeysUsed { get; } = [];
 
+    /// <summary>The API address each call went to.</summary>
+    public ConcurrentQueue<string> BaseUrlsUsed { get; } = new();
+
     public Task<JsonElement?> GetAsync(TwentySettings settings, string objectName, string id, CancellationToken ct)
     {
         ApiKeysUsed.Add(settings.ApiKey);
+        BaseUrlsUsed.Enqueue(settings.BaseUrl);
         var hit = Records.GetValueOrDefault(objectName, []).Select(json => JsonDocument.Parse(json).RootElement.Clone())
             .FirstOrDefault(r => r.TryGetProperty("id", out var v) && v.GetString() == id);
         return Task.FromResult<JsonElement?>(hit.ValueKind == JsonValueKind.Undefined ? null : hit);
@@ -141,6 +145,7 @@ internal sealed class FakeTwenty : ITwentyClient
     public Task<TwentyPage> ListAsync(TwentySettings settings, string objectName, string? cursor, CancellationToken ct, string? query = null)
     {
         ApiKeysUsed.Add(settings.ApiKey);
+        BaseUrlsUsed.Enqueue(settings.BaseUrl);
         Calls.Enqueue((objectName, query));
         var records = Records.GetValueOrDefault(objectName, []).Select(json => JsonDocument.Parse(json).RootElement.Clone()).ToList();
         return Task.FromResult(new TwentyPage(records, null));
