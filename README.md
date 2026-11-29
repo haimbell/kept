@@ -43,7 +43,7 @@ Images are published to `ghcr.io/haimbell/kept`: `:main` follows main, and relea
 
 Work comes into Kept from the tools people already use. Each person connects their own accounts (calendar, mailbox, chat, docs) under **Settings → Connections**, after a consent screen that says exactly what Kept reads. Managers see who connected, never what Kept read. An admin sets up each OAuth app once and connects the org-level sources (CRM, shared inboxes, webhooks).
 
-**Connector apps** (the Google Cloud OAuth client, the Slack app and the Atlassian app) are set up in the web app: **Settings → Connections → Connector apps**. Each card shows the redirect URL (and, for Slack, the Events request URL) to copy into the provider's console, the scopes to add and short steps; paste the client ID and secret(s) and save. People can connect straight away, with no restart. Secrets are encrypted at rest with the server's Data Protection keys and never shown again; leave a secret empty to keep the saved one.
+**Connector apps** (the Google Cloud OAuth client, the Slack app and the Atlassian app) are set up in the web app: **Settings → Connections → Apps to set up**. Each install registers its own apps, so tokens never leave it. Open an app's tile and Kept walks you through it: for Slack, one link opens Slack with Kept's settings already filled in; for Google and Atlassian, numbered steps with direct links to each console page. Every value to paste (redirect URL, scopes, app name, Events request URL) is computed from the address Kept is reached at and has a copy button. Paste the client ID and secret(s), save, and **Check** confirms the app is ready. People can connect straight away, with no restart. The manual steps below are the same flow, for reference. Secrets are encrypted at rest with the server's Data Protection keys and never shown again; leave a secret empty to keep the saved one.
 
 The env vars below (`GOOGLE_*`, `SLACK_*`, `ATLASSIAN_*`, or the Helm `google.*`, `slack.*`, `atlassian.*` values) are **optional overrides**. A field set in the environment wins over the saved one and shows as "Set by environment", read-only, in the web app. Redirect URIs are derived from the address Kept is reached at unless you set `*_REDIRECT_URI`.
 
@@ -53,14 +53,16 @@ The background runner syncs every connection: `Sources__RunnerEnabled` (default 
 
 Google Calendar and Gmail; each person connects their own.
 
-1. In the Google Cloud console, create or pick a project.
-2. Under **APIs & Services → Library**, enable the **Google Calendar API** and the **Gmail API**.
+**Settings → Connections → Apps to set up → Google Cloud OAuth client** walks you through this in about five minutes, with a direct link for each step and the redirect URI to copy. The manual steps, for reference:
+
+1. In the Google Cloud console, create or pick a project (https://console.cloud.google.com/projectcreate).
+2. Under **APIs & Services → Library**, enable the **Google Calendar API** (https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and the **Gmail API** (https://console.cloud.google.com/apis/library/gmail.googleapis.com).
 3. Set up the **OAuth consent screen**:
    - User type **Internal** for a Workspace org. **External** works too, but then add test users while the app is in testing.
    - Add the scopes `openid`, `email`, `https://www.googleapis.com/auth/calendar.events.readonly` and `https://www.googleapis.com/auth/gmail.readonly`.
    - `gmail.readonly` is a *restricted* scope: an External app in production needs Google's verification. Internal apps don't.
-4. Under **Credentials → Create credentials → OAuth client ID**, choose **Web application** and add the authorised redirect URI `https://<your Kept host>/api/connections/google/callback` (for local use, also `http://localhost:8080/api/connections/google/callback`).
-5. In Kept, open **Settings → Connections → Connector apps → Google Cloud OAuth client** and paste the client ID and secret. Or, as an override, set them on the server:
+4. Under **Credentials → Create credentials → OAuth client ID** (https://console.cloud.google.com/apis/credentials/oauthclient), choose **Web application** and add the authorised redirect URI `https://<your Kept host>/api/connections/google/callback` (for local use, also `http://localhost:8080/api/connections/google/callback`).
+5. In Kept, open **Settings → Connections → Apps to set up → Google Cloud OAuth client** and paste the client ID and secret. Or, as an override, set them on the server:
    - Compose: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and, when the public URL differs from what Kept sees, `GOOGLE_REDIRECT_URI` in `.env`.
    - Helm: `google.clientId`, either `google.clientSecret` or `google.existingSecret` plus `google.key`, and `google.redirectUri`.
    - Anything else: `Google__ClientId`, `Google__ClientSecret`, `Google__RedirectUri`.
@@ -74,13 +76,15 @@ Kept reads Gmail with `format=metadata` and only fetches threads from known clie
 The CRM: clients, account owners and the client tier. Org-level; an admin connects it.
 
 1. In Twenty, go to **Settings → APIs & Webhooks → Create API key**.
-2. In Kept, open **Settings → Connections → Company → Twenty CRM**, enter the workspace address (`https://api.twenty.com` or your self-hosted URL), the API key and the tier field (any company or person field, e.g. `tier`).
+2. In Kept, open **Settings → Connections → Company → Twenty CRM** (its panel links to Twenty's API settings), enter the workspace address (`https://api.twenty.com` or your self-hosted URL), the API key and the tier field (any company or person field, e.g. `tier`).
    - Or call `PUT /api/connections/twenty {baseUrl, apiKey, tierField, tierMap}`. `tierMap` is optional (`{"KEY_ACCOUNT": "Key account"}`); values missing from it fall back to the domain rules in **Response policies → Client tiers**.
 3. Account owners are matched to Kept users by the Twenty workspace member's email.
 
 ### Slack
 
 Each person connects their own Slack (read-only user token, no bot). Kept picks up DMs and @mentions waiting for their reply, and their own reminders; a reply in Slack suggests done.
+
+**Settings → Connections → Apps to set up → Slack app** has a link that opens Slack's "Create New App → From a manifest" with Kept's manifest already filled in (your redirect URL and the exact user scopes): pick the workspace, click **Create**, and paste the three credentials back into Kept. About two minutes. The generated manifest leaves out the Events API block, because Slack checks the request URL while it creates the app and Kept can only answer once the signing secret is saved; a later step adds it, with the URL and events to copy. The manual steps, for reference:
 
 1. https://api.slack.com/apps → **Create New App** → **From a manifest** → pick the workspace → paste this, with your host:
 
@@ -124,7 +128,7 @@ settings:
    - Without the Events API (Kept not reachable from the internet), delete the `event_subscriptions` block; polling alone works.
    - Slack verifies the request URL when you save it, so Kept must already be running with the signing secret.
    - Token rotation may be turned on; Kept refreshes with the refresh token (not tested against real Slack).
-2. **Basic Information** → copy Client ID, Client Secret, Signing Secret into **Settings → Connections → Connector apps → Slack app** in Kept and save (before Slack verifies the Events request URL).
+2. **Basic Information** → copy Client ID, Client Secret, Signing Secret into **Settings → Connections → Apps to set up → Slack app** in Kept and save (before Slack verifies the Events request URL).
 3. **Install App**: no bot token is needed. People connect from Kept; a workspace that requires admin approval for apps must approve "Kept" once.
 4. Optional env var overrides (they win over the saved app):
    - `Slack__ClientId`, `Slack__ClientSecret`, `Slack__SigningSecret` (Events only), optional `Slack__RedirectUri`, `Slack__MaxWaitSeconds` (30), `Slack__LookbackDays` (7, first sync).
@@ -136,6 +140,8 @@ settings:
 ### Confluence
 
 Each person connects their own Atlassian account (Confluence Cloud, read-only). Kept picks up open action items assigned to them, @mentions and comments addressed to them; ticking the task or replying suggests done. Review requests and Data Center/Server are not supported yet.
+
+**Settings → Connections → Apps to set up → Atlassian app** walks you through this, with a link to the developer console and the callback URL and scopes to copy. The manual steps, for reference:
 
 1. Go to https://developer.atlassian.com/console/myapps/ and sign in with an Atlassian account that can admin the app (any account works; the app is not tied to one site).
 2. **Create**, then **OAuth 2.0 integration**. Name it "Kept" and accept the terms.
@@ -154,7 +160,7 @@ Each person connects their own Atlassian account (Confluence Cloud, read-only). 
 4. **Authorization**, then OAuth 2.0 (3LO), then **Configure**. Set the **Callback URL** to:
    - `https://<your-kept-host>/api/connections/confluence/callback`
    - For local use, add a second app or swap in `http://localhost:8080/api/connections/confluence/callback` (the console allows one callback URL per app; register the public one in production).
-5. **Settings**: copy the **Client ID** and **Secret** into **Settings → Connections → Connector apps → Atlassian app** in Kept and save.
+5. **Settings**: copy the **Client ID** and **Secret** into **Settings → Connections → Apps to set up → Atlassian app** in Kept and save.
 6. **Distribution**: while the app is "Not sharing", only the app owner's account can consent. For a team, open Distribution, then **Edit**. Choose **Sharing**, fill in the vendor and privacy fields, and answer "Does your app store personal data?" with **Yes** (Kept stores account id, name, email, titles and snippets). Save.
 7. Optional env var overrides (they win over the saved app):
    - `Atlassian__ClientId`, `Atlassian__ClientSecret`, and optionally `Atlassian__RedirectUri` when the public URL differs from what Kept sees. `Atlassian__MaxRetryWaitSeconds` (default 30) is the longest one 429 is waited out inside a sync.
