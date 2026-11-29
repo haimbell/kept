@@ -1,20 +1,21 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { clientsApi, type ClientSuggestion, type ClientsPage, type Tier, type TierColour } from '../../api/clients'
 import { toggleOne, togglePage, toneVars, tierTone } from '../../lib/clients'
-import { ago } from '../../lib/connections'
 import ClientsTable from '../../components/clients/ClientsTable.vue'
+import CrmStatus from '../../components/clients/CrmStatus.vue'
 import DomainRules from '../../components/clients/DomainRules.vue'
+import NoCrm from '../../components/clients/NoCrm.vue'
 import TierChip from '../../components/clients/TierChip.vue'
 import TierList from '../../components/clients/TierList.vue'
 
 /**
- * Settings → Clients (admins): the companies fetched from the CRM, each with a tier picked here or taken from the
- * CRM's field or a domain rule, and where it came from. Search, filter by tier, untiered first, set many at once, and
- * a suggestion to start from. Without a CRM: connect Twenty, and the domain rules meanwhile.
+ * Settings → Clients (admins): the companies the background CRM sync keeps, each with a tier picked here or taken from
+ * the CRM's field or a domain rule, and where it came from. Search, filter by tier, untiered first, set many at once,
+ * and a suggestion to start from. Nobody fetches: the list fills itself once a CRM is connected, and tiers are optional.
  */
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
 const tiers = ref<Tier[]>([])
 const data = ref<ClientsPage | null>(null)
@@ -31,7 +32,7 @@ const loaded = ref(false)
 
 const connected = computed(() => data.value?.crm.connected ?? false)
 const pages = computed(() => (data.value ? Math.max(1, Math.ceil(data.value.total / data.value.pageSize)) : 1))
-const synced = computed(() => (data.value?.crm.lastSyncedAt ? ago(data.value.crm.lastSyncedAt, new Date(), locale.value) : null))
+const now = ref(new Date())
 const provider = computed(() => (data.value?.crm.provider === 'twenty' || !data.value?.crm.provider ? 'Twenty' : data.value.crm.provider))
 
 async function loadList() {
@@ -41,12 +42,23 @@ async function loadAll() {
   const [tr, list] = await Promise.all([clientsApi.tiers(), clientsApi.list({ search: search.value.trim(), tier: tierFilter.value, page: page.value, untieredFirst: untieredFirst.value })])
   tiers.value = tr
   data.value = list
+  now.value = new Date()
   suggestion.value = list.crm.connected && list.crm.companies > 0 ? await clientsApi.suggestion() : null
 }
 onMounted(async () => {
   await loadAll().catch(() => (message.value = { text: t('clients.loadFailed'), bad: true }))
   loaded.value = true
 })
+
+// While the first background sync runs, look again now and then so the list appears without a reload.
+let polls = 0
+const poller = setInterval(() => {
+  now.value = new Date()
+  if (!data.value?.crm.connected || data.value.crm.lastSyncedAt || polls >= 40) return
+  polls++
+  void loadAll().catch(() => {})
+}, 15000)
+onUnmounted(() => clearInterval(poller))
 
 /** A new search or filter starts at page 1; the page watcher loads it, or we do when already there. */
 function firstPage() {
@@ -115,29 +127,15 @@ const filters = computed(() => [
   <p v-if="message" class="banner" :class="{ bad: message.bad }" role="status">{{ message.text }}</p>
 
   <template v-if="loaded && !connected">
-    <section class="card empty-crm">
-      <p class="ch">{{ t('clients.title') }}</p>
-      <h2 class="h2">{{ t('clients.empty.title') }}</h2>
-      <p class="s">{{ t('clients.empty.body') }}</p>
-      <RouterLink class="btn lg cta" :to="{ name: 'settings-connections' }">{{ t('clients.empty.cta') }}</RouterLink>
-      <p class="s">{{ t('clients.empty.meanwhile') }}</p>
-    </section>
+    <NoCrm />
     <DomainRules :tiers="tiers" open @changed="loadAll" />
     <TierList :tiers="tiers" @changed="loadAll" />
   </template>
 
   <template v-else-if="data">
     <div class="head">
-      <div>
-        <h2 class="h2">{{ t('clients.title') }}</h2>
-        <p class="s">
-          {{ t('clients.fromCrm', { n: data.crm.companies, provider }, data.crm.companies) }}
-          <template v-if="data.crm.tierField"> · {{ t('clients.tierField', { field: data.crm.tierField }) }}</template>
-          <template v-if="synced"> · {{ t('clients.synced', { when: synced }) }}</template>
-        </p>
-      </div>
-      <span class="spacer"></span>
-      <button class="btn refresh" type="button" :disabled="refreshing" @click="refresh">{{ refreshing ? t('clients.refreshing') : t('clients.refresh') }}</button>
+      <h2 class="h2">{{ t('clients.title') }}</h2>
+      <CrmStatus :crm="data.crm" :provider="provider" :syncing="refreshing" :now="now" @sync="refresh" />
     </div>
 
     <section v-if="suggestion?.tier && suggestion.items.length" class="card suggest" :style="toneVars(tierTone(tiers, suggestion.tier))">
@@ -168,9 +166,9 @@ const filters = computed(() => [
       <label class="tog"><input v-model="untieredFirst" type="checkbox" />{{ t('clients.untieredFirst') }}</label>
     </div>
 
-    <p v-if="!data.items.length" class="card none s">{{ data.crm.companies ? t('clients.noMatch') : t('clients.noCompanies') }}</p>
+    <p v-if="!data.items.length && (data.crm.companies || data.crm.lastSyncedAt)" class="card none s">{{ data.crm.companies ? t('clients.noMatch') : t('clients.noCompanies') }}</p>
     <ClientsTable
-      v-else
+      v-else-if="data.items.length"
       :rows="data.items" :tiers="tiers" :selected="selected" :busy="busy"
       @toggle="(id) => (selected = toggleOne(selected, id))"
       @toggle-page="selected = togglePage(selected, data.items.map((r) => r.id))"
@@ -190,15 +188,7 @@ const filters = computed(() => [
 
 <style scoped>
 .h2 { margin: 0; font-size: 18px; }
-.head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-block-end: 14px; }
-.head .s { margin: 4px 0 0; }
-.refresh { border-color: var(--accent); color: var(--accent); }
-.refresh:hover { background: var(--deadline-bg); color: var(--accent); }
-.empty-crm { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 28px; margin-block-end: 16px; background: var(--deadline-bg); border-color: var(--focus); }
-.empty-crm .ch { margin: 0; color: var(--due-ink); }
-.empty-crm .s { margin: 0; max-inline-size: 560px; }
-.cta { background: var(--accent); border-color: var(--accent); color: #fff; text-decoration: none; display: inline-flex; align-items: center; }
-.cta:hover { background: var(--link-hover); border-color: var(--link-hover); color: #fff; }
+.head { display: flex; flex-direction: column; gap: 4px; margin-block-end: 14px; }
 .suggest { margin-block-end: 14px; display: flex; flex-direction: column; gap: 8px; border-inline-start: 4px solid var(--t-dot); background: var(--client-bg); }
 .sg-title { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 600; }
 .suggest .s { margin: 0; }

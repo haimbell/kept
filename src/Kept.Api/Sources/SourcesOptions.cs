@@ -27,6 +27,12 @@ public sealed class SourcesOptions
 
     public int SyncIntervalMinutes { get; set; } = 5;
 
+    /// <summary>
+    /// How often the CRM's clients are re-read into Kept's local client→tier cache. Slower than mail: each pass reads
+    /// every company and person, and client lists change slowly. "Sync now" runs it at once.
+    /// </summary>
+    public int CrmSyncIntervalMinutes { get; set; } = 30;
+
     /// <summary>How often each org's policy clocks (targets, escalation, misses) are checked.</summary>
     public int PolicyTickSeconds { get; set; } = 60;
 

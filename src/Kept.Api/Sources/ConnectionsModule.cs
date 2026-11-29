@@ -26,7 +26,9 @@ public sealed record ConnectionDto(
     TwentySettingsDto? Twenty);
 
 /// <summary>Twenty's settings for the admin; the API key is never sent back.</summary>
-public sealed record TwentySettingsDto(string BaseUrl, string TierField, IReadOnlyDictionary<string, string>? TierMap);
+/// <param name="TierField">The field the admin chose; null when Kept detects it.</param>
+/// <param name="DetectedTierField">What the last sync detected while <paramref name="TierField"/> is null; null when the CRM has no tier field.</param>
+public sealed record TwentySettingsDto(string BaseUrl, string? TierField, IReadOnlyDictionary<string, string>? TierMap, string? DetectedTierField);
 
 public sealed record WebhookDto(Guid PolicyId, string Name, string Path, PolicyStatus Status);
 
@@ -141,11 +143,12 @@ public sealed class ConnectionsModule : IEndpointModule
             if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http")) errors["baseUrl"] = ["Use the workspace's address, e.g. https://api.twenty.com."];
             var apiKey = string.IsNullOrWhiteSpace(input.ApiKey) ? previous?.ApiKey : input.ApiKey.Trim();
             if (string.IsNullOrEmpty(apiKey)) errors["apiKey"] = ["Paste an API key from Twenty's settings."];
-            var tierField = input.TierField?.Trim() ?? "";
-            if (tierField.Length is 0 or > 100) errors["tierField"] = ["Name the field that holds the client tier."];
+            // Optional: empty means "detect it", and a CRM with no tier field is fine.
+            var tierField = string.IsNullOrWhiteSpace(input.TierField) ? null : input.TierField.Trim();
+            if (tierField?.Length > 100) errors["tierField"] = ["Use the field's API name, at most 100 characters, or leave it empty."];
             if (errors.Count > 0) return Results.ValidationProblem(errors);
 
-            var settings = new TwentySettings(baseUrl, apiKey!, tierField, input.TierMap is { Count: > 0 } map ? map : null);
+            var settings = new TwentySettings(baseUrl, apiKey!, tierField, input.TierMap is { Count: > 0 } map ? map : null, previous?.DetectedTierField);
             if (existing is null)
             {
                 existing = new Connection { Provider = Providers.Twenty, Scope = ConnectionScope.Org, ConnectedById = me.Id, DisplayName = "Twenty CRM", ConnectedAt = clock.GetUtcNow() };
@@ -155,6 +158,7 @@ public sealed class ConnectionsModule : IEndpointModule
             existing.CredentialsCiphertext = protector.Protect(settings.ToJson());
             existing.Status = ConnectionStatus.Active;
             existing.SyncCursor = null;
+            // The first sync runs on the runner's next pass; after that it repeats on its own.
             await Schedule(db, existing.Id, clock.GetUtcNow(), ct);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new ConnectionDto(existing.Id, existing.Provider, existing.Scope, existing.DisplayName, existing.Status, existing.ConnectedAt, existing.LastSyncedAt, null, TwentyDto(settings.ToJson())));
@@ -181,6 +185,6 @@ public sealed class ConnectionsModule : IEndpointModule
     private static TwentySettingsDto TwentyDto(string json)
     {
         var s = TwentySettings.FromJson(json);
-        return new TwentySettingsDto(s.BaseUrl, s.TierField, s.TierMap);
+        return new TwentySettingsDto(s.BaseUrl, string.IsNullOrWhiteSpace(s.TierField) ? null : s.TierField, s.TierMap, string.IsNullOrWhiteSpace(s.TierField) ? s.DetectedTierField : null);
     }
 }

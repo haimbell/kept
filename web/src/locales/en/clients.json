@@ -2,18 +2,27 @@
   "title": "Clients",
   "loadFailed": "Couldn't load the clients. Try again.",
   "failed": "That didn't save. Try again.",
-  "refresh": "Refresh from CRM",
-  "refreshing": "Refreshing…",
-  "refreshed": "Fetched the latest clients from the CRM.",
+  "refresh": "Sync now",
+  "refreshing": "Syncing…",
+  "refreshed": "Synced with the CRM.",
   "refreshFailed": "The CRM sync failed: {error}",
   "refreshBusy": "A sync is already running. Try again in a minute.",
   "fromCrm": "{n} company from {provider} | {n} companies from {provider}",
   "tierField": "tier field {field}",
-  "synced": "synced {when}",
+  "tierFieldDetected": "tier field {field} (found automatically)",
+  "synced": "Synced {when}",
+  "autoSync": "Kept keeps this list in sync with the CRM in the background.",
+  "firstSync": "The first sync with {provider} is running. Your clients appear here in a minute or two; there's no need to stay on this page.",
+  "syncError": "The last sync failed ({error}). Kept tries again on its own.",
+  "noTierField": {
+    "title": "Tiers are optional",
+    "body": "{provider} has no tier field, so every client counts the same. Mark the few that matter as Key here, or name a tier field in Connections.",
+    "link": "Choose a tier field"
+  },
   "search": "Search by name, domain or owner",
   "untieredFirst": "Untiered first",
   "noMatch": "No clients match.",
-  "noCompanies": "The CRM is connected but no companies have been fetched yet. Refresh from CRM.",
+  "noCompanies": "The CRM is connected but has no companies yet. They appear here after the next sync.",
   "pager": "Pages",
   "prev": "Previous",
   "next": "Next",
@@ -27,10 +36,11 @@
     "untiered": "Untiered"
   },
   "empty": {
-    "title": "Fetch your clients from the CRM",
-    "body": "Connect Twenty and Kept lists your companies with their account owners and contacts, so you can pick each one's tier here. Kept only reads from the CRM.",
-    "cta": "Connect Twenty to fetch your clients",
-    "meanwhile": "Until then, tiers come from the email domain rules below."
+    "title": "Your clients fill in by themselves",
+    "body": "Once a CRM is connected, Kept keeps its companies, contacts and account owners in sync in the background, so email and issues from clients rank the way they should. Kept only reads from the CRM.",
+    "cta": "Connect a CRM in Connections",
+    "tiers": "Tiers are optional. If your CRM has a tier field, Kept uses it; if not, every client counts the same until you mark some as Key.",
+    "meanwhile": "Without a CRM, the email domain rules below can still mark clients."
   },
   "suggest": {
     "title": "Suggested {tier}: the client with the most activity | Suggested {tier}: the {n} clients with the most activity",
