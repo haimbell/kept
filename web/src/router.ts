@@ -2,6 +2,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { isAdmin, isManager } from './api/auth'
 import { currentUser, requiredStop } from './session'
 import { isServerPath, safeNext } from './lib/next'
+import { resumeStep, setupRedirect, setupUnfinished } from './lib/setupWizard'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -42,11 +43,16 @@ export const routes: RouteRecordRaw[] = [
     ],
   },
   { path: '/setup', name: 'setup', component: () => import('./views/SetupView.vue'), meta: { bare: true } },
+  // The wizard after the account: week, connect, ai (admins), chatbot, start. Reachable after finishing too.
+  { path: '/setup/:step', name: 'setup-step', component: () => import('./views/SetupWizardView.vue'), props: true, meta: { bare: true } },
   { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { bare: true } },
   { path: '/:rest(.*)*', redirect: { name: 'today' } },
 ]
 
 export const router = createRouter({ history: createWebHistory(), routes })
+
+// Whether this page load already sent the person into the unfinished wizard; after "Later", Today stays Today.
+let sentToSetup = false
 
 router.beforeEach(async (to) => {
   const stop = await requiredStop()
@@ -60,7 +66,14 @@ router.beforeEach(async (to) => {
     }
     return next ?? { name: 'today' }
   }
-  if (!stop && to.name === 'setup') return { name: 'today' }
+  if (!stop && to.name === 'setup') {
+    return setupUnfinished(currentUser.value) ? { name: 'setup-step', params: { step: resumeStep(currentUser.value) } } : { name: 'today' }
+  }
+  if (!stop) {
+    const wizard = setupRedirect(currentUser.value, to, sentToSetup)
+    if (wizard || to.name === 'setup-step') sentToSetup = true
+    if (wizard) return wizard
+  }
   const role = to.meta.role
   if (role === 'manager' && !isManager(currentUser.value)) return { name: 'today' }
   if (role === 'admin' && !isAdmin(currentUser.value)) return { name: 'today' }

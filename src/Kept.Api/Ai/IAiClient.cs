@@ -15,13 +15,25 @@ public sealed record AiChatResult(string Text, int InputTokens, int OutputTokens
 
 public sealed record AiEmbedResult(IReadOnlyList<float[]> Vectors, int InputTokens);
 
+/// <summary>Why a key check failed: the key was refused, the endpoint couldn't be reached, or anything else.</summary>
+public enum AiKeyProblem
+{
+    Rejected,
+    Unreachable,
+    Failed,
+}
+
 /// <summary>
-/// The one seam to the model vendors. <see cref="AiGateway"/> is the only caller, so every call is metered;
-/// tests replace this with a fake and make no live calls.
+/// The one seam to the model vendors. <see cref="AiGateway"/> is the only caller of the metered calls, so every
+/// token is counted; <see cref="CheckKeyAsync"/> lists models only, which costs nothing. Tests replace this with a
+/// fake and make no live calls.
 /// </summary>
 public interface IAiClient
 {
     Task<AiChatResult> ChatAsync(AiTarget target, AiChatRequest request, CancellationToken ct);
 
     Task<AiEmbedResult> EmbedAsync(AiTarget target, IReadOnlyList<string> inputs, CancellationToken ct);
+
+    /// <summary>Whether the key works, by listing the vendor's models (no tokens used). Null: it works.</summary>
+    Task<AiKeyProblem?> CheckKeyAsync(AiTarget target, CancellationToken ct);
 }

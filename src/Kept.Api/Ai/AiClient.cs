@@ -24,6 +24,44 @@ public sealed class AiClient(IHttpClientFactory http) : IAiClient
             ? throw new NotSupportedException("Anthropic has no embeddings API; use an OpenAI-compatible provider for search embeddings.")
             : OpenAiEmbedAsync(target, inputs, ct);
 
+    public const string AnthropicBase = "https://api.anthropic.com";
+
+    public async Task<AiKeyProblem?> CheckKeyAsync(AiTarget target, CancellationToken ct)
+    {
+        HttpRequestMessage request;
+        if (target.Kind == AiProviderKind.Anthropic)
+        {
+            var root = (string.IsNullOrWhiteSpace(target.Endpoint) ? AnthropicBase : target.Endpoint).TrimEnd('/');
+            request = new HttpRequestMessage(HttpMethod.Get, $"{root}/v1/models?limit=1");
+            request.Headers.Add("x-api-key", target.ApiKey ?? "");
+            request.Headers.Add("anthropic-version", "2023-06-01");
+        }
+        else
+        {
+            request = new HttpRequestMessage(HttpMethod.Get, $"{Base(target)}/models");
+            if (!string.IsNullOrEmpty(target.ApiKey))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", target.ApiKey);
+            }
+        }
+
+        try
+        {
+            using (request)
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                using var response = await http.CreateClient("ai").SendAsync(request, timeout.Token);
+                if (response.IsSuccessStatusCode) return null;
+                return response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden ? AiKeyProblem.Rejected : AiKeyProblem.Failed;
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return AiKeyProblem.Unreachable;
+        }
+    }
+
     private static async Task<AiChatResult> AnthropicChatAsync(AiTarget target, AiChatRequest request, CancellationToken ct)
     {
         var client = new AnthropicClient { ApiKey = target.ApiKey };
