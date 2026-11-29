@@ -36,7 +36,7 @@ describe('gallery tiles', () => {
     expect(tileState([])).toBe('notConnected')
     expect(tileChip('connected').cls).toBe('ok')
     expect(tileChip('needsSetup').cls).toBe('due')
-    expect(tileChip('error').cls).toBe('warn')
+    expect(tileChip('error').cls).toBe('err')
     expect(tileChip('notConnected').cls).toBe('')
   })
 

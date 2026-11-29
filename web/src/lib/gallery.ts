@@ -67,7 +67,7 @@ export function tileChip(state: TileState): { cls: string; key: string } {
   switch (state) {
     case 'connected': return { cls: 'ok', key: 'gallery.state.connected' }
     case 'needsSetup': return { cls: 'due', key: 'gallery.state.needsSetup' }
-    case 'error': return { cls: 'warn', key: 'gallery.state.error' }
+    case 'error': return { cls: 'err', key: 'gallery.state.error' }
     default: return { cls: '', key: 'gallery.state.notConnected' }
   }
 }

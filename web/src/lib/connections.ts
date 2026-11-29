@@ -15,7 +15,7 @@ export function connectionState(status: Pick<SourceStatus, 'connected' | 'status
 export function stateChip(state: ConnectionState): { cls: string; key: string } {
   switch (state) {
     case 'connected': return { cls: 'ok', key: 'connections.state.connected' }
-    case 'error': return { cls: 'warn', key: 'connections.state.error' }
+    case 'error': return { cls: 'err', key: 'connections.state.error' }
     case 'needsAttention': return { cls: 'warn', key: 'connections.state.needsAttention' }
     default: return { cls: '', key: 'connections.state.notConnected' }
   }
