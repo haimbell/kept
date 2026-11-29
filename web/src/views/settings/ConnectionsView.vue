@@ -7,15 +7,15 @@ import { ApiError } from '../../api/http'
 import { incomingApi, type SourcesStatus } from '../../api/incoming'
 import { mcpApi, type ConnectedClient, type McpInfo } from '../../api/mcp'
 import { appState, connectorAppsApi, type ConnectorAppInput, type ConnectorAppView } from '../../api/connectorApps'
-import { loc, sourcesApi, type ConnectionsResponse, type ProviderInfo, type TwentyInput } from '../../api/sources'
+import { loc, sourcesApi, type ConnectionsResponse, type ConnectionUpdate, type ConnectOptions, type ProviderInfo, type TwentyInput } from '../../api/sources'
 import Icon, { type IconName } from '../../components/Icon.vue'
 import AppTile from '../../components/sources/AppTile.vue'
 import ConnectorAppCard from '../../components/sources/ConnectorAppCard.vue'
 import SideDrawer from '../../components/sources/SideDrawer.vue'
 import SourcePanel from '../../components/sources/SourcePanel.vue'
 import { providerIcon, useProviders } from '../../composables/useProviders'
-import { ago, sourceRows, stateChip, type SourceRow } from '../../lib/connections'
-import { countKey, groupOrder, orgInstances, sourceTile, tileChip, tileState, twentyKeysUrl, userInstances, type Instance, type Tile, callbackOutcome, scopeGroups } from '../../lib/gallery'
+import { twentyTasksLine, ago, sourceRows, stateChip, type SourceRow } from '../../lib/connections'
+import { accountName, countKey, groupOrder, orgInstances, sourceTile, tileChip, tileState, twentyKeysUrl, userInstances, type Instance, type Tile, callbackOutcome, scopeGroups } from '../../lib/gallery'
 import { currentUser } from '../../session'
 
 /**
@@ -178,10 +178,16 @@ async function act(key: string, work: () => Promise<void>) {
   }
 }
 
-const connect = (row: SourceRow) =>
+const connect = (row: SourceRow, options: ConnectOptions = {}) =>
   act(row.info.provider, async () => {
-    const { url } = await sourcesApi.connect(row.info, false)
+    const { url } = await sourcesApi.connect(row.info, false, undefined, options)
     window.location.assign(url)
+  })
+// A Google account's label or Private switch; its Gmail and Calendar change together.
+const updateInstance = (i: Instance, update: ConnectionUpdate) =>
+  act(i.id, async () => {
+    await sourcesApi.update(i.id, update)
+    await load()
   })
 const syncConnection = (key: string, id: string) =>
   act(key, async () => {
@@ -197,7 +203,7 @@ const disconnectConnection = (key: string, id: string, name: string) =>
   })
 const syncInstance = (i: Instance) => syncConnection(i.id, i.id)
 const disconnectInstance = (row: SourceRow, i: Instance) =>
-  disconnectConnection(i.id, i.id, row.info.scope === 'user' ? loc(row.info.name, locale.value) : i.name)
+  disconnectConnection(i.id, i.id, row.info.scope === 'user' ? (i.account ? `${loc(row.info.name, locale.value)} · ${accountName(i)}` : loc(row.info.name, locale.value)) : i.name)
 const revokeClient = (c: ConnectedClient) =>
   act(c.id, async () => {
     if (!window.confirm(t('chatbot.confirmRevoke', { name: c.name }))) return
@@ -219,6 +225,15 @@ const twentyTierLine = computed(() => {
   // Before the first sync nothing has been looked for yet.
   return twentyConnection.value?.lastSyncedAt ? t('connections.noTierField') : ''
 })
+const twentyTasks = computed(() => twentyConnection.value?.twenty?.tasks ?? null)
+const twentyTasksText = computed(() => twentyTasksLine(twentyTasks.value))
+const toggleTwentyTasks = () =>
+  act('twenty', async () => {
+    const enabled = !twentyTasks.value?.enabled
+    await sourcesApi.twentyTasks(enabled)
+    await load()
+    message.value = { text: t(enabled ? 'connections.tasksOnSaved' : 'connections.tasksOffSaved'), bad: false }
+  })
 function editTwenty() {
   const s = twentyConnection.value?.twenty
   twenty.value = { baseUrl: s?.baseUrl ?? 'https://api.twenty.com', apiKey: '', tierField: s?.tierField ?? '', tierMap: s?.tierMap ?? null }
@@ -354,7 +369,7 @@ async function copy(text: string) {
       <!-- A source: its instances, the next step, what it reads; admins also get its app -->
       <SourcePanel v-else-if="current?.kind === 'source' && currentRow" :info="currentRow.info" :instances="instancesOf(currentRow)" :now="now" :busy="busy"
         :note="note(currentRow)" :app-name="appName(currentRow.info)" :can-set-up="admin && !!currentRow.info.app"
-        @connect="connect(currentRow)" @sync="syncInstance" @disconnect="(i) => disconnectInstance(currentRow!, i)" @setup="showApp(currentRow.info.app)">
+        @connect="(options) => connect(currentRow!, options)" @update="updateInstance" @sync="syncInstance" @disconnect="(i) => disconnectInstance(currentRow!, i)" @setup="showApp(currentRow.info.app)">
         <template v-if="admin && currentRow.info.app && appOf(currentRow.info.app)" #app>
           <section class="block">
             <h3 class="ch">{{ t('gallery.appSetup') }}</h3>
@@ -378,8 +393,13 @@ async function copy(text: string) {
             <template v-if="twentyConnection.lastSyncedAt"> · {{ t('connections.lastSync', { when: ago(twentyConnection.lastSyncedAt, now, locale) }) }}</template>
           </div>
           <p v-if="twentyConnection.lastError" class="s err">{{ t('connections.error', { error: twentyConnection.lastError }) }}</p>
+          <div class="s tasks" :class="{ err: twentyTasks?.error }" data-testid="twenty-tasks">{{ t(twentyTasksText.key, twentyTasksText.values) }}</div>
+          <p v-if="twentyTasks?.enabled" class="s">{{ t('connections.tasksHint') }}</p>
           <div v-if="!twentyOpen" class="acts">
             <button class="btn sm" type="button" @click="editTwenty">{{ t('connections.edit') }}</button>
+            <button class="btn sm" type="button" :disabled="busy === 'twenty'" data-testid="twenty-tasks-toggle" @click="toggleTwentyTasks">
+              {{ t(twentyTasks?.enabled ? 'connections.tasksTurnOff' : 'connections.tasksTurnOn') }}
+            </button>
             <button class="btn sm" type="button" :disabled="busy === 'twenty'" @click="syncConnection('twenty', twentyConnection.id)">{{ t('connections.syncNow') }}</button>
             <button class="btn sm" type="button" :disabled="busy === 'twenty'" @click="disconnectConnection('twenty', twentyConnection.id, catalog.name('twenty'))">{{ t('connections.disconnect') }}</button>
           </div>

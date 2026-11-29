@@ -75,22 +75,27 @@ public sealed class TwentyConnector(ITwentyClient twenty) : IClientDirectory
         return new ClientDirectory(clients, owners);
     }
 
-    private async Task<List<JsonElement>> AllAsync(TwentySettings settings, string objectName, CancellationToken ct)
+    private async Task<List<JsonElement>> AllAsync(TwentySettings settings, string objectName, CancellationToken ct) =>
+        (await AllAsync(twenty, settings, objectName, ct)).Records;
+
+    /// <summary>Every record of an object, page by page. Complete: false when the page cap cut the read short.</summary>
+    public static async Task<(List<JsonElement> Records, bool Complete)> AllAsync(ITwentyClient twenty, TwentySettings settings, string objectName, CancellationToken ct,
+        string? query = null, int maxPages = MaxPages)
     {
         var all = new List<JsonElement>();
         string? cursor = null;
-        for (var i = 0; i < MaxPages; i++)
+        for (var i = 0; i < maxPages; i++)
         {
-            var page = await twenty.ListAsync(settings, objectName, cursor, ct);
+            var page = await twenty.ListAsync(settings, objectName, cursor, ct, query);
             all.AddRange(page.Records.Where(r => Str(r, "id") is not null));
             cursor = page.NextCursor;
             if (cursor is null)
             {
-                break;
+                return (all, true);
             }
         }
 
-        return all;
+        return (all, false);
     }
 
     /// <summary>

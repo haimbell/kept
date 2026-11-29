@@ -53,7 +53,11 @@ public sealed record GoogleThread(string Id, IReadOnlyList<GoogleMessage> Messag
 public sealed class GoogleSyncTokenExpiredException() : Exception("The calendar sync token expired; a full sync is needed.");
 
 /// <summary>Google refused the refresh token (revoked or expired): the person must reconnect.</summary>
-public sealed class GoogleAuthException(string message) : Exception(message);
+/// <param name="GrantEnded">Google answered invalid_grant: the grant was revoked or expired (an External app in Testing ends it after 7 days).</param>
+public sealed class GoogleAuthException(string message, bool grantEnded = false) : Exception(message)
+{
+    public bool GrantEnded { get; } = grantEnded;
+}
 
 public static class GoogleScopes
 {

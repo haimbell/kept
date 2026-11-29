@@ -51,14 +51,15 @@ The background runner syncs every connection: `Sources__RunnerEnabled` (default 
 
 ### Google
 
-Google Calendar and Gmail; each person connects their own.
+Google Calendar and Gmail; each person connects their own, and may connect several Google accounts (a work and a personal one). Each account gets a label (Work or Personal, guessed from the address and editable) and a **Private** switch, on by default for gmail.com: what Kept finds through a private account is shown to anyone but its owner only as busy time, never searchable by them, and its response policies tell nobody else.
 
 **Settings → Connections → Apps to set up → Google Cloud OAuth client** walks you through this in about five minutes, with a direct link for each step and the redirect URI to copy. The manual steps, for reference:
 
 1. In the Google Cloud console, create or pick a project (https://console.cloud.google.com/projectcreate).
 2. Under **APIs & Services → Library**, enable the **Google Calendar API** (https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and the **Gmail API** (https://console.cloud.google.com/apis/library/gmail.googleapis.com).
 3. Set up the **OAuth consent screen**:
-   - User type **Internal** for a Workspace org. **External** works too, but then add test users while the app is in testing.
+   - User type **Internal** for a Workspace org: only your Workspace accounts can connect, Google reviews nothing, and grants last. A personal @gmail.com account can't connect to an Internal app.
+   - User type **External**, left in **Testing**: any account you add under **Test users** can connect, work or personal. Google ends a Testing app's grants every 7 days (the refresh token fails with `invalid_grant`); Kept then shows **Reconnect** on that account, in Connections and in Today's sources, until the person signs in again.
    - Add the scopes `openid`, `email`, `https://www.googleapis.com/auth/calendar.events.readonly` and `https://www.googleapis.com/auth/gmail.readonly`.
    - `gmail.readonly` is a *restricted* scope: an External app in production needs Google's verification. Internal apps don't.
 4. Under **Credentials → Create credentials → OAuth client ID** (https://console.cloud.google.com/apis/credentials/oauthclient), choose **Web application** and add the authorised redirect URI `https://<your Kept host>/api/connections/google/callback` (for local use, also `http://localhost:8080/api/connections/google/callback`).

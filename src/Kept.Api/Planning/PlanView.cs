@@ -14,7 +14,8 @@ public sealed record EventDto(
     CalendarEventKind Kind, bool Fixed, MeetingAudience Audience, Lateness Lateness, string? Url);
 
 /// <summary>Where a task came from, as a chip: "jira FIN-230", "email", "person Dana Levi", "recurring", "link".</summary>
-public sealed record SourceDto(string Kind, string? Label, string? Url);
+/// <param name="Account">The person's own label of the account it came through ("Work", "Personal"), when they have several.</param>
+public sealed record SourceDto(string Kind, string? Label, string? Url, string? Account = null);
 
 public sealed record BlockTaskDto(
     Guid Id, string Title, TimeClass TimeClass, Horizon Horizon, int Rank, IReadOnlyList<string> Tags,
@@ -23,10 +24,10 @@ public sealed record BlockTaskDto(
 
 public sealed record BlockRecurringDto(Guid Id, string Title, int MinMinutes, int TargetMinutes, int MaxMinutes, int PlannedMinutes, IReadOnlyList<string> Tags);
 
-/// <summary>blockType: deadline, focus or recurring (the design's chip and colour).</summary>
+/// <summary>blockType: deadline, focus or recurring (the design's chip and colour). Overlaps: what a pinned block sits on.</summary>
 public sealed record BlockDto(
     Guid? Id, DateTimeOffset Start, DateTimeOffset End, string BlockType, bool Pinned, int Part, int PartCount,
-    BlockTaskDto? Task, BlockRecurringDto? Recurring);
+    BlockTaskDto? Task, BlockRecurringDto? Recurring, IReadOnlyList<OverlapDto>? Overlaps = null);
 
 public sealed record ShoulderDto(ShoulderKind Kind, DateTimeOffset Start, DateTimeOffset End, int Minutes, string? Context);
 
@@ -73,6 +74,7 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
     private Dictionary<Guid, Core.Integrations.ExternalItem> _external = [];
     private Dictionary<Guid, TriggerEvent> _triggers = [];
     private Dictionary<Guid, string> _people = [];
+    private Dictionary<Guid, string> _accounts = [];
 
     public async Task<WeekDto> WeekAsync(PlanOutcome outcome, CancellationToken ct = default)
     {
@@ -98,6 +100,7 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
         _triggers = await db.TriggerEvents.AsNoTracking().Where(x => triggerIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
         _people = await db.Users.AsNoTracking().Where(u => peopleIds.Contains(u.Id) && u.OrgId == inputs.User.OrgId)
             .ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        _accounts = await Kept.Api.Sources.ConnectionPrivacy.TaskLabelsAsync(db, [.. inputs.Tasks.Keys], ct);
     }
 
     private DayDto Day(PlanOutcome outcome, PlanDay day, ReportDto? report)
@@ -159,7 +162,12 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
             : null;
     }
 
-    private BlockDto Block(PlannedBlock b, PlanInputs inputs, SchedulePlan plan)
+    private BlockDto Block(PlannedBlock b, PlanInputs inputs, SchedulePlan plan) =>
+        b.Pinned && b.End > inputs.Request.Now
+            ? Plain(b, inputs, plan) with { Overlaps = Overlaps.Find(b.Start, b.End, inputs, Overlaps.Of(plan), b.ExistingId) }
+            : Plain(b, inputs, plan) with { Overlaps = [] };
+
+    private BlockDto Plain(PlannedBlock b, PlanInputs inputs, SchedulePlan plan)
     {
         if (b.TaskId is { } taskId && inputs.Tasks.TryGetValue(taskId, out var t))
         {
@@ -210,6 +218,7 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
             sources.Add(new SourceDto("person", name, null));
         }
 
+        Kept.Api.Sources.ConnectionPrivacy.Label(sources, _accounts.GetValueOrDefault(t.Id));
         return sources;
     }
 

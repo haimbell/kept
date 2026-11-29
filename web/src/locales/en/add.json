@@ -1,6 +1,6 @@
 {
   "title": "Add a task",
-  "hint": "Kept places it in your plan; you don't pick a slot.",
+  "hint": "Kept places it in your plan. To keep it at a set time, pick one.",
   "what": "What",
   "whatPlaceholder": "e.g. Send the Q1 proposal to Brightpath",
   "effort": "About how long",
@@ -17,5 +17,15 @@
   "submit": "Add",
   "failed": "Couldn't add it. Try again.",
   "effortUnclear": "Say how long, like “30 min” or “2 h”.",
-  "slotHint": "In your free time from {time}. Kept places it there if it's the next thing that fits."
+  "slotHint": "In your free time from {time}. Kept places it there if it's the next thing that fits.",
+  "pinSlot": "Pin to this time",
+  "pickTime": "Pick a time",
+  "pinDate": "Day",
+  "pinStart": "Start",
+  "pinnedHint": "Pinned at {time}: Kept keeps it there and plans the rest around it.",
+  "noFitBefore": "{duration} doesn't fit before {what} at {time}.",
+  "noFitAt": "{duration} from {time} overlaps {what}.",
+  "pinAnyway": "Pin anyway (overlaps {what})",
+  "letKeptPlace": "Let Kept place it",
+  "pinUnclear": "Pick a day and a start."
 }

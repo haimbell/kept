@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { shownTitle } from '../../lib/privateTitle'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { memberApi } from '../../api/member'
@@ -114,7 +115,7 @@ const team = computed(() => (list.value?.team ?? []).filter((e) => keep(`t:${e.p
             <span class="chip">{{ e.person }}</span>
             <span class="s">{{ a.when(e.at) }}</span>
           </div>
-          <div class="t big-t">{{ e.taskTitle }}</div>
+          <div class="t big-t">{{ shownTitle(e.taskTitle, t) }}</div>
           <div class="s">
             {{ [e.reasonCode && e.reasonCode !== 'other' ? t(`task.reasons.${e.reasonCode}`) : null, e.reason].filter(Boolean).join(': ') }}
             <template v-if="e.after[0]"> · {{ t('attention.newTime', { when: a.when(e.after[0].start) }) }}</template>

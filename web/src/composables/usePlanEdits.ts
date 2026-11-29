@@ -2,10 +2,11 @@ import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../api/http'
 import { memberApi, type ConstantFields, type ConstantView } from '../api/member'
-import { planApi, type Block, type ConstantRoom } from '../api/plan'
+import { planApi, type Block, type ConstantRoom, type Overlap } from '../api/plan'
 import type { DragCheck, DragTarget } from './useCalendarDrag'
 import { everyDayFields, hm, type DragMode } from '../lib/dragPlan'
 import type { CalendarItem } from '../lib/planCalendar'
+import { overlapWhat } from '../lib/overlaps'
 import { formatMinutes, formatTime, minutesFrom } from '../lib/time'
 
 /** A short message after a change, with what you can do next (Undo, Every day instead, Open in calendar). */
@@ -30,7 +31,8 @@ const fieldsOf = (c: ConstantView): ConstantFields => ({ name: c.name, days: c.d
 /**
  * Changing the plan by hand, from a drag on the calendar or the panel's time fields, with one toast that says what
  * happened and offers Undo. A task's block is pinned where it is put (Kept keeps it there and plans the rest around
- * it); resizing a task's only block sets its estimate. A constant moves on that day only, with "Every day instead?"
+ * it); resizing a task's only block sets its estimate. Dropped onto a meeting, time off or another pinned block it still
+ * stays, and the toast says what it overlaps ("Overlaps Leadership sync · Keep anyway · Undo"). A constant moves on that day only, with "Every day instead?"
  * to change the constant itself. Meetings come from the calendar and stay read-only.
  */
 export function usePlanEdits(options: PlanEditOptions) {
@@ -110,13 +112,22 @@ export function usePlanEdits(options: PlanEditOptions) {
   async function moveBlock(block: Block, title: string, target: DragTarget, mode: DragMode) {
     const before = { start: block.start, end: block.end, pinned: block.pinned }
     let effort: number | null = null
+    let overlaps: Overlap[] = []
     const ok = await run(
-      async () => (effort = (await planApi.editBlock(block.id!, { start: target.start, end: target.end, pinned: true })).effortSeconds),
+      async () => {
+        const edited = await planApi.editBlock(block.id!, { start: target.start, end: target.end, pinned: true })
+        effort = edited.effortSeconds
+        overlaps = edited.overlaps ?? []
+      },
       () => {
+        const undo = { label: t('planEdit.undo'), run: undoing(() => planApi.editBlock(block.id!, before)) }
+        if (overlaps.length > 0) {
+          return show(t('planEdit.overlaps', { what: overlapWhat(overlaps, t) }), [{ label: t('planEdit.keepAnyway'), run: dismiss }, undo])
+        }
         const message = mode === 'move'
           ? t('planEdit.taskMoved', { title, when: `${weekday(options.dateOf(target.dayStart))} ${time(target.start)}` })
           : t(effort !== null ? 'planEdit.taskResizedEstimate' : 'planEdit.taskResized', { title, duration: fmt(minutesFrom(target.start, target.end)) })
-        show(message, [{ label: t('planEdit.undo'), run: undoing(() => planApi.editBlock(block.id!, before)) }])
+        show(message, [undo])
       },
     )
     return ok

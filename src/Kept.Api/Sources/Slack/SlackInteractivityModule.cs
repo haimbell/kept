@@ -23,7 +23,7 @@ public sealed class SlackInteractivityModule : IEndpointModule
     private const int MaxBodyBytes = 64 * 1024;
 
     public void Map(IEndpointRouteBuilder app) =>
-        app.MapPost(Path, async (HttpRequest request, KeptDbContext db, ConnectorAppStore apps, ICurrentOrg currentOrg, CheckInService checkIns, TimeProvider clock,
+        app.MapPost(Path, async (HttpRequest request, KeptDbContext db, ConnectorAppStore apps, IServiceScopeFactory scopes, TimeProvider clock,
             ILogger<SlackInteractivityModule> log, CancellationToken ct) =>
         {
             if (request.ContentLength > MaxBodyBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
@@ -57,10 +57,28 @@ public sealed class SlackInteractivityModule : IEndpointModule
                 return Results.Ok();
             }
 
-            using var _ = currentOrg.Use(found.OrgId);
-            await checkIns.AnswerAsync(found.Id, click.Action, "slack", ct);
+            // Slack wants its 200 within three seconds and the answer replans. It runs in its own scope, so it can finish
+            // after the reply; usually it is done well before.
+            var answer = AnswerAsync(scopes, found.OrgId, found.Id, click.Action, log);
+            await Task.WhenAny(answer, Task.Delay(AnswerBudget, CancellationToken.None));
             return Results.Ok();
         }).AllowAnonymous();
+
+    private static readonly TimeSpan AnswerBudget = TimeSpan.FromMilliseconds(2500);
+
+    private static async Task AnswerAsync(IServiceScopeFactory scopes, Guid orgId, Guid checkInId, string action, ILogger log)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            using var _ = scope.ServiceProvider.GetRequiredService<ICurrentOrg>().Use(orgId);
+            await scope.ServiceProvider.GetRequiredService<CheckInService>().AnswerAsync(checkInId, action, "slack", CancellationToken.None);
+        }
+        catch (Exception e)
+        {
+            log.LogWarning(e, "A Slack check-in answer failed");
+        }
+    }
 
     /// <summary>A Kept button click from Slack's form-encoded <c>payload</c>: who clicked, in which workspace, which answer and its token.</summary>
     public sealed record Click(string User, string Team, string Action, string Token);

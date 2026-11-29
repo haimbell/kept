@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { shownTitle } from '../lib/privateTitle'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -259,7 +260,7 @@ const people = computed(() => data.value?.members.map((m) => ({ id: m.userId, na
           </thead>
           <tbody>
             <tr v-for="(x, i) in data.moved" :key="i">
-              <td>{{ x.title }}</td>
+              <td>{{ shownTitle(x.title, t) }}</td>
               <td>{{ x.person }}</td>
               <td>{{ t('team.moved.span', { from: x.from ? when(x.from) : '–', to: x.to ? when(x.to) : '–' }) }}</td>
               <td :class="{ muted: !x.reason }">{{ x.reason ?? t('team.moved.noReason') }}</td>

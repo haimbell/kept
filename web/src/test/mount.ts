@@ -6,7 +6,8 @@ import { localeFiles, mergeLocaleFiles } from '../i18n'
 /**
  * A DOM-free mount for tests that need to click: Vue's own custom renderer over plain objects (the test environment
  * is node). Elements keep their tag, attributes and listeners; `find` matches by tag and class, `click` calls the
- * element's click listener. Use render() from ./render for markup assertions.
+ * element's click listener. v-model works: set the node's value (or checked) and call its input (or change) listener.
+ * Use render() from ./render for markup assertions.
  */
 export interface TestNode {
   tag: string
@@ -17,7 +18,24 @@ export interface TestNode {
   parent: TestNode | null
 }
 
-const node = (tag: string, text = ''): TestNode => ({ tag, text, attrs: {}, on: {}, children: [], parent: null })
+// For v-model: its directives listen with addEventListener (several listeners may share an event), set value and
+// checked as properties, read a select's options, and look for the focused element through getRootNode. focus() does nothing.
+const g = globalThis as unknown as Record<string, unknown>
+g.Document ??= class {}
+g.ShadowRoot ??= class {}
+const node = (tag: string, text = ''): TestNode => {
+  const n: TestNode = { tag, text, attrs: {}, on: {}, children: [], parent: null }
+  return Object.assign(n, {
+    options: [],
+    addEventListener: (name: string, fn: (e: unknown) => void) => {
+      const before = n.on[name]
+      n.on[name] = before ? (e) => (before(e), fn(e)) : fn
+    },
+    removeEventListener: (name: string) => void delete n.on[name],
+    getRootNode: () => ({}),
+    focus: () => undefined,
+  })
+}
 
 const { createApp } = createRenderer<TestNode, TestNode>({
   createElement: (tag) => node(tag),

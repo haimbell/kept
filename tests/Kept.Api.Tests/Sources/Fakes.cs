@@ -20,6 +20,12 @@ internal sealed class FakeGoogle : IGoogleClient
     /// <summary>Accounts whose consent screen had the permission unticked.</summary>
     public HashSet<string> DeclinedScopes { get; } = [];
 
+    /// <summary>Accounts whose grant Google ended (revoked, or a Testing app's 7 days): refreshing answers invalid_grant.</summary>
+    public HashSet<string> EndedGrants { get; } = [];
+
+    /// <summary>The login hint of every sign-in started, null when Google's account chooser opens without one.</summary>
+    public ConcurrentQueue<string?> LoginHints { get; } = new();
+
     public ConcurrentQueue<string> Reads { get; } = new();
     public ConcurrentQueue<string> Queries { get; } = new();
     public ConcurrentQueue<string> TokensUsed { get; } = new();
@@ -30,8 +36,11 @@ internal sealed class FakeGoogle : IGoogleClient
         return query["state"];
     }
 
-    public string AuthorizeUrl(string state, IReadOnlyCollection<string> scopes, string redirectUri, string? loginHint) =>
-        $"https://accounts.example/auth?state={Uri.EscapeDataString(state)}&scope={Uri.EscapeDataString(string.Join(' ', scopes))}&redirect_uri={Uri.EscapeDataString(redirectUri)}";
+    public string AuthorizeUrl(string state, IReadOnlyCollection<string> scopes, string redirectUri, string? loginHint)
+    {
+        LoginHints.Enqueue(loginHint);
+        return $"https://accounts.example/auth?state={Uri.EscapeDataString(state)}&scope={Uri.EscapeDataString(string.Join(' ', scopes))}&redirect_uri={Uri.EscapeDataString(redirectUri)}";
+    }
 
     public Task<GoogleToken> ExchangeCodeAsync(string code, string redirectUri, CancellationToken ct)
     {
@@ -43,7 +52,9 @@ internal sealed class FakeGoogle : IGoogleClient
     }
 
     public Task<GoogleToken> RefreshAsync(string refreshToken, CancellationToken ct) =>
-        Task.FromResult(new GoogleToken("at-" + refreshToken["rt-".Length..], null, 3600, ""));
+        EndedGrants.Contains(refreshToken["rt-".Length..])
+            ? throw new GoogleAuthException("Google token endpoint answered 400.", grantEnded: true)
+            : Task.FromResult(new GoogleToken("at-" + refreshToken["rt-".Length..], null, 3600, ""));
 
     public Task<string> AccountEmailAsync(string accessToken, CancellationToken ct) => Task.FromResult(Account(accessToken));
 
@@ -105,9 +116,13 @@ internal sealed class FakeTwenty : ITwentyClient
     public Dictionary<string, List<string>> Records { get; } = [];
     public List<string> ApiKeysUsed { get; } = [];
 
-    public Task<TwentyPage> ListAsync(TwentySettings settings, string objectName, string? cursor, CancellationToken ct)
+    /// <summary>Every list call: the object and its extra query.</summary>
+    public ConcurrentQueue<(string Object, string? Query)> Calls { get; } = new();
+
+    public Task<TwentyPage> ListAsync(TwentySettings settings, string objectName, string? cursor, CancellationToken ct, string? query = null)
     {
         ApiKeysUsed.Add(settings.ApiKey);
+        Calls.Enqueue((objectName, query));
         var records = Records.GetValueOrDefault(objectName, []).Select(json => JsonDocument.Parse(json).RootElement.Clone()).ToList();
         return Task.FromResult(new TwentyPage(records, null));
     }

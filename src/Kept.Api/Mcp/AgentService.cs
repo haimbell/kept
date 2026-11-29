@@ -613,7 +613,7 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
             throw new McpException(t.T("notFound", task));
         }
 
-        var query = db.WorkItems.Where(i => me.IsManager || i.OwnerId == me.Id || i.OwnerId == null);
+        var query = db.WorkItems.Where(TaskAccess.Visible(me));
         if (!includeDone)
         {
             query = query.Where(i => i.Status == WorkStatus.Open);
