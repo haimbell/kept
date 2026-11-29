@@ -23,7 +23,7 @@
     "on": "On",
     "off": "Off"
   },
-  "none": "No policies yet.",
+  "none": "No policies yet. Add one from the templates above.",
   "new": "New policy",
   "edit": "Edit policy",
   "untitled": "New policy",
@@ -37,7 +37,8 @@
   "sources": {
     "mailbox": "Mailbox: client thread waiting for our reply",
     "webhook": "Inbound webhook",
-    "sharedInbox": "Shared inbox"
+    "sharedInbox": "Shared inbox",
+    "slack": "Slack: a direct message or mention waiting for a reply"
   },
   "clients": "Clients",
   "allClients": "All clients",

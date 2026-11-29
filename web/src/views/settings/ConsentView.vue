@@ -7,12 +7,14 @@ import { loc, sourcesApi } from '../../api/sources'
 import ProviderIcon from '../../components/sources/ProviderIcon.vue'
 import { providerIcon, useProviders } from '../../composables/useProviders'
 import { connectAction } from '../../lib/connections'
+import { wizardReturnTo } from '../../lib/setupWizard'
 import { currentUser } from '../../session'
 
 /**
  * The per-person consent step (design: Consent) before Kept reads a mailbox or a chat: exactly what is read and
  * stored, what never is, and who sees what. The same step for every source that needs consent (Gmail, Slack,
- * Confluence…), from the provider catalog. ?provider= names the source.
+ * Confluence…), from the provider catalog. ?provider= names the source; ?returnTo= (the setup wizard) is where
+ * "Not now" and the provider's callback go back to, when it is one of the paths the server allows.
  */
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -22,6 +24,8 @@ const provider = computed(() => (typeof route.query.provider === 'string' ? rout
 const info = computed(() => catalog.info(provider.value))
 const name = computed(() => (info.value ? loc(info.value.name, locale.value) : catalog.name(provider.value)))
 const action = computed(() => (info.value ? connectAction(info.value) : 'none'))
+// Only the wizard's Connect step; anything else is Connections (the server checks its own allow-list too).
+const returnTo = computed(() => (route.query.returnTo === wizardReturnTo ? wizardReturnTo : null))
 const agreed = ref(false)
 const busy = ref(false)
 const error = ref<string | null>(null)
@@ -31,7 +35,7 @@ async function proceed() {
   busy.value = true
   error.value = null
   try {
-    const { url } = await sourcesApi.connect(info.value, true)
+    const { url } = await sourcesApi.connect(info.value, true, returnTo.value ?? undefined)
     window.location.assign(url)
   } catch (e) {
     error.value = e instanceof ApiError && e.status === 409 ? t('connections.notSetUp') : t('consent.failed')
@@ -45,7 +49,7 @@ async function proceed() {
     <div v-if="!info" class="card"><p class="muted">{{ catalog.providers.value.length ? t('consent.unknown') : t('common.loading') }}</p></div>
     <form v-else class="card consent" @submit.prevent="proceed">
       <div class="head">
-        <ProviderIcon :icon="providerIcon(info.icon)" />
+        <ProviderIcon :icon="providerIcon(info.icon)" :provider="info.provider" />
         <div>
           <h1 class="title">{{ t('consent.heading', { name }) }}</h1>
           <div class="s">{{ t('consent.intro', { org: currentUser?.org.name ?? '', name }) }}</div>
@@ -73,7 +77,7 @@ async function proceed() {
       <label class="chk"><input v-model="agreed" type="checkbox" />{{ t('consent.agree', { name }) }}</label>
       <p v-if="error" class="error s" role="alert">{{ error }}</p>
       <div class="buttons">
-        <RouterLink class="btn" :to="{ name: 'settings-connections' }">{{ t('consent.notNow') }}</RouterLink>
+        <RouterLink class="btn" :to="returnTo ?? { name: 'settings-connections' }">{{ t('consent.notNow') }}</RouterLink>
         <button class="btn pri" type="submit" :disabled="!agreed || busy || action !== 'consent'">{{ t('consent.continue', { name }) }}</button>
       </div>
     </form>

@@ -16,7 +16,8 @@ using Microsoft.Extensions.Options;
 
 namespace Kept.Api.Sources.Slack;
 
-public sealed record SlackStartRequest(bool Consent);
+/// <param name="ReturnTo">Where the callback sends the browser back to; see <see cref="OAuthReturn"/>.</param>
+public sealed record SlackStartRequest(bool Consent, string? ReturnTo = null);
 
 /// <summary>
 /// Slack OAuth v2 with user-token scopes only, read-only: each person connects their own Slack account in their own
@@ -29,7 +30,7 @@ public sealed class SlackOAuthModule : IEndpointModule
     private const string NonceCookie = "kept.slack";
     private const string Purpose = "kept.slack-oauth";
 
-    private sealed record OAuthState(Guid UserId, Guid OrgId, string Nonce);
+    private sealed record OAuthState(Guid UserId, Guid OrgId, string Nonce, string? ReturnTo = null);
 
     public void Map(IEndpointRouteBuilder app)
     {
@@ -46,7 +47,7 @@ public sealed class SlackOAuthModule : IEndpointModule
 
             var nonce = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
             var state = protection.CreateProtector(Purpose).ToTimeLimitedDataProtector()
-                .Protect(JsonSerializer.Serialize(new OAuthState(me.Id, me.OrgId, nonce)), TimeSpan.FromMinutes(15));
+                .Protect(JsonSerializer.Serialize(new OAuthState(me.Id, me.OrgId, nonce, OAuthReturn.Resolve(request.ReturnTo))), TimeSpan.FromMinutes(15));
             // Lax: Slack's redirect back is a top-level navigation from another site, which Strict cookies skip.
             http.Response.Cookies.Append(NonceCookie, nonce, new CookieOptions
             {
@@ -77,21 +78,22 @@ public sealed class SlackOAuthModule : IEndpointModule
                 s = null;
             }
 
+            var back = s?.ReturnTo;
             var nonce = http.Request.Cookies[NonceCookie];
             http.Response.Cookies.Delete(NonceCookie, new CookieOptions { Path = CallbackPath });
             if (s is null || nonce is null || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(nonce), Encoding.ASCII.GetBytes(s.Nonce)))
             {
-                return Results.Redirect("/settings/connections?slack=invalid");
+                return Results.Redirect(OAuthReturn.To(back, "slack=invalid"));
             }
 
             if (error is not null || code is null)
             {
-                return Results.Redirect("/settings/connections?slack=denied");
+                return Results.Redirect(OAuthReturn.To(back, "slack=denied"));
             }
 
             using var _ = currentOrg.Use(s.OrgId);
             var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == s.UserId && u.OrgId == s.OrgId, ct);
-            if (user is null) return Results.Redirect("/settings/connections?slack=invalid");
+            if (user is null) return Results.Redirect(OAuthReturn.To(back, "slack=invalid"));
 
             SlackToken token;
             SlackIdentity who;
@@ -102,7 +104,7 @@ public sealed class SlackOAuthModule : IEndpointModule
             }
             catch (Exception e) when (e is SlackAuthException or SlackApiException or HttpRequestException or SlackRateLimitedException)
             {
-                return Results.Redirect("/settings/connections?slack=failed");
+                return Results.Redirect(OAuthReturn.To(back, "slack=failed"));
             }
 
             var granted = token.Scope.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -116,7 +118,7 @@ public sealed class SlackOAuthModule : IEndpointModule
                 // Unticked permissions, or a Slack account another person already connected: nothing is kept, the token is revoked.
                 try { await slack.RevokeAsync(token.AccessToken, ct); }
                 catch (Exception e) when (e is SlackAuthException or SlackApiException or HttpRequestException or SlackRateLimitedException) { }
-                return Results.Redirect($"/settings/connections?slack={refusal}");
+                return Results.Redirect(OAuthReturn.To(back, $"slack={refusal}"));
             }
 
             var now = clock.GetUtcNow();
@@ -161,7 +163,7 @@ public sealed class SlackOAuthModule : IEndpointModule
 
             await ConnectionsModule.Schedule(db, connection.Id, now, ct);
             await db.SaveChangesAsync(ct);
-            return Results.Redirect("/settings/connections?connected=slack");
+            return Results.Redirect(OAuthReturn.To(back, "connected=slack"));
         }).AllowAnonymous();
     }
 

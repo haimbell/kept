@@ -1,0 +1,102 @@
+{
+  "title": "Clients",
+  "loadFailed": "Couldn't load the clients. Try again.",
+  "failed": "That didn't save. Try again.",
+  "refresh": "Refresh from CRM",
+  "refreshing": "Refreshing…",
+  "refreshed": "Fetched the latest clients from the CRM.",
+  "refreshFailed": "The CRM sync failed: {error}",
+  "refreshBusy": "A sync is already running. Try again in a minute.",
+  "fromCrm": "{n} company from {provider} | {n} companies from {provider}",
+  "tierField": "tier field {field}",
+  "synced": "synced {when}",
+  "search": "Search by name, domain or owner",
+  "untieredFirst": "Untiered first",
+  "noMatch": "No clients match.",
+  "noCompanies": "The CRM is connected but no companies have been fetched yet. Refresh from CRM.",
+  "pager": "Pages",
+  "prev": "Previous",
+  "next": "Next",
+  "pageOf": "Page {page} of {pages} · {total} clients",
+  "bulkDone": "{n} client set to {tier}. | {n} clients set to {tier}.",
+  "bulkCleared": "Cleared the pick for {n} client. | Cleared the pick for {n} clients.",
+  "setInClients": "Client tiers are set in Clients",
+  "filter": {
+    "label": "Filter by tier",
+    "all": "All",
+    "untiered": "Untiered"
+  },
+  "empty": {
+    "title": "Fetch your clients from the CRM",
+    "body": "Connect Twenty and Kept lists your companies with their account owners and contacts, so you can pick each one's tier here. Kept only reads from the CRM.",
+    "cta": "Connect Twenty to fetch your clients",
+    "meanwhile": "Until then, tiers come from the email domain rules below."
+  },
+  "suggest": {
+    "title": "Suggested {tier}: the client with the most activity | Suggested {tier}: the {n} clients with the most activity",
+    "why": "Ranked by email threads from them in the last {days} days, then by number of contacts in the CRM. Clients you already picked a tier for are left out.",
+    "counts": "{threads} threads · {contacts} contacts",
+    "apply": "Set it to {tier} | Set all {n} to {tier}",
+    "select": "Select them to review"
+  },
+  "bulkLabel": "Selected clients",
+  "bulkTitle": "Set tier for {n} selected",
+  "bulkClear": "Clear their pick",
+  "deselect": "Deselect all",
+  "selectPage": "Select every client on this page",
+  "select": "Select {name}",
+  "col": {
+    "client": "Client",
+    "owner": "Account owner",
+    "contacts": "Contacts",
+    "tier": "Tier"
+  },
+  "noOwner": "No owner",
+  "contacts": "no contacts | {n} contact | {n} contacts",
+  "threads": "{n} thread | {n} threads",
+  "tierFor": "Tier for {name}",
+  "crmSays": "CRM says",
+  "useCrm": "Use the CRM's",
+  "useRule": "Use the domain rule",
+  "clear": "Clear",
+  "setTo": "Set to {tier}",
+  "source": {
+    "kept": "Chosen in Kept",
+    "crm": "CRM field",
+    "rule": "Domain rule",
+    "none": "No tier"
+  },
+  "tiers": {
+    "title": "Tiers",
+    "intro": "The tiers response policies key on. Renaming one renames it in policies, rules and picks; a tier can be removed once nothing uses it.",
+    "rename": "Rename {tier}",
+    "colour": "Colour of {tier}",
+    "usedBy": "{picks} picked · {rules} rules · {policies} policies · {crm} from the CRM",
+    "unused": "Not used yet",
+    "inUse": "In use: move its clients, rules and policies to another tier first.",
+    "remove": "Remove",
+    "newPlaceholder": "New tier, e.g. Partner",
+    "newName": "New tier name",
+    "newColour": "New tier colour",
+    "add": "Add tier"
+  },
+  "colours": {
+    "accent": "Accent",
+    "blue": "Blue",
+    "neutral": "Grey",
+    "green": "Green",
+    "amber": "Amber",
+    "violet": "Violet",
+    "rose": "Rose"
+  },
+  "rules": {
+    "title": "Advanced: match by email domain",
+    "count": "no rules | {n} rule | {n} rules",
+    "intro": "For senders the CRM doesn't know: a domain (subdomains included) or one address maps to a tier. The CRM's tier field and a tier chosen above both win over these.",
+    "remove": "Remove",
+    "pattern": "Domain or address",
+    "patternPlaceholder": "brightpath.example",
+    "tier": "Tier",
+    "add": "Add rule"
+  }
+}

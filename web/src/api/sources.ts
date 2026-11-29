@@ -40,6 +40,8 @@ export interface ProviderInfo {
   app: string | null
   /** false: the admin hasn't set up the OAuth app yet. null: no app or unknown. */
   appConfigured: boolean | null
+  /** Several connections of it can exist side by side (shared inboxes), so Connections offers "Add another". */
+  multiple?: boolean
 }
 
 export interface ConnectorApp {
@@ -48,6 +50,32 @@ export interface ConnectorApp {
   configured: boolean
   docs: string
   providers: Provider[]
+  assist?: AppAssist | null
+}
+
+/**
+ * How the admin registers an app with the provider, fastest first. manifestLink: one link opens the provider with
+ * Kept's settings filled in (Slack). manifestPost: Kept's startPath returns a form that posts a manifest (GitHub
+ * Apps). guided: numbered steps with deep links.
+ */
+export type AssistKind = 'manifestLink' | 'manifestPost' | 'guided'
+
+/** A value pasted into the provider's console exactly as shown (a redirect URL, the scopes, the app name). */
+export interface AssistValue {
+  label: Localized
+  value: string
+}
+
+/** The guided setup for an app, with the values computed from this install's own address. */
+export interface AppAssist {
+  kind: AssistKind
+  /** The provider page the primary action opens (manifestLink, guided). */
+  url?: string | null
+  /** manifestPost: a Kept endpoint the browser navigates to; it auto-submits the manifest to the provider. */
+  startPath?: string | null
+  /** In order. A step may carry a URL in its text; the UI links it. */
+  steps: Localized[]
+  values: AssistValue[]
 }
 
 export interface ProvidersResponse {
@@ -96,10 +124,13 @@ export interface TwentyInput {
 export const sourcesApi = {
   providers: () => request<ProvidersResponse>('GET', '/api/sources/providers'),
   connections: () => request<ConnectionsResponse>('GET', '/api/connections'),
-  /** Starts the provider's sign-in; the caller sends the browser to the returned URL. */
-  connect: (info: Pick<ProviderInfo, 'connect'>, consent: boolean) => {
+  /**
+   * Starts the provider's sign-in; the caller sends the browser to the returned URL. returnTo is where the callback
+   * lands afterwards (Settings → Connections when left out); the server honours only its own allow-list.
+   */
+  connect: (info: Pick<ProviderInfo, 'connect'>, consent: boolean, returnTo?: string) => {
     if (!info.connect) throw new Error('This source has no sign-in flow.')
-    return request<{ url: string }>('POST', info.connect.path, { ...(info.connect.body ?? {}), consent })
+    return request<{ url: string }>('POST', info.connect.path, { ...(info.connect.body ?? {}), consent, ...(returnTo ? { returnTo } : {}) })
   },
   sync: (connectionId: string) => request<{ error: string | null }>('POST', `/api/connections/${connectionId}/sync`),
   disconnect: (connectionId: string) => request<void>('DELETE', `/api/connections/${connectionId}`),

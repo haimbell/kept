@@ -26,6 +26,8 @@ internal sealed class KeptUserConfiguration : IEntityTypeConfiguration<KeptUser>
         user.Property(u => u.Language).HasMaxLength(8);
         user.Property(u => u.TimeZone).HasMaxLength(64);
         user.Property(u => u.JobRole).HasMaxLength(100);
+        user.Property(u => u.SetupStep).HasMaxLength(32);
+        user.Property(u => u.SetupTemplate).HasMaxLength(64);
         user.HasIndex(u => u.OrgId);
         user.HasOne<Organisation>().WithMany().HasForeignKey(u => u.OrgId).OnDelete(DeleteBehavior.Restrict);
         user.HasOne<KeptUser>().WithMany().HasForeignKey(u => u.BackupUserId).OnDelete(DeleteBehavior.SetNull);

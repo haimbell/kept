@@ -13,6 +13,8 @@ import NeedsAttentionCard from '../components/member/NeedsAttentionCard.vue'
 import TaskPanel from '../components/member/TaskPanel.vue'
 import IncomingFeed from '../components/today/IncomingFeed.vue'
 import SourcesStrip from '../components/today/SourcesStrip.vue'
+import SetupNudge from '../components/setup/SetupNudge.vue'
+import { currentUser } from '../session'
 import { useDay } from '../composables/useDay'
 import { useIncoming } from '../composables/useIncoming'
 import { paletteOpen } from '../lib/palette'
@@ -146,6 +148,7 @@ function readAloud() {
     <button class="btn sm add" type="button" :aria-label="t('today.addLabel')" :title="t('today.addLabel')" @click="adding = true"><Icon name="plus" :stroke="2" /><span class="label">{{ t('today.add') }}</span></button>
   </div>
 
+  <SetupNudge :user="currentUser" />
   <SourcesStrip v-if="incoming.status.value" :sources="incoming.status.value.sources" :now="nowDate" />
 
   <p v-if="failed" class="card error" role="alert">{{ t('today.failed') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>

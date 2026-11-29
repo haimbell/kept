@@ -17,6 +17,15 @@ public sealed class KeptUser : IdentityUser<Guid>
     /// <summary>Who takes this person's policy work while they are away.</summary>
     public Guid? BackupUserId { get; set; }
 
+    /// <summary>The setup wizard step the person is on ("week", "connect"…), so a refresh resumes there.</summary>
+    public string? SetupStep { get; set; }
+
+    /// <summary>The team template picked in setup ("support"), so later steps can suggest the right sources.</summary>
+    public string? SetupTemplate { get; set; }
+
+    /// <summary>When the person finished or skipped the setup wizard. Null: the app sends them into it.</summary>
+    public DateTimeOffset? SetupCompletedAt { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 }
 

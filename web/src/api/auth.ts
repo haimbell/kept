@@ -1,4 +1,5 @@
 import { request } from './http'
+import type { SetupProgress } from './setup'
 
 export interface TeamRef {
   id: string
@@ -16,6 +17,8 @@ export interface CurrentUser {
   org: { id: string; name: string; mode: 'organisation' | 'solo' }
   jobRole: string | null
   teams: TeamRef[]
+  /** The setup wizard: where to resume, and whether it's finished. */
+  setup: SetupProgress
 }
 
 export const authApi = {

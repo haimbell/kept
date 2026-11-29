@@ -41,6 +41,7 @@
     "person": "מ{name}",
     "link": "קישור",
     "jira": "Jira {label}",
-    "github": "GitHub {label}"
+    "github": "GitHub {label}",
+    "slack": "Slack"
   }
 }

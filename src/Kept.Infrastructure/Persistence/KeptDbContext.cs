@@ -56,6 +56,8 @@ public sealed class KeptDbContext(DbContextOptions<KeptDbContext> options, ICurr
     public DbSet<ResponsePolicy> ResponsePolicies => Set<ResponsePolicy>();
     public DbSet<TriggerEvent> TriggerEvents => Set<TriggerEvent>();
     public DbSet<ClientTierRule> ClientTierRules => Set<ClientTierRule>();
+    public DbSet<ClientTier> ClientTiers => Set<ClientTier>();
+    public DbSet<ClientTierAssignment> ClientTierAssignments => Set<ClientTierAssignment>();
     public DbSet<TriggerThread> TriggerThreads => Set<TriggerThread>();
     public DbSet<CrmRecord> CrmRecords => Set<CrmRecord>();
     public DbSet<JobLease> JobLeases => Set<JobLease>();
@@ -69,6 +71,7 @@ public sealed class KeptDbContext(DbContextOptions<KeptDbContext> options, ICurr
     public DbSet<ExternalItem> ExternalItems => Set<ExternalItem>();
     public DbSet<SlackSettings> SlackSettings => Set<SlackSettings>();
     public DbSet<ConnectorAppCredentials> ConnectorApps => Set<ConnectorAppCredentials>();
+    public DbSet<GitHubInstallation> GitHubInstallations => Set<GitHubInstallation>();
 
     public DbSet<McpClient> McpClients => Set<McpClient>();
     public DbSet<PersonalAccessToken> PersonalAccessTokens => Set<PersonalAccessToken>();

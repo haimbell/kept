@@ -25,6 +25,9 @@ public sealed record AiSettingsDto(
     decimal? MonthlyBudget, decimal? PerUserMonthlyBudget, int AlertPercent, BudgetAction AtLimit, bool KeepTextOutOfPrompts,
     IReadOnlyList<FeatureModel> FeatureModels);
 
+/// <param name="Problem">rejected, unreachable or failed; null when the key works. Never carries the key.</param>
+public sealed record AiKeyCheckDto(bool Ok, string? Problem);
+
 public sealed record SpendRowDto(string Key, string Label, decimal Cost, int Calls);
 
 public sealed record SpendWeekDto(DateOnly WeekStart, decimal Cost, bool Partial);
@@ -94,6 +97,34 @@ public sealed class AiModule : IEndpointModule
 
         admin.MapDelete("/providers/{id:guid}", async (Guid id, KeptDbContext db, CancellationToken ct) =>
             await db.AiProviders.Where(p => p.Id == id).ExecuteDeleteAsync(ct) == 0 ? Results.NotFound() : Results.NoContent());
+
+        // A free check (lists models, no tokens) that the stored key works. The key never leaves the server.
+        admin.MapPost("/providers/{id:guid}/test", async (Guid id, KeptDbContext db, ISecretProtector secrets, IAiClient client, CancellationToken ct) =>
+        {
+            var provider = await db.AiProviders.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
+            if (provider is null)
+            {
+                return Results.NotFound();
+            }
+
+            string? key;
+            try
+            {
+                key = provider.ApiKeyCiphertext is { } cipher ? secrets.Unprotect(cipher) : null;
+            }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                return Results.Ok(new AiKeyCheckDto(false, "rejected"));
+            }
+
+            if (key is null && provider.Kind != AiProviderKind.OpenAiCompatible)
+            {
+                return Results.Ok(new AiKeyCheckDto(false, "rejected"));
+            }
+
+            var problem = await client.CheckKeyAsync(new AiTarget(provider.Kind, provider.Endpoint, key, provider.Models.FirstOrDefault() ?? AiPrices.DefaultClaudeModel), ct);
+            return Results.Ok(new AiKeyCheckDto(problem is null, problem?.ToString().ToLowerInvariant()));
+        });
 
         admin.MapGet("/prices", () => AiPrices.Defaults);
 

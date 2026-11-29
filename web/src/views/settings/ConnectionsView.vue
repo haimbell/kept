@@ -6,21 +6,24 @@ import { isAdmin, isManager } from '../../api/auth'
 import { ApiError } from '../../api/http'
 import { incomingApi, type SourcesStatus } from '../../api/incoming'
 import { mcpApi, type ConnectedClient, type McpInfo } from '../../api/mcp'
-import { connectorAppsApi, type ConnectorAppInput, type ConnectorAppView } from '../../api/connectorApps'
+import { appState, connectorAppsApi, type ConnectorAppInput, type ConnectorAppView } from '../../api/connectorApps'
 import { loc, sourcesApi, type ConnectionsResponse, type ProviderInfo, type TwentyInput } from '../../api/sources'
-import Icon from '../../components/Icon.vue'
-import ConnectionCard from '../../components/sources/ConnectionCard.vue'
+import Icon, { type IconName } from '../../components/Icon.vue'
+import AppTile from '../../components/sources/AppTile.vue'
 import ConnectorAppCard from '../../components/sources/ConnectorAppCard.vue'
-import ProviderIcon from '../../components/sources/ProviderIcon.vue'
-import { useProviders } from '../../composables/useProviders'
-import { ago, sourceRows, type SourceRow } from '../../lib/connections'
+import SideDrawer from '../../components/sources/SideDrawer.vue'
+import SourcePanel from '../../components/sources/SourcePanel.vue'
+import { providerIcon, useProviders } from '../../composables/useProviders'
+import { ago, sourceRows, stateChip, type SourceRow } from '../../lib/connections'
+import { countKey, groupOrder, orgInstances, sourceTile, tileChip, tileState, twentyKeysUrl, userInstances, type Instance, type Tile } from '../../lib/gallery'
 import { currentUser } from '../../session'
 
 /**
- * Connections (design: Connections). Everyone: the chatbots connected to Kept and their own sources (calendar,
- * mailbox, chat, docs), with connect and disconnect, status, last sync, error and what each reads. Managers: who on
- * their team connected each source, yes or no only. Admins: the OAuth apps, the CRM, shared inboxes and the policy
- * webhook keys. Sources come from the provider catalog, so a new connector shows up here without UI changes.
+ * Connections (design: Connections) as an app gallery: one brand-coloured tile per app or source, with its state and
+ * how many instances it has, grouped as Chatbots, Yours, Company (admin) and Apps to set up (admin, first while one is
+ * missing). A tile opens its drawer: every instance with sync and disconnect, Add another where several are allowed,
+ * what it reads and never does, and for admins the app's guided setup. Managers see who on their team connected each
+ * source, yes or no only. Sources come from the provider catalog, so a new connector shows up without UI changes.
  */
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -36,6 +39,7 @@ const loaded = ref(false)
 const busy = ref<string | null>(null)
 const message = ref<{ text: string; bad: boolean } | null>(null)
 const now = ref(new Date())
+const selected = ref<string | null>(null)
 
 const admin = computed(() => isAdmin(currentUser.value))
 const manager = computed(() => isManager(currentUser.value))
@@ -57,24 +61,31 @@ async function load() {
   apps.value = a
   loaded.value = true
 }
-onMounted(load)
 
 // What the provider's callback said: ?connected=gmail, or a failure under the provider's key (?google=denied).
-onMounted(() => {
+// A success also opens that source's drawer, so the new instance is in view.
+onMounted(async () => {
   const q = route.query
+  let justConnected: string | null = null
   if (typeof q.connected === 'string') {
-    message.value = { text: t('connections.connected', { name: catalog.name(q.connected === 'calendar' ? 'google-calendar' : q.connected) }), bad: false }
+    // The GitHub App's install lands as github-app: show it as GitHub and open that drawer.
+    justConnected = ({ calendar: 'google-calendar', 'github-app': 'github' } as Record<string, string>)[q.connected] ?? q.connected
+    message.value = { text: t('connections.connected', { name: catalog.name(justConnected) }), bad: false }
   } else {
     const failure = Object.values(q).find((v): v is string => typeof v === 'string' && ['denied', 'failed', 'scope', 'invalid'].includes(v))
     if (failure) message.value = { text: t(`connections.callback.${failure}`), bad: true }
   }
   if (message.value) void router.replace({ query: {} })
+  await load()
+  if (justConnected && tiles.value.some((x) => x.key === justConnected)) selected.value = justConnected
 })
 
 const statuses = computed(() => status.value?.sources ?? [])
 const mine = computed(() => sourceRows(catalog.providers.value, statuses.value, 'user'))
 const company = computed(() => sourceRows(catalog.providers.value, statuses.value, 'org'))
 const personal = computed(() => catalog.providers.value.filter((p) => p.scope === 'user'))
+const orgConnections = computed(() => connections.value?.org ?? [])
+const webhooks = computed(() => connections.value?.webhooks ?? [])
 const appName = (info: ProviderInfo) => {
   const app = catalog.apps.value.find((a) => a.key === info.app)
   return app ? loc(app.name, locale.value) : null
@@ -82,6 +93,70 @@ const appName = (info: ProviderInfo) => {
 const note = (row: SourceRow) =>
   row.info.provider === 'gmail' && connections.value?.mailboxPoliciesOn ? t('connections.mailboxPolicies') : row.info.needsConsent ? t('connections.yourChoice') : null
 
+// ---- The gallery ----
+const rowOf = (provider: string) => [...mine.value, ...company.value].find((r) => r.info.provider === provider) ?? null
+const instancesOf = (row: SourceRow): Instance[] => (row.info.scope === 'user' ? userInstances(row) : orgInstances(orgConnections.value, row.info.provider))
+
+const tiles = computed<Tile[]>(() => {
+  const list: Tile[] = [
+    { key: 'chatbots', kind: 'chatbots', group: 'chatbots', provider: 'chatbots', state: clients.value.length ? 'connected' : 'notConnected', count: clients.value.length, countKey: 'chatbots' },
+    ...mine.value.map((row) => sourceTile(row, instancesOf(row), 'yours')),
+  ]
+  if (!admin.value) return list
+  for (const row of company.value) {
+    const p = row.info.provider
+    if (p === 'webhook') {
+      const on = webhooks.value.some((h) => h.status === 'on')
+      list.push({ key: p, kind: 'webhooks', group: 'company', provider: p, state: on ? 'connected' : 'notConnected', count: webhooks.value.length, countKey: countKey(p) })
+    } else if (p === 'twenty') {
+      const instances = instancesOf(row)
+      list.push({ key: p, kind: 'twenty', group: 'company', provider: p, state: tileState(instances), count: instances.length, countKey: countKey(p) })
+    } else {
+      list.push(sourceTile(row, instancesOf(row), 'company'))
+    }
+  }
+  for (const app of apps.value) {
+    list.push({ key: `app:${app.key}`, kind: 'app', group: 'apps', provider: app.key, state: app.configured ? 'connected' : 'needsSetup', count: 0, countKey: 'connections' })
+  }
+  return list
+})
+
+// While an app is missing, the admin's next step is to set it up, so that group comes first.
+const appsFirst = computed(() => apps.value.some((a) => !a.configured))
+const groups = computed(() =>
+  groupOrder(appsFirst.value)
+    .map((group) => ({ group, tiles: tiles.value.filter((x) => x.group === group) }))
+    .filter((g) => g.tiles.length > 0),
+)
+
+const appOf = (key: string) => apps.value.find((a) => a.key === key) ?? null
+const usedBy = (app: ConnectorAppView) => app.providers.map((p) => catalog.name(p)).join(', ')
+
+interface Face { name: string; icon: IconName; summary: string | null; stateLabel: string | null }
+function face(tile: Tile): Face {
+  if (tile.kind === 'chatbots') return { name: t('gallery.chatbotsTile'), icon: 'bot', summary: t('gallery.chatbotsSummary'), stateLabel: null }
+  if (tile.kind === 'app') {
+    const app = appOf(tile.provider)
+    const state = app ? appState(app) : 'missing'
+    return { name: app ? loc(app.name, locale.value) : tile.provider, icon: 'key', summary: app ? t('connectorApps.for', { names: usedBy(app) }) : null,
+      stateLabel: state === 'missing' ? null : t(`connectorApps.state.${state}`) }
+  }
+  const info = catalog.info(tile.provider)
+  return { name: catalog.name(tile.provider), icon: providerIcon(info?.icon), summary: info ? loc(info.summary, locale.value) || null : null, stateLabel: null }
+}
+
+const current = computed(() => tiles.value.find((x) => x.key === selected.value) ?? null)
+const currentFace = computed(() => (current.value ? face(current.value) : null))
+const currentRow = computed(() => (current.value?.kind === 'source' || current.value?.kind === 'twenty' ? rowOf(current.value.provider) : null))
+const currentChip = computed(() => {
+  if (!current.value || !currentFace.value) return null
+  const chip = tileChip(current.value.state)
+  return { cls: chip.cls, label: currentFace.value.stateLabel ?? t(chip.key) }
+})
+const open = (key: string) => (selected.value = key)
+const close = () => (selected.value = null)
+
+// ---- Actions ----
 async function act(key: string, work: () => Promise<void>) {
   busy.value = key
   message.value = null
@@ -111,8 +186,9 @@ const disconnectConnection = (key: string, id: string, name: string) =>
     await sourcesApi.disconnect(id)
     await load()
   })
-const sync = (row: SourceRow) => syncConnection(row.info.provider, row.status!.connectionId!)
-const disconnect = (row: SourceRow) => disconnectConnection(row.info.provider, row.status!.connectionId!, loc(row.info.name, locale.value))
+const syncInstance = (i: Instance) => syncConnection(i.id, i.id)
+const disconnectInstance = (row: SourceRow, i: Instance) =>
+  disconnectConnection(i.id, i.id, row.info.scope === 'user' ? loc(row.info.name, locale.value) : i.name)
 const revokeClient = (c: ConnectedClient) =>
   act(c.id, async () => {
     if (!window.confirm(t('chatbot.confirmRevoke', { name: c.name }))) return
@@ -120,13 +196,12 @@ const revokeClient = (c: ConnectedClient) =>
     clients.value = await mcpApi.clients()
   })
 
-// ---- Org connections (admin) ----
-const orgConnections = computed(() => connections.value?.org ?? [])
-const sharedInboxes = computed(() => orgConnections.value.filter((c) => c.provider === 'gmail-shared'))
+// ---- Twenty (admin): an API key, not OAuth; fine for an org-level read-only CRM ----
 const twentyConnection = computed(() => orgConnections.value.find((c) => c.provider === 'twenty') ?? null)
 const twenty = ref<TwentyInput>({ baseUrl: 'https://api.twenty.com', apiKey: '', tierField: 'tier' })
 const twentyOpen = ref(false)
 const twentyErrors = ref<Record<string, string[]>>({})
+const twentyKeys = computed(() => twentyKeysUrl(twentyOpen.value ? twenty.value.baseUrl : twentyConnection.value?.twenty?.baseUrl))
 function editTwenty() {
   const s = twentyConnection.value?.twenty
   twenty.value = { baseUrl: s?.baseUrl ?? 'https://api.twenty.com', apiKey: '', tierField: s?.tierField ?? 'tier', tierMap: s?.tierMap ?? null }
@@ -145,21 +220,13 @@ const saveTwenty = () =>
       else throw e
     }
   })
-const orgRow = (provider: string) => company.value.find((r) => r.info.provider === provider) ?? null
-const twentyRow = computed(() => orgRow('twenty'))
-const sharedRow = computed(() => orgRow('gmail-shared'))
-const genericOrg = computed(() => company.value.filter((r) => !['twenty', 'webhook', 'gmail-shared'].includes(r.info.provider)))
-const errorOf = (id: string) => orgConnections.value.find((c) => c.id === id)?.lastError ?? null
 
 // ---- Connector apps (admin): the OAuth apps people connect through, set up here instead of env vars ----
 const appErrors = ref<Record<string, Record<string, string[]>>>({})
 // Plain object, not a ref: function refs run on every render, and writing reactive state there re-renders forever.
 const appCards: Record<string, InstanceType<typeof ConnectorAppCard> | null> = {}
-const usedBy = (app: ConnectorAppView) => app.providers.map((p) => catalog.name(p)).join(', ')
-// While an app is missing, the admin's next step is to set it up, so that section comes first.
-const appsFirst = computed(() => apps.value.some((a) => !a.configured))
-function showApp(key: string | null) {
-  if (key) document.getElementById(`connector-app-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+const showApp = (key: string | null) => {
+  if (key) selected.value = `app:${key}`
 }
 async function refreshApps() {
   const [a] = await Promise.all([connectorAppsApi.list(), catalog.reload()])
@@ -190,6 +257,14 @@ const removeApp = (app: ConnectorAppView) =>
     await refreshApps()
     message.value = { text: t('connectorApps.removed', { name }), bad: false }
   })
+// Whether the app is ready: what the server resolves now (saved or environment), so people can connect.
+const checkApp = (app: ConnectorAppView) =>
+  act(`app:${app.key}`, async () => {
+    await refreshApps()
+    const fresh = appOf(app.key) ?? app
+    const name = loc(fresh.name, locale.value)
+    message.value = fresh.configured ? { text: t('connectorApps.checkReady', { name }), bad: false } : { text: t('connectorApps.checkMissing', { name }), bad: true }
+  })
 
 async function copy(text: string) {
   await navigator.clipboard?.writeText(text).catch(() => undefined)
@@ -199,165 +274,176 @@ async function copy(text: string) {
 
 <template>
   <div class="conn">
-    <p v-if="message" class="banner" :class="{ bad: message.bad }" role="status">{{ message.text }}</p>
+    <p v-if="message && !current" class="banner" :class="{ bad: message.bad }" role="status">{{ message.text }}</p>
 
-    <p class="sec">{{ t('connections.chatbots') }}</p>
-    <div class="cards">
-      <div v-for="c in clients" :key="c.id" class="cn">
-        <div class="hd">
-          <ProviderIcon icon="bot" />
-          <div class="hd-text">
-            <div class="t">{{ c.name }}</div>
-            <div class="s">{{ c.lastUsedAt ? t('chatbot.lastUsed', { when: ago(c.lastUsedAt, now, locale) }) : t('chatbot.neverUsed') }} · {{ c.scopes.map((s) => t(`chatbot.scopes.${s.replace(':', '_')}`)).join(', ') }}</div>
+    <template v-for="g in groups" :key="g.group">
+      <section class="group" :data-group="g.group">
+        <h2 class="sec">{{ t(`gallery.groups.${g.group}`) }}</h2>
+        <p v-if="g.group === 'apps'" class="s intro">{{ t('gallery.appsIntro') }}</p>
+        <div class="gallery">
+          <AppTile v-for="tile in g.tiles" :key="tile.key" :tile="tile" :name="face(tile).name" :icon="face(tile).icon" :summary="face(tile).summary"
+            :state-label="face(tile).stateLabel" :selected="selected === tile.key" @open="open(tile.key)" />
+        </div>
+      </section>
+
+      <section v-if="g.group === 'yours' && manager && status?.team.length" class="group">
+        <h2 class="sec">{{ t('connections.team') }}</h2>
+        <div class="card">
+          <p class="s team-note">{{ t('connections.teamNote') }}</p>
+          <div class="team-scroll">
+            <table>
+              <thead>
+                <tr><th scope="col">{{ t('connections.person') }}</th><th v-for="p in personal" :key="p.provider" scope="col">{{ loc(p.name, locale) }}</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="person in status.team" :key="person.userId">
+                  <th scope="row">{{ person.name }}</th>
+                  <td v-for="p in personal" :key="p.provider">
+                    <span v-if="person.connected[p.provider]" class="yes">{{ t('connections.yes') }}</span><span v-else class="no">{{ t('connections.no') }}</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <span class="chip ok">{{ t('connections.state.connected') }}</span>
         </div>
-        <div class="acts"><button class="btn" type="button" :disabled="busy === c.id" @click="revokeClient(c)">{{ t('chatbot.revoke') }}</button></div>
-      </div>
-      <div class="cn">
-        <div class="hd">
-          <ProviderIcon icon="plus" />
-          <div class="hd-text"><div class="t">{{ t('connections.connectChatbot') }}</div><div class="s">{{ t('connections.anyMcp') }}</div></div>
-        </div>
-        <div v-if="mcp" class="code">{{ mcp.mcpUrl }}</div>
-        <div class="acts"><RouterLink class="btn" :to="{ name: 'settings-chatbot' }">{{ t('connections.howToConnect') }}</RouterLink></div>
-      </div>
-    </div>
-
-    <p class="sec">{{ t('connections.yours') }}</p>
-    <div class="cards">
-      <ConnectionCard v-for="row in mine" :key="row.info.provider" :row="row" :now="now" :busy="busy === row.info.provider" :note="note(row)"
-        :app-name="appName(row.info)" :can-set-up="admin && !!row.info.app" @connect="connect(row)" @sync="sync(row)" @disconnect="disconnect(row)"
-        @setup="showApp(row.info.app)" />
-    </div>
+      </section>
+    </template>
     <p v-if="!loaded" class="s">{{ t('common.loading') }}</p>
 
-    <template v-if="manager && status?.team.length">
-      <p class="sec">{{ t('connections.team') }}</p>
-      <div class="card">
-        <p class="s team-note">{{ t('connections.teamNote') }}</p>
-        <div class="team-scroll">
-          <table>
-            <thead>
-              <tr><th scope="col">{{ t('connections.person') }}</th><th v-for="p in personal" :key="p.provider" scope="col">{{ loc(p.name, locale) }}</th></tr>
-            </thead>
-            <tbody>
-              <tr v-for="person in status.team" :key="person.userId">
-                <th scope="row">{{ person.name }}</th>
-                <td v-for="p in personal" :key="p.provider">
-                  <span v-if="person.connected[p.provider]" class="yes">{{ t('connections.yes') }}</span><span v-else class="no">{{ t('connections.no') }}</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </template>
+    <SideDrawer :open="!!current" :title="currentFace?.name ?? ''" :subtitle="current?.kind === 'app' ? currentFace?.summary : null" :icon="currentFace?.icon ?? 'link'"
+      :provider="current?.provider ?? ''" :chip="currentChip" @close="close">
+      <p v-if="message" class="banner drawer-banner" :class="{ bad: message.bad }" role="status">{{ message.text }}</p>
 
-    <section v-if="admin && apps.length" class="apps-sec" :class="{ first: appsFirst }">
-      <p class="sec">{{ t('connectorApps.title') }}</p>
-      <p class="s intro">{{ t('connectorApps.intro') }}</p>
-      <div class="cards">
-        <ConnectorAppCard v-for="app in apps" :key="app.key" :ref="(el) => (appCards[app.key] = el as InstanceType<typeof ConnectorAppCard> | null)"
-          :app="app" :used-by="usedBy(app)" :busy="busy === `app:${app.key}`" :errors="appErrors[app.key]"
-          @save="(input) => saveApp(app, input)" @remove="removeApp(app)" @copy="copy" />
-      </div>
-    </section>
-
-    <template v-if="admin">
-      <p class="sec">{{ t('connections.company') }}</p>
-      <div class="cards">
-        <div v-if="twentyRow" class="cn">
-          <div class="hd">
-            <ProviderIcon icon="crm" />
-            <div class="hd-text"><div class="t">{{ catalog.name('twenty') }}</div><div class="s">{{ loc(twentyRow.info.summary, locale) }}</div></div>
-            <span class="chip" :class="twentyConnection ? (twentyConnection.lastError ? 'warn' : 'ok') : ''">
-              {{ twentyConnection ? (twentyConnection.lastError ? t('connections.state.error') : t('connections.state.connected')) : t('connections.state.notConnected') }}
-            </span>
+      <!-- Chatbots: each signed-in client, and how to connect another -->
+      <template v-if="current?.kind === 'chatbots'">
+        <ul v-if="clients.length" class="instances">
+          <li v-for="c in clients" :key="c.id" class="inst">
+            <div class="row"><span class="t name">{{ c.name }}</span><span class="chip ok">{{ t('connections.state.connected') }}</span></div>
+            <div class="s">{{ c.lastUsedAt ? t('chatbot.lastUsed', { when: ago(c.lastUsedAt, now, locale) }) : t('chatbot.neverUsed') }} · {{ c.scopes.map((s) => t(`chatbot.scopes.${s.replace(':', '_')}`)).join(', ') }}</div>
+            <div class="acts"><button class="btn sm" type="button" :disabled="busy === c.id" @click="revokeClient(c)">{{ t('chatbot.revoke') }}</button></div>
+          </li>
+        </ul>
+        <section class="block">
+          <h3 class="ch">{{ t('connections.connectChatbot') }}</h3>
+          <p class="s">{{ t('connections.anyMcp') }}</p>
+          <div v-if="mcp" class="code-row">
+            <div class="code">{{ mcp.mcpUrl }}</div>
+            <button class="btn sm" type="button" :aria-label="t('connections.copy')" :title="t('connections.copy')" @click="copy(mcp.mcpUrl)"><Icon name="copy" /></button>
           </div>
-          <div v-if="twentyConnection" class="s">
-            {{ twentyConnection.twenty?.baseUrl }} · {{ t('connections.tierField', { field: twentyConnection.twenty?.tierField ?? '' }) }}
+          <div class="acts"><RouterLink class="btn pri" :to="{ name: 'settings-chatbot' }">{{ t('connections.howToConnect') }}</RouterLink></div>
+        </section>
+      </template>
+
+      <!-- A source: its instances, the next step, what it reads; admins also get its app -->
+      <SourcePanel v-else-if="current?.kind === 'source' && currentRow" :info="currentRow.info" :instances="instancesOf(currentRow)" :now="now" :busy="busy"
+        :note="note(currentRow)" :app-name="appName(currentRow.info)" :can-set-up="admin && !!currentRow.info.app"
+        @connect="connect(currentRow)" @sync="syncInstance" @disconnect="(i) => disconnectInstance(currentRow!, i)" @setup="showApp(currentRow.info.app)">
+        <template v-if="admin && currentRow.info.app && appOf(currentRow.info.app)" #app>
+          <section class="block">
+            <h3 class="ch">{{ t('gallery.appSetup') }}</h3>
+            <ConnectorAppCard :ref="(el) => (appCards[currentRow!.info.app!] = el as InstanceType<typeof ConnectorAppCard> | null)" :app="appOf(currentRow.info.app)!"
+              :used-by="usedBy(appOf(currentRow.info.app)!)" :busy="busy === `app:${currentRow.info.app}`" :errors="appErrors[currentRow.info.app]"
+              @save="(input) => saveApp(appOf(currentRow!.info.app!)!, input)" @remove="removeApp(appOf(currentRow!.info.app!)!)" @check="checkApp(appOf(currentRow!.info.app!)!)" @copy="copy" />
+          </section>
+        </template>
+      </SourcePanel>
+
+      <!-- Twenty CRM: one workspace, by API key -->
+      <template v-else-if="current?.kind === 'twenty'">
+        <p v-if="currentRow" class="s">{{ loc(currentRow.info.summary, locale) }}</p>
+        <div v-if="twentyConnection" class="inst" :data-state="twentyConnection.lastError ? 'error' : 'connected'">
+          <div class="row">
+            <span class="t name" dir="ltr">{{ twentyConnection.twenty?.baseUrl }}</span>
+            <span class="chip" :class="stateChip(twentyConnection.lastError ? 'error' : 'connected').cls">{{ t(stateChip(twentyConnection.lastError ? 'error' : 'connected').key) }}</span>
+          </div>
+          <div class="s">
+            {{ t('connections.tierField', { field: twentyConnection.twenty?.tierField ?? '' }) }}
             <template v-if="twentyConnection.lastSyncedAt"> · {{ t('connections.lastSync', { when: ago(twentyConnection.lastSyncedAt, now, locale) }) }}</template>
           </div>
-          <p v-if="twentyConnection?.lastError" class="s err">{{ t('connections.error', { error: twentyConnection.lastError }) }}</p>
+          <p v-if="twentyConnection.lastError" class="s err">{{ t('connections.error', { error: twentyConnection.lastError }) }}</p>
+          <div v-if="!twentyOpen" class="acts">
+            <button class="btn sm" type="button" @click="editTwenty">{{ t('connections.edit') }}</button>
+            <button class="btn sm" type="button" :disabled="busy === 'twenty'" @click="syncConnection('twenty', twentyConnection.id)">{{ t('connections.syncNow') }}</button>
+            <button class="btn sm" type="button" :disabled="busy === 'twenty'" @click="disconnectConnection('twenty', twentyConnection.id, catalog.name('twenty'))">{{ t('connections.disconnect') }}</button>
+          </div>
+        </div>
+        <section v-if="twentyOpen || !twentyConnection" class="block">
+          <ol class="steps">
+            <li>
+              {{ t('gallery.twentyKeyStep') }}
+              <a class="key-link" :href="twentyKeys" target="_blank" rel="noopener noreferrer">{{ t('gallery.twentyKeyLink') }}</a>
+            </li>
+          </ol>
           <form v-if="twentyOpen" class="mini" @submit.prevent="saveTwenty">
             <label class="field">{{ t('connections.twentyUrl') }}<input v-model="twenty.baseUrl" type="url" required dir="ltr" /><small v-if="twentyErrors.baseUrl" class="error">{{ twentyErrors.baseUrl[0] }}</small></label>
             <label class="field">{{ t('connections.twentyKey') }}<input v-model="twenty.apiKey" type="password" autocomplete="off" dir="ltr" :placeholder="twentyConnection ? t('connections.keepKey') : ''" /><small v-if="twentyErrors.apiKey" class="error">{{ twentyErrors.apiKey[0] }}</small></label>
             <label class="field">{{ t('connections.twentyTierField') }}<input v-model="twenty.tierField" required dir="ltr" /><small v-if="twentyErrors.tierField" class="error">{{ twentyErrors.tierField[0] }}</small></label>
             <div class="acts"><button class="btn" type="button" @click="twentyOpen = false">{{ t('connections.cancel') }}</button><button class="btn pri" type="submit" :disabled="busy === 'twenty'">{{ t('connections.save') }}</button></div>
           </form>
-          <div v-else class="acts">
-            <button class="btn" :class="{ pri: !twentyConnection }" type="button" @click="editTwenty">{{ twentyConnection ? t('connections.edit') : t('connections.connect') }}</button>
-            <template v-if="twentyConnection">
-              <button class="btn" type="button" :disabled="busy === 'twenty'" @click="syncConnection('twenty', twentyConnection.id)">{{ t('connections.syncNow') }}</button>
-              <button class="btn" type="button" :disabled="busy === 'twenty'" @click="disconnectConnection('twenty', twentyConnection.id, catalog.name('twenty'))">{{ t('connections.disconnect') }}</button>
-            </template>
-          </div>
-        </div>
+          <div v-else class="acts"><button class="btn pri" type="button" @click="editTwenty">{{ t('connections.connect') }}</button></div>
+        </section>
+        <section v-if="currentRow?.info.reads.length" class="block reads">
+          <h3 class="ch">{{ t('gallery.reads') }}</h3>
+          <ul><li v-for="(r, i) in currentRow.info.reads" :key="i">{{ loc(r, locale) }}</li></ul>
+        </section>
+        <section v-if="currentRow?.info.never.length" class="block never">
+          <h3 class="ch">{{ t('gallery.never') }}</h3>
+          <ul><li v-for="(r, i) in currentRow.info.never" :key="i">{{ loc(r, locale) }}</li></ul>
+        </section>
+      </template>
 
-        <div v-for="inbox in sharedInboxes" :key="inbox.id" class="cn">
-          <div class="hd">
-            <ProviderIcon icon="inbox" />
-            <div class="hd-text"><div class="t">{{ t('connections.sharedInbox', { name: inbox.displayName }) }}</div><div class="s">{{ sharedRow ? loc(sharedRow.info.summary, locale) : '' }}</div></div>
-            <span class="chip" :class="inbox.status === 'needsAttention' || errorOf(inbox.id) ? 'warn' : 'ok'">
-              {{ inbox.status === 'needsAttention' ? t('connections.state.needsAttention') : errorOf(inbox.id) ? t('connections.state.error') : t('connections.state.connected') }}
-            </span>
-          </div>
-          <div v-if="inbox.lastSyncedAt" class="s">{{ t('connections.lastSync', { when: ago(inbox.lastSyncedAt, now, locale) }) }}</div>
-          <p v-if="errorOf(inbox.id)" class="s err">{{ t('connections.error', { error: errorOf(inbox.id) ?? '' }) }}</p>
-          <div class="acts">
-            <button class="btn" type="button" :disabled="busy === inbox.id" @click="syncConnection(inbox.id, inbox.id)">{{ t('connections.syncNow') }}</button>
-            <button class="btn" type="button" :disabled="busy === inbox.id" @click="disconnectConnection(inbox.id, inbox.id, inbox.displayName)">{{ t('connections.disconnect') }}</button>
-          </div>
-        </div>
-        <div v-if="sharedRow?.info.connect" class="cn">
-          <div class="hd">
-            <ProviderIcon icon="inbox" />
-            <div class="hd-text"><div class="t">{{ t('connections.addSharedInbox') }}</div><div class="s">{{ loc(sharedRow.info.summary, locale) }}</div></div>
-          </div>
-          <div class="acts">
-            <button v-if="sharedRow.info.appConfigured !== false" class="btn" type="button" :disabled="busy === 'gmail-shared'" @click="connect(sharedRow)">{{ t('connections.connect') }}</button>
-            <button v-else class="btn pri" type="button" @click="showApp(sharedRow.info.app)">{{ t('connections.setUpApp', { app: appName(sharedRow.info) ?? '' }) }}</button>
-          </div>
-        </div>
+      <!-- Inbound webhooks: one signed address per policy -->
+      <template v-else-if="current?.kind === 'webhooks'">
+        <p class="s">{{ t('connections.webhookSigned') }}</p>
+        <ul v-if="webhooks.length" class="instances">
+          <li v-for="hook in webhooks" :key="hook.policyId" class="inst" :data-state="hook.status === 'on' ? 'connected' : 'notConnected'">
+            <div class="row"><span class="t name">{{ t('connections.webhook', { name: hook.name }) }}</span><span class="chip" :class="{ ok: hook.status === 'on' }">{{ t(`policies.status.${hook.status}`) }}</span></div>
+            <div class="code-row">
+              <div class="code">POST {{ hook.path }}</div>
+              <button class="btn sm" type="button" :aria-label="t('connections.copy')" :title="t('connections.copy')" @click="copy(hook.path)"><Icon name="copy" /></button>
+            </div>
+            <div class="acts"><RouterLink :to="{ name: 'settings-policies', query: { id: hook.policyId } }">{{ t('connections.webhookSecret') }}</RouterLink></div>
+          </li>
+        </ul>
+        <p v-else class="s">{{ t('gallery.noWebhooks') }}</p>
+      </template>
 
-        <div v-for="hook in connections?.webhooks ?? []" :key="hook.policyId" class="cn">
-          <div class="hd">
-            <ProviderIcon icon="webhook" />
-            <div class="hd-text"><div class="t">{{ t('connections.webhook', { name: hook.name }) }}</div><div class="s">{{ t('connections.webhookSigned') }}</div></div>
-            <span class="chip" :class="{ ok: hook.status === 'on' }">{{ t(`policies.status.${hook.status}`) }}</span>
-          </div>
-          <div class="code-row">
-            <div class="code">POST {{ hook.path }}</div>
-            <button class="btn sm" type="button" :aria-label="t('connections.copy')" :title="t('connections.copy')" @click="copy(hook.path)"><Icon name="copy" /></button>
-          </div>
-          <div class="acts"><RouterLink :to="{ name: 'settings-policies', query: { id: hook.policyId } }">{{ t('connections.webhookSecret') }}</RouterLink></div>
-        </div>
-
-        <ConnectionCard v-for="row in genericOrg" :key="row.info.provider" :row="row" :now="now" :busy="busy === row.info.provider" :app-name="appName(row.info)"
-          @connect="connect(row)" @sync="sync(row)" @disconnect="disconnect(row)" />
-      </div>
-    </template>
+      <!-- An OAuth app: the guided setup and its keys -->
+      <template v-else-if="current?.kind === 'app' && appOf(current.provider)">
+        <ConnectorAppCard :ref="(el) => (appCards[current!.provider] = el as InstanceType<typeof ConnectorAppCard> | null)" :app="appOf(current.provider)!"
+          :used-by="usedBy(appOf(current.provider)!)" :busy="busy === `app:${current.provider}`" :errors="appErrors[current.provider]"
+          @save="(input) => saveApp(appOf(current!.provider)!, input)" @remove="removeApp(appOf(current!.provider)!)" @check="checkApp(appOf(current!.provider)!)" @copy="copy" />
+      </template>
+    </SideDrawer>
   </div>
 </template>
 
 <style scoped>
-.cn { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 10px; min-inline-size: 0; }
-.hd { display: flex; align-items: center; gap: 12px; }
-.hd-text { min-inline-size: 0; flex: 1 1 auto; }
-.hd .chip { margin-inline-start: auto; }
+.conn { display: flex; flex-direction: column; }
+.group:first-child .sec { margin-block-start: 0; }
+.intro { margin-block: -4px 10px; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px; }
+.drawer-banner { margin: 0; }
+.instances { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.inst { background: var(--surface); border: 1px solid var(--line); border-inline-start: 3px solid var(--ok-ink); border-radius: var(--radius-sm); padding: 12px; display: flex; flex-direction: column; gap: 6px; min-inline-size: 0; }
+.inst[data-state='error'] { border-inline-start-color: var(--error); }
+.inst[data-state='notConnected'] { border-inline-start-color: var(--line-2); }
+.row { display: flex; align-items: center; gap: 8px; }
+.name { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
+.block { display: flex; flex-direction: column; gap: 8px; }
+.block .ch { margin: 0; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .err { color: var(--error); margin: 0; overflow-wrap: anywhere; }
 .mini { display: flex; flex-direction: column; gap: 10px; }
-.code-row { display: flex; gap: 6px; align-items: center; }
+.field input { inline-size: 100%; box-sizing: border-box; }
+.code-row { display: flex; gap: 6px; align-items: center; min-inline-size: 0; }
 .code-row .code { flex: 1 1 auto; min-inline-size: 0; }
+.steps { margin: 0; padding-inline-start: 20px; font-size: 13px; }
+.key-link { display: inline-block; margin-block-start: 4px; font-weight: 600; }
+.reads ul, .never ul { margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.reads li::marker { color: var(--ok-ink); }
+.never li::marker { color: var(--error); }
 .team-note { margin: 0 0 8px; }
-.intro { margin-block: -4px 10px; }
-/* The page is a column so the connector apps can move to the top (order) without repeating their markup. */
-.conn { display: flex; flex-direction: column; }
-.apps-sec.first { order: -1; }
-.apps-sec.first .sec { margin-block-start: 0; }
-.conn:has(.apps-sec.first) > .sec:first-child { margin-block-start: 24px; }
 .team-scroll { overflow-x: auto; }
 table { border-collapse: collapse; inline-size: 100%; font-size: 13px; }
 th, td { text-align: start; padding: 8px 10px; border-block-start: 1px solid var(--grid); white-space: nowrap; }

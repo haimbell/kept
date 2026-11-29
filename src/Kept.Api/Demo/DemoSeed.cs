@@ -104,6 +104,8 @@ public static class DemoSeed
                 Language = "en",
                 TimeZone = TimeZone,
                 JobRole = jobRole,
+                // The demo is ready to look at: nobody is sent into the setup wizard.
+                SetupCompletedAt = DateTimeOffset.UtcNow,
             };
             var result = await users.CreateAsync(user, password);
             if (!result.Succeeded)

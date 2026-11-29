@@ -1,0 +1,154 @@
+import type { SourceStatus } from '../api/incoming'
+import type { Connection, ProviderInfo } from '../api/sources'
+import { connectionState, type ConnectionState, type SourceRow } from './connections'
+
+/**
+ * The Connections gallery: one tile per app or source, with its state and how many instances it has (two shared
+ * inboxes, one Slack workspace), grouped as Chatbots, Yours, Company and Apps to set up. Pure, so the view stays a
+ * template and the rules are tested here.
+ */
+export type TileState = 'connected' | 'needsSetup' | 'notConnected' | 'error'
+export type TileGroup = 'apps' | 'chatbots' | 'yours' | 'company'
+/** Which drawer the tile opens. */
+export type TileKind = 'chatbots' | 'source' | 'twenty' | 'webhooks' | 'app'
+
+/** One connection of a source: a mailbox, a workspace, a shared inbox. */
+export interface Instance {
+  id: string
+  name: string
+  state: ConnectionState
+  lastSyncAt: string | null
+  error: string | null
+  today?: SourceStatus['today'] | null
+}
+
+export interface Tile {
+  /** Unique on the page: the provider, the app key ("app:slack"), "chatbots" or "webhooks". */
+  key: string
+  kind: TileKind
+  group: TileGroup
+  /** The provider or app key, for the brand mark and colour. */
+  provider: string
+  state: TileState
+  count: number
+  /** Under gallery.count: what the instances are called ("inboxes", "workspaces"). */
+  countKey: string
+}
+
+/** The person's own connection of a source, as an instance (at most one today). */
+export function userInstances(row: SourceRow): Instance[] {
+  const s = row.status
+  if (!s?.connected || !s.connectionId) return []
+  return [{ id: s.connectionId, name: s.displayName ?? s.name, state: row.state, lastSyncAt: s.lastSyncAt, error: s.error, today: s.today }]
+}
+
+/** The org's connections of one provider (shared inboxes, the CRM), as instances. */
+export function orgInstances(connections: Connection[], provider: string): Instance[] {
+  return connections
+    .filter((c) => c.provider === provider && c.status !== 'disconnected')
+    .map((c) => ({
+      id: c.id,
+      name: c.displayName,
+      state: connectionState({ connected: true, status: c.status === 'needsAttention' ? 'needsAttention' : 'active', error: c.lastError }),
+      lastSyncAt: c.lastSyncedAt,
+      error: c.lastError,
+    }))
+}
+
+/** A tile's state: an app still to set up (and nothing connected) first, then any broken instance, then whether any exists. */
+export function tileState(instances: Pick<Instance, 'state'>[], needsSetup = false): TileState {
+  if (needsSetup && instances.length === 0) return 'needsSetup'
+  if (instances.some((i) => i.state === 'error' || i.state === 'needsAttention')) return 'error'
+  return instances.length > 0 ? 'connected' : 'notConnected'
+}
+
+/** The chip's class (design: .chip.ok, .chip.due, .chip.warn, plain) and label key. */
+export function tileChip(state: TileState): { cls: string; key: string } {
+  switch (state) {
+    case 'connected': return { cls: 'ok', key: 'gallery.state.connected' }
+    case 'needsSetup': return { cls: 'due', key: 'gallery.state.needsSetup' }
+    case 'error': return { cls: 'err', key: 'gallery.state.error' }
+    default: return { cls: '', key: 'gallery.state.notConnected' }
+  }
+}
+
+const countKeys: Record<string, string> = {
+  'gmail-shared': 'inboxes',
+  slack: 'workspaces',
+  github: 'repos',
+  twenty: 'workspaces',
+  confluence: 'accounts',
+  gmail: 'mailboxes',
+  'google-calendar': 'calendars',
+  webhook: 'webhooks',
+  chatbots: 'chatbots',
+}
+
+/** What a provider's instances are called, under gallery.count. */
+export const countKey = (provider: string) => countKeys[provider] ?? 'connections'
+
+/** Whether Connections offers "Add another": the catalog says several can exist, and one already does. */
+export const canAddAnother = (info: Pick<ProviderInfo, 'multiple' | 'connect'>, instances: Instance[]) =>
+  !!info.multiple && !!info.connect && instances.length > 0
+
+export function sourceTile(row: SourceRow, instances: Instance[], group: TileGroup): Tile {
+  const p = row.info.provider
+  return { key: p, kind: 'source', group, provider: p, state: tileState(instances, row.info.appConfigured === false), count: instances.length, countKey: countKey(p) }
+}
+
+/** Groups in page order. While an OAuth app is missing, the admin's next step is to set it up, so that group comes first. */
+export function groupOrder(appsMissing: boolean): TileGroup[] {
+  return appsMissing ? ['apps', 'chatbots', 'yours', 'company'] : ['chatbots', 'yours', 'company', 'apps']
+}
+
+/** Brand colours for the tiles' tint and icon. Unknown providers use the accent. */
+const brands: Record<string, string> = {
+  slack: '#611f69',
+  gmail: '#c5221f',
+  'gmail-shared': '#b3261e',
+  'google-calendar': '#1a73e8',
+  google: '#1a73e8',
+  confluence: '#1868db',
+  atlassian: '#1868db',
+  twenty: '#4338ca',
+  github: '#24292f',
+  webhook: '#c2410c',
+  chatbots: '#7c3aed',
+}
+
+/** The brand colour, and a soft tint of it for the tile (CSS variables --brand and --brand-bg). */
+export function brandStyle(provider: string): Record<string, string> {
+  const brand = brands[provider] ?? 'var(--accent)'
+  return { '--brand': brand, '--brand-bg': `color-mix(in srgb, ${brand} 12%, var(--surface))` }
+}
+
+/** Splits text into plain parts and links, so a step's URL is clickable. Only http(s). */
+export function linkify(text: string): { text: string; href?: string }[] {
+  const parts: { text: string; href?: string }[] = []
+  const re = /https?:\/\/[^\s)]+[^\s).,;:]/g
+  let last = 0
+  for (const m of text.matchAll(re)) {
+    if (m.index > last) parts.push({ text: text.slice(last, m.index) })
+    parts.push({ text: m[0], href: m[0] })
+    last = m.index + m[0].length
+  }
+  if (last < text.length) parts.push({ text: text.slice(last) })
+  return parts
+}
+
+/** Where to create a Twenty API key: the app beside the API address (api.twenty.com → app.twenty.com). */
+export function twentyKeysUrl(baseUrl: string | null | undefined): string {
+  let origin = 'https://app.twenty.com'
+  try {
+    const url = new URL(baseUrl || origin)
+    origin = url.hostname === 'api.twenty.com' ? 'https://app.twenty.com' : url.origin
+  } catch {
+    // Not a URL yet (the admin is typing): the cloud app.
+  }
+  return `${origin}/settings/developers`
+}
+
+const appProviders: Record<string, string> = { slack: 'Slack', google: 'Google Cloud', atlassian: 'Atlassian', github: 'GitHub' }
+
+/** The provider an app is registered with, for "Open Slack…" and "Create the GitHub app". */
+export const appProviderName = (key: string, fallback: string) => appProviders[key] ?? fallback

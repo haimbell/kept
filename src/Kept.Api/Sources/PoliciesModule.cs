@@ -94,7 +94,8 @@ public sealed class PoliciesModule : IEndpointModule
             var people = await db.Users.AsNoTracking().Where(u => u.OrgId == me.OrgId).OrderBy(u => u.DisplayName)
                 .Select(u => new OptionPerson(u.Id, u.DisplayName, u.JobRole)).ToListAsync(ct);
             var contexts = await db.Contexts.AsNoTracking().OrderBy(c => c.Name).Select(c => new OptionRef(c.Id, c.Name)).ToListAsync(ct);
-            var tiers = (await db.ClientTierRules.AsNoTracking().Select(r => r.Tier).ToListAsync(ct))
+            var tiers = (await Clients.ClientTierCatalog.ListAsync(db, ct)).Select(t => t.Name)
+                .Concat(await db.ClientTierRules.AsNoTracking().Select(r => r.Tier).ToListAsync(ct))
                 .Concat(await db.CrmRecords.AsNoTracking().Where(r => r.Tier != null).Select(r => r.Tier!).Distinct().ToListAsync(ct))
                 .Concat(await db.ResponsePolicies.AsNoTracking().Where(r => r.ClientTier != null).Select(r => r.ClientTier!).ToListAsync(ct))
                 .Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
@@ -212,7 +213,7 @@ public sealed class PoliciesModule : IEndpointModule
         });
     }
 
-    private static void Apply(ResponsePolicy policy, PolicyInput input)
+    internal static void Apply(ResponsePolicy policy, PolicyInput input)
     {
         policy.Status = input.Status;
         policy.Source = input.Source;
@@ -265,7 +266,7 @@ public sealed class PoliciesModule : IEndpointModule
         return errors;
     }
 
-    private static async Task<string> UniqueKeyAsync(KeptDbContext db, string slug, CancellationToken ct)
+    internal static async Task<string> UniqueKeyAsync(KeptDbContext db, string slug, CancellationToken ct)
     {
         var all = db.ResponsePolicies.IgnoreQueryFilters([KeptDbContext.OrgFilter]);
         var key = slug;

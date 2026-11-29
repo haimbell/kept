@@ -309,7 +309,7 @@ public sealed class TaskActionsModule : IEndpointModule
 
         if (item.TriggerEventId is { } tid && triggers.TryGetValue(tid, out var trigger))
         {
-            sources.Add(new SourceDto(trigger.Source == TriggerSource.Webhook ? "webhook" : "email", trigger.Summary, trigger.Url));
+            sources.Add(new SourceDto(TriggerSources.ChipKind(trigger.Source), trigger.Summary, trigger.Url));
         }
 
         if (item.RecurringWorkId is not null)

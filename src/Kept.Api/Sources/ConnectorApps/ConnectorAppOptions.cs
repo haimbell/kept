@@ -1,5 +1,6 @@
 using Kept.Api.Platform;
 using Kept.Api.Sources.Confluence;
+using Kept.Api.Sources.GitHub;
 using Kept.Api.Sources.Slack;
 using Microsoft.Extensions.Options;
 
@@ -17,12 +18,13 @@ internal sealed class ResolvedAppOptions<T>(IOptionsMonitor<T> configured, Conne
     public T Value => merge(configured.CurrentValue, store.Get(key));
 }
 
-/// <summary>Registers the store, the admin endpoints' services and the resolved options for the three apps.</summary>
+/// <summary>Registers the store, the admin endpoints' services and the resolved options for the four apps.</summary>
 public sealed class ConnectorAppsServicesModule : IServiceModule
 {
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
         services.AddScoped<ConnectorAppStore>();
+        foreach (var assist in ConnectorAppAssists.BuiltIn) services.AddSingleton(assist);
         // A closed registration wins over the open-generic singleton IOptions<> whatever the module order.
         services.AddScoped<IOptions<SlackOptions>>(sp => new ResolvedAppOptions<SlackOptions>(sp.GetRequiredService<IOptionsMonitor<SlackOptions>>(),
             sp.GetRequiredService<ConnectorAppStore>(), ConnectorAppDefinition.Slack.Key, (o, app) => new SlackOptions
@@ -48,6 +50,19 @@ public sealed class ConnectorAppsServicesModule : IServiceModule
                 ClientSecret = app.ClientSecret.Value,
                 RedirectUri = o.RedirectUri,
                 MaxRetryWaitSeconds = o.MaxRetryWaitSeconds,
+            }));
+        services.AddScoped<IOptions<GitHubOptions>>(sp => new ResolvedAppOptions<GitHubOptions>(sp.GetRequiredService<IOptionsMonitor<GitHubOptions>>(),
+            sp.GetRequiredService<ConnectorAppStore>(), ConnectorAppDefinition.GitHub.Key, (o, app) => new GitHubOptions
+            {
+                AppId = app.AppId.Value,
+                Slug = app.Slug.Value,
+                ClientId = app.ClientId.Value,
+                ClientSecret = app.ClientSecret.Value,
+                WebhookSecret = app.SigningSecret.Value,
+                PrivateKey = app.PrivateKey.Value,
+                PublicUrl = o.PublicUrl,
+                RedirectUri = o.RedirectUri,
+                MaxSearchPages = o.MaxSearchPages,
             }));
     }
 }

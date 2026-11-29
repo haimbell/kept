@@ -8,7 +8,8 @@
   "openSource": "פתיחת המקור",
   "trigger": {
     "webhook": "הרשמה",
-    "email": "אימייל מלקוח"
+    "email": "אימייל מלקוח",
+    "slack": "הודעת Slack"
   },
   "received": "התקבל {when}",
   "yourCommitment": "ההתחייבות שלך",
@@ -64,7 +65,8 @@
     "notDone": "לא בוצע בזמן שלו",
     "forTitle": "בשביל {title}",
     "signupDetected": "זוהתה הרשמה",
-    "emailDetected": "זוהה אימייל מלקוח"
+    "emailDetected": "זוהה אימייל מלקוח",
+    "slackDetected": "זוהתה הודעת Slack"
   },
   "fields": {
     "title": "הכותרת",

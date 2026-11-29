@@ -25,11 +25,18 @@ public sealed record AppValue(string? Value, string? Source)
 /// <summary>An app's effective credentials for one org: per field, the environment value if set, else the saved one.</summary>
 public sealed record ResolvedApp(string Key, AppValue ClientId, AppValue ClientSecret, AppValue SigningSecret, DateTimeOffset? UpdatedAt)
 {
-    public bool Configured => ClientId.IsSet && ClientSecret.IsSet;
+    /// <summary>GitHub only: the App id, slug and private key (PEM).</summary>
+    public AppValue AppId { get; init; } = AppValue.None;
+
+    public AppValue Slug { get; init; } = AppValue.None;
+    public AppValue PrivateKey { get; init; } = AppValue.None;
+
+    /// <summary>People can connect. A GitHub App also needs its id and key, to list where it is installed.</summary>
+    public bool Configured => ClientId.IsSet && ClientSecret.IsSet && (Key != ConnectorAppDefinition.GitHub.Key || (AppId.IsSet && PrivateKey.IsSet));
 }
 
 /// <summary>
-/// Resolves the Slack, Google and Atlassian app credentials an org uses: each field from the environment/config
+/// Resolves the Slack, Google, Atlassian and GitHub app credentials an org uses: each field from the environment/config
 /// when it is set there (Slack__ClientId, Google__ClientSecret…), otherwise from the app the admin saved in
 /// Settings → Connections (<see cref="ConnectorAppCredentials"/>, secrets decrypted here and nowhere else).
 /// Scoped and cached per org for the scope (one request or one sync), so a saved app applies from the next request,
@@ -81,6 +88,39 @@ public sealed class ConnectorAppStore(IConfiguration configuration, IServiceScop
             .Where(r => r.Secret is not null).Select(r => (r.OrgId, r.Secret!)).ToList();
     }
 
+    /// <summary>
+    /// The GitHub webhook secrets that may have signed a delivery, which arrives without an org: the environment's when
+    /// set (any org: <c>OrgId</c> null), otherwise each org's saved App, narrowed to the App the delivery names
+    /// (<c>X-GitHub-Hook-Installation-Target-ID</c>) when it names one.
+    /// </summary>
+    public async Task<IReadOnlyList<(Guid? OrgId, string Secret)>> GitHubWebhookSecretsAsync(string? appId, CancellationToken ct)
+    {
+        var def = ConnectorAppDefinition.GitHub;
+        if (Environment(def, def.SigningSecretField) is { } env) return [(null, env)];
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<KeptDbContext>();
+        var query = db.ConnectorApps.IgnoreQueryFilters([KeptDbContext.OrgFilter]).AsNoTracking()
+            .Where(a => a.Key == def.Key && a.SigningSecretCiphertext != null);
+        if (!string.IsNullOrWhiteSpace(appId)) query = query.Where(a => a.AppId == appId);
+        var rows = await query.Select(a => new { a.OrgId, a.SigningSecretCiphertext }).ToListAsync(ct);
+        return rows.Select(r => (OrgId: (Guid?)r.OrgId, Secret: Decrypt(r.SigningSecretCiphertext)))
+            .Where(r => r.Secret is not null).Select(r => (r.OrgId, r.Secret!)).ToList();
+    }
+
+    /// <summary>The orgs with a GitHub App saved here (the environment's App, when set, serves every org).</summary>
+    public async Task<IReadOnlyList<Guid>> GitHubOrgsAsync(CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<KeptDbContext>();
+        if (Environment(ConnectorAppDefinition.GitHub, "AppId") is not null)
+        {
+            return await db.Organisations.AsNoTracking().Select(o => o.Id).ToListAsync(ct);
+        }
+
+        return await db.ConnectorApps.IgnoreQueryFilters([KeptDbContext.OrgFilter]).AsNoTracking()
+            .Where(a => a.Key == ConnectorAppDefinition.GitHub.Key && a.AppId != null).Select(a => a.OrgId).ToListAsync(ct);
+    }
+
     private ResolvedApp Resolve(string key, ConnectorAppCredentials? row)
     {
         var app = ConnectorAppDefinition.Find(key);
@@ -91,11 +131,17 @@ public sealed class ConnectorAppStore(IConfiguration configuration, IServiceScop
             : !string.IsNullOrWhiteSpace(stored) ? new AppValue(stored, AppSource.Database)
             : AppValue.None;
 
-        return new ResolvedApp(key,
+        var resolved = new ResolvedApp(key,
             Field("ClientId", row?.ClientId),
             Field("ClientSecret", Decrypt(row?.ClientSecretCiphertext)),
-            app.HasSigningSecret ? Field("SigningSecret", Decrypt(row?.SigningSecretCiphertext)) : AppValue.None,
+            app.HasSigningSecret ? Field(app.SigningSecretField, Decrypt(row?.SigningSecretCiphertext)) : AppValue.None,
             row?.UpdatedAt);
+        return key != ConnectorAppDefinition.GitHub.Key ? resolved : resolved with
+        {
+            AppId = Field("AppId", row?.AppId),
+            Slug = Field("Slug", row?.Slug),
+            PrivateKey = Field("PrivateKey", Decrypt(row?.PrivateKeyCiphertext)),
+        };
     }
 
     private string? Decrypt(string? cipher)

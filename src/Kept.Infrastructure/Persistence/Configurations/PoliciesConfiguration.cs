@@ -15,6 +15,7 @@ internal sealed class ResponsePolicyConfiguration : IEntityTypeConfiguration<Res
         policy.Property(p => p.EligibleRole).HasMaxLength(100);
         policy.Property(p => p.WebhookSecretCiphertext).HasMaxLength(4000);
         policy.Property(p => p.Key).HasMaxLength(80);
+        policy.Property(p => p.TemplateKey).HasMaxLength(80);
         policy.Property(p => p.SenderFilters).HasDefaultValueSql("'{}'");
         policy.HasIndex(p => new { p.OrgId, p.Name }).IsUnique();
         // Global: the webhook URL finds its org by the key alone.
@@ -51,5 +52,28 @@ internal sealed class ClientTierRuleConfiguration : IEntityTypeConfiguration<Cli
         rule.Property(r => r.Tier).HasMaxLength(100);
         rule.Property(r => r.CrmOverrideField).HasMaxLength(100);
         rule.HasIndex(r => new { r.OrgId, r.Pattern }).IsUnique();
+    }
+}
+
+internal sealed class ClientTierConfiguration : IEntityTypeConfiguration<ClientTier>
+{
+    public void Configure(EntityTypeBuilder<ClientTier> tier)
+    {
+        tier.OrgTable("client_tiers");
+        tier.Property(t => t.Name).HasMaxLength(100);
+        tier.Property(t => t.Colour).HasMaxLength(20);
+        tier.HasIndex(t => new { t.OrgId, t.Name }).IsUnique();
+    }
+}
+
+internal sealed class ClientTierAssignmentConfiguration : IEntityTypeConfiguration<ClientTierAssignment>
+{
+    public void Configure(EntityTypeBuilder<ClientTierAssignment> a)
+    {
+        a.OrgTable("client_tier_assignments");
+        a.Property(x => x.CompanyExternalId).HasMaxLength(200);
+        a.Property(x => x.Tier).HasMaxLength(100);
+        a.HasIndex(x => new { x.OrgId, x.CompanyExternalId }).IsUnique();
+        a.User(x => x.SetByUserId, DeleteBehavior.SetNull);
     }
 }

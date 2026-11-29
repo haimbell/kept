@@ -16,7 +16,8 @@ using Microsoft.Extensions.Options;
 namespace Kept.Api.Sources;
 
 /// <summary>calendar: the person's Google Calendar. gmail: their own work mailbox, after consent. sharedInbox: an org mailbox (admin).</summary>
-public sealed record GoogleStartRequest(string? Product, bool Consent);
+/// <param name="ReturnTo">Where the callback sends the browser back to; see <see cref="OAuthReturn"/>.</param>
+public sealed record GoogleStartRequest(string? Product, bool Consent, string? ReturnTo = null);
 
 /// <summary>
 /// Google OAuth, read-only and incremental: each person connects their own calendar and, after the consent screen,
@@ -29,7 +30,7 @@ public sealed class GoogleOAuthModule : IEndpointModule
     private const string NonceCookie = "kept.google";
     private const string Purpose = "kept.google-oauth";
 
-    private sealed record OAuthState(Guid UserId, Guid OrgId, string Product, string Nonce);
+    private sealed record OAuthState(Guid UserId, Guid OrgId, string Product, string Nonce, string? ReturnTo = null);
 
     public void Map(IEndpointRouteBuilder app)
     {
@@ -54,7 +55,7 @@ public sealed class GoogleOAuthModule : IEndpointModule
 
             var nonce = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
             var state = protection.CreateProtector(Purpose).ToTimeLimitedDataProtector()
-                .Protect(JsonSerializer.Serialize(new OAuthState(me.Id, me.OrgId, product, nonce)), TimeSpan.FromMinutes(15));
+                .Protect(JsonSerializer.Serialize(new OAuthState(me.Id, me.OrgId, product, nonce, OAuthReturn.Resolve(request.ReturnTo))), TimeSpan.FromMinutes(15));
             // Lax: Google's redirect back is a top-level navigation from another site, which Strict cookies skip.
             http.Response.Cookies.Append(NonceCookie, nonce, new CookieOptions
             {
@@ -85,21 +86,22 @@ public sealed class GoogleOAuthModule : IEndpointModule
                 s = null;
             }
 
+            var back = s?.ReturnTo;
             var nonce = http.Request.Cookies[NonceCookie];
             http.Response.Cookies.Delete(NonceCookie, new CookieOptions { Path = CallbackPath });
             if (s is null || nonce is null || !CryptographicOperations.FixedTimeEquals(System.Text.Encoding.ASCII.GetBytes(nonce), System.Text.Encoding.ASCII.GetBytes(s.Nonce)))
             {
-                return Results.Redirect("/settings/connections?google=invalid");
+                return Results.Redirect(OAuthReturn.To(back, "google=invalid"));
             }
 
             if (error is not null || code is null)
             {
-                return Results.Redirect("/settings/connections?google=denied");
+                return Results.Redirect(OAuthReturn.To(back, "google=denied"));
             }
 
             using var _ = currentOrg.Use(s.OrgId);
             var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == s.UserId && u.OrgId == s.OrgId, ct);
-            if (user is null) return Results.Redirect("/settings/connections?google=invalid");
+            if (user is null) return Results.Redirect(OAuthReturn.To(back, "google=invalid"));
 
             GoogleToken token;
             string account;
@@ -110,7 +112,7 @@ public sealed class GoogleOAuthModule : IEndpointModule
             }
             catch (Exception e) when (e is GoogleAuthException or HttpRequestException)
             {
-                return Results.Redirect("/settings/connections?google=failed");
+                return Results.Redirect(OAuthReturn.To(back, "google=failed"));
             }
 
             var granted = token.Scope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -118,7 +120,7 @@ public sealed class GoogleOAuthModule : IEndpointModule
             if (!granted.Contains(needed))
             {
                 // The person unticked the permission on Google's screen: nothing is stored.
-                return Results.Redirect("/settings/connections?google=scope");
+                return Results.Redirect(OAuthReturn.To(back, "google=scope"));
             }
 
             var provider = s.Product switch { "calendar" => Providers.GoogleCalendar, "gmail" => Providers.Gmail, _ => Providers.SharedGmail };
@@ -128,7 +130,7 @@ public sealed class GoogleOAuthModule : IEndpointModule
                 : await db.Connections.FirstOrDefaultAsync(c => c.Provider == provider && c.UserId == user.Id, ct);
             var previous = connection?.CredentialsCiphertext is { } cipher ? GoogleCredentials.FromJson(secrets.Unprotect(cipher)) : null;
             var refresh = token.RefreshToken ?? previous?.RefreshToken;
-            if (refresh is null) return Results.Redirect("/settings/connections?google=failed");
+            if (refresh is null) return Results.Redirect(OAuthReturn.To(back, "google=failed"));
 
             var now = clock.GetUtcNow();
             if (connection is null)
@@ -150,7 +152,7 @@ public sealed class GoogleOAuthModule : IEndpointModule
             connection.CredentialsCiphertext = secrets.Protect(new GoogleCredentials(account, refresh, token.AccessToken, now.AddSeconds(token.ExpiresInSeconds), granted).ToJson());
             await ConnectionsModule.Schedule(db, connection.Id, now, ct);
             await db.SaveChangesAsync(ct);
-            return Results.Redirect($"/settings/connections?connected={s.Product}");
+            return Results.Redirect(OAuthReturn.To(back, $"connected={s.Product}"));
         }).AllowAnonymous();
     }
 

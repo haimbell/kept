@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest'
+import type { CurrentUser } from '../api/auth'
+import type { SetupProgress } from '../api/setup'
+import type { TeamTemplate } from '../api/templates'
+import { provider } from '../test/fixtures'
+import {
+  adminSteps,
+  memberSteps,
+  nextStep,
+  prefillRecurring,
+  keptConstants,
+  previousStep,
+  resumeStep,
+  setupRedirect,
+  setupUnfinished,
+  stepsFor,
+  suggestedSources,
+  teamLook,
+} from './setupWizard'
+
+const user = (roles: string[], setup: Partial<SetupProgress> = {}): CurrentUser => ({
+  id: 'u-1',
+  displayName: 'Dana Levi',
+  email: 'dana@example.com',
+  language: 'en',
+  timeZone: 'Europe/Malta',
+  roles,
+  org: { id: 'o-1', name: 'Halden', mode: 'organisation' },
+  jobRole: null,
+  teams: [],
+  setup: { step: null, template: null, completedAt: null, ...setup },
+})
+const admin = (setup: Partial<SetupProgress> = {}) => user(['admin', 'manager', 'member'], setup)
+const member = (setup: Partial<SetupProgress> = {}) => user(['member'], setup)
+
+const support: TeamTemplate = {
+  key: 'support',
+  name: 'Support',
+  description: 'Tickets and shared inboxes',
+  targetMin: 60,
+  targetMax: 80,
+  targetNote: 'Leave room for spikes.',
+  recurring: [
+    { title: 'Ticket queue', minHours: 15, maxHours: 25 },
+    { title: 'Knowledge base', minHours: 1, maxHours: 3 },
+  ],
+  constants: [
+    { key: 'standup', name: 'Stand-up', durationMinutes: 15, days: ['monday', 'tuesday'], windowStart: '09:30', windowEnd: '10:00' },
+    { key: 'lunch', name: 'Lunch', durationMinutes: 45, days: ['monday'], windowStart: null, windowEnd: null },
+  ],
+  policies: ['first-reply'],
+}
+const sales: TeamTemplate = { ...support, key: 'sales', name: 'Sales', recurring: [{ title: 'Pipeline review', minHours: 2, maxHours: 4 }], constants: [] }
+
+describe('wizard steps', () => {
+  it('gives admins every step and invited members the short version', () => {
+    expect(stepsFor(admin())).toEqual(['week', 'connect', 'ai', 'chatbot', 'start'])
+    expect(stepsFor(member())).toEqual(['week', 'connect', 'chatbot', 'start'])
+    expect(stepsFor(member())).not.toContain('ai')
+  })
+
+  it('moves forward and back, and skipping is just the next step', () => {
+    expect(nextStep(adminSteps, 'week')).toBe('connect')
+    expect(nextStep(adminSteps, 'connect')).toBe('ai')
+    expect(nextStep(memberSteps, 'connect')).toBe('chatbot')
+    expect(nextStep(adminSteps, 'start')).toBeNull()
+    expect(previousStep(adminSteps, 'ai')).toBe('connect')
+    expect(previousStep(memberSteps, 'chatbot')).toBe('connect')
+    // The account is done; there is no going back to it.
+    expect(previousStep(adminSteps, 'week')).toBeNull()
+  })
+
+  it('resumes at the saved step, or the first when it has none or it is not theirs', () => {
+    expect(resumeStep(admin({ step: 'ai' }))).toBe('ai')
+    expect(resumeStep(admin())).toBe('week')
+    expect(resumeStep(member({ step: 'ai' }))).toBe('week')
+  })
+})
+
+describe('router guard', () => {
+  const today = { name: 'today' }
+
+  it('sends an unfinished person from Today into the wizard, at their step', () => {
+    expect(setupRedirect(admin({ step: 'connect' }), today, false)).toEqual({ name: 'setup-step', params: { step: 'connect' } })
+    expect(setupRedirect(member(), today, false)).toEqual({ name: 'setup-step', params: { step: 'week' } })
+  })
+
+  it('lets them reach Today after they chose "Finish later" in this page load', () => {
+    expect(setupRedirect(admin({ step: 'connect' }), today, true)).toBeNull()
+  })
+
+  it('leaves a finished (or skipped) person and every other page alone', () => {
+    expect(setupRedirect(admin({ completedAt: '2026-11-29T08:00:00Z' }), today, false)).toBeNull()
+    expect(setupRedirect(admin(), { name: 'week' }, false)).toBeNull()
+    expect(setupRedirect(admin(), { name: 'settings-consent' }, false)).toBeNull()
+    expect(setupRedirect(null, today, false)).toBeNull()
+    expect(setupUnfinished(admin({ completedAt: '2026-11-29T08:00:00Z' }))).toBe(false)
+  })
+
+  it('keeps people on their own steps', () => {
+    expect(setupRedirect(admin(), { name: 'setup-step', params: { step: 'ai' } }, false)).toBeNull()
+    expect(setupRedirect(member({ step: 'connect' }), { name: 'setup-step', params: { step: 'ai' } }, false)).toEqual({ name: 'setup-step', params: { step: 'connect' } })
+    expect(setupRedirect(admin(), { name: 'setup-step', params: { step: 'nope' } }, false)).toEqual({ name: 'setup-step', params: { step: 'week' } })
+    // A finished admin may come back to finish what was skipped.
+    expect(setupRedirect(admin({ completedAt: '2026-11-29T08:00:00Z' }), { name: 'setup-step', params: { step: 'connect' } }, false)).toBeNull()
+  })
+})
+
+describe('team template prefill', () => {
+  it('fills the recurring work from the template and ticks every suggested constant', () => {
+    expect(prefillRecurring([], null, support)).toEqual(support.recurring)
+    expect(keptConstants(support)).toEqual({ standup: true, lunch: true })
+  })
+
+  it('keeps rows the person typed, replaces the previous template’s rows and merges same titles', () => {
+    const typed = [{ title: 'Payroll check', minHours: 1, maxHours: 2 }]
+    const first = prefillRecurring(typed, null, support)
+    expect(first.map((r) => r.title)).toEqual(['Ticket queue', 'Knowledge base', 'Payroll check'])
+
+    const switched = prefillRecurring(first, support, sales)
+    expect(switched.map((r) => r.title)).toEqual(['Pipeline review', 'Payroll check'])
+
+    const same = prefillRecurring([{ title: 'ticket queue', minHours: 5, maxHours: 6 }], null, support)
+    expect(same.map((r) => r.title)).toEqual(['Ticket queue', 'Knowledge base'])
+  })
+
+  it('gives each team its own colour and icon, whatever the key style', () => {
+    expect(teamLook('customer-success').tone).toBe(teamLook('customerSuccess').tone)
+    expect(teamLook('engineering').icon).toBe('code')
+    expect(teamLook('unknown-team', 2).icon).toBe('team')
+  })
+})
+
+describe('Connect gallery', () => {
+  const catalog = [
+    provider({ provider: 'google-calendar', scope: 'user' }),
+    provider({ provider: 'gmail', scope: 'user' }),
+    provider({ provider: 'slack', scope: 'user' }),
+    provider({ provider: 'gmail-shared', scope: 'org' }),
+    provider({ provider: 'twenty', scope: 'org', connect: null }),
+    provider({ provider: 'webhook', scope: 'org' }),
+  ]
+  const keys = (list: { provider: string }[]) => list.map((p) => p.provider)
+
+  it('puts the team’s most useful sources first', () => {
+    expect(keys(suggestedSources(catalog, 'support', true))).toEqual(['gmail-shared', 'gmail', 'slack', 'google-calendar', 'twenty'])
+    expect(keys(suggestedSources(catalog, 'sales', true)).slice(0, 3)).toEqual(['gmail', 'google-calendar', 'twenty'])
+  })
+
+  it('shows members only their own sources, and never webhooks', () => {
+    expect(keys(suggestedSources(catalog, 'support', false))).toEqual(['gmail', 'slack', 'google-calendar'])
+    expect(keys(suggestedSources(catalog, null, true))).not.toContain('webhook')
+  })
+})

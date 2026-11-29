@@ -93,4 +93,27 @@ describe('ConnectorAppCard', () => {
     expect(t).toContain('לא מוגדרת')
     expect(t).toContain('כתובת החזרה לרישום')
   })
+
+  it('renders the assist instead of the plain steps: the prefilled Slack link, the values to copy, then the form and Check', async () => {
+    const assist = {
+      kind: 'manifestLink' as const,
+      url: 'https://api.slack.com/apps?new_app=1&manifest_json=%7B%7D',
+      steps: [{ en: 'Open Slack and click Create.', he: 'פתחו את Slack.' }],
+      values: [{ label: { en: 'Redirect URL', he: 'כתובת הפניה' }, value: 'https://kept.example.com/api/connections/slack/callback' }],
+    }
+    const html = await render(ConnectorAppCard, { app: slack({ assist }), usedBy: 'Slack' })
+    const t = text(html)
+    expect(t).toContain("Open Slack with Kept's settings filled in")
+    expect(t).toContain('About 2 minutes')
+    expect(t).toContain('Open Slack and click Create.')
+    expect(html).toContain('aria-label="Copy Redirect URL"')
+    expect(t).not.toContain('OAuth & Permissions')
+    expect(html).toContain('name="slack-clientSecret"')
+    expect(html).toMatch(/<button[^>]*>\s*Check/)
+    // A ready app keeps the assist folded away.
+    const ready = await render(ConnectorAppCard, { app: slack({ assist, configured: true, clientId: '1.2', hasSecret: true, sources: { clientId: 'database', clientSecret: 'database', signingSecret: null } }), usedBy: 'Slack' })
+    expect(ready).toMatch(/<details class="how"[^>]*><summary[^>]*>How to set it up/)
+    expect(text(ready)).toContain('Check')
+  })
 })
+

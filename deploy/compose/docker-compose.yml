@@ -53,6 +53,8 @@ services:
       Atlassian__ClientId: ${ATLASSIAN_CLIENT_ID:-}
       Atlassian__ClientSecret: ${ATLASSIAN_CLIENT_SECRET:-}
       Atlassian__RedirectUri: ${ATLASSIAN_REDIRECT_URI:-}
+      # GitHub App: created from Settings → Connections in one click; the public URL GitHub reaches Kept at (optional).
+      GitHub__PublicUrl: ${GITHUB_PUBLIC_URL:-}
       # Set true when a TLS-terminating reverse proxy sits in front (redirect URIs then use https).
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: ${KEPT_BEHIND_PROXY:-false}
     ports:

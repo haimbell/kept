@@ -13,7 +13,7 @@ describe('connectionState', () => {
 
   it('maps each state to the design’s chip', () => {
     expect(stateChip('connected')).toEqual({ cls: 'ok', key: 'connections.state.connected' })
-    expect(stateChip('error').cls).toBe('warn')
+    expect(stateChip('error').cls).toBe('err')
     expect(stateChip('notConnected').cls).toBe('')
   })
 })

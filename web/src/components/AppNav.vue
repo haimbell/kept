@@ -7,7 +7,7 @@ import { authApi, isAdmin, isManager } from '../api/auth'
 import { currentUser, signedOut } from '../session'
 import Icon from './Icon.vue'
 
-/** The design's side nav: Today, Week, Needs attention (with its count), Team (managers), Settings, and who you are. */
+/** The design's side nav: the brand, Today, Week, Needs attention (with its count), Team (managers), Settings, and who you are. */
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -26,6 +26,16 @@ const who = computed(() => {
   const first = isAdmin(user) ? t('nav.admin') : (user.teams[0]?.name ?? user.jobRole)
   return [first, user.org.name].filter(Boolean).join(' · ')
 })
+
+// The avatar's initials: first letters of the first two words, in any script.
+const initials = computed(() =>
+  (currentUser.value?.displayName ?? '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w.charAt(0).toUpperCase())
+    .join(''),
+)
 
 async function signOut() {
   await authApi.logout()
@@ -46,9 +56,12 @@ async function signOut() {
     <RouterLink v-if="isManager(currentUser)" class="nl" :to="{ name: 'team' }"><Icon name="team" /><span class="label">{{ t('nav.team') }}</span></RouterLink>
     <RouterLink class="nl" :to="{ name: 'settings' }" :class="{ on: route.path.startsWith('/settings') }"><Icon name="settings" /><span class="label">{{ t('nav.settings') }}</span></RouterLink>
     <div class="who">
-      <div class="who-name">{{ currentUser?.displayName }}</div>
-      <div class="who-sub">{{ who }}</div>
-      <button class="link who-sub" type="button" @click="signOut">{{ t('nav.signOut') }}</button>
+      <span v-if="initials" class="avatar" aria-hidden="true">{{ initials }}</span>
+      <div class="who-text">
+        <div class="who-name">{{ currentUser?.displayName }}</div>
+        <div class="who-sub">{{ who }}</div>
+        <button class="link who-sub" type="button" @click="signOut">{{ t('nav.signOut') }}</button>
+      </div>
     </div>
   </nav>
 </template>

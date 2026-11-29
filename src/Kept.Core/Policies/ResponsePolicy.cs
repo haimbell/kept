@@ -15,6 +15,9 @@ public sealed class ResponsePolicy : IOrgScoped
     /// <summary>The URL key of a webhook policy: <c>POST /api/hooks/signup/{Key}</c>. Unique across the install.</summary>
     public string? Key { get; set; }
 
+    /// <summary>The template it was added from ("key-client-email"); null for a policy made from scratch. Marks the template as added.</summary>
+    public string? TemplateKey { get; set; }
+
     public PolicyStatus Status { get; set; } = PolicyStatus.Draft;
 
     public TriggerSource Source { get; set; }
@@ -89,6 +92,9 @@ public enum TriggerSource
     Mailbox = 0,
     Webhook = 1,
     SharedInbox = 2,
+
+    /// <summary>A Slack direct message or mention waiting for the person's reply.</summary>
+    Slack = 3,
 }
 
 public enum AssignmentStrategy
@@ -107,4 +113,15 @@ public enum PolicyClock
 {
     OwnerWorkingHours = 0,
     BusinessDays = 1,
+}
+
+public static class TriggerSources
+{
+    /// <summary>The source chip kind of a trigger: "webhook", "slack" or "email".</summary>
+    public static string ChipKind(TriggerSource source) => source switch
+    {
+        TriggerSource.Webhook => "webhook",
+        TriggerSource.Slack => "slack",
+        _ => "email",
+    };
 }

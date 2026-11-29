@@ -278,6 +278,11 @@ public sealed class IntakeService(
                 ? await db.Contexts.Where(c => c.Name.ToLower() == name.ToLower()).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct)
                 : null;
             row.Context = contextId is null ? null : reply.Context;
+            if (!later && await SlackPolicyAsync(row, s, language, reply.Title, planned.EffortMinutes, IntakeDecider.Ai, reply.Why, ct))
+            {
+                return;
+            }
+
             await CreateAsync(row, s, person.Id, reply.Title ?? s.ActionTitle ?? s.Title, planned, due, contextId, IntakeDecider.Ai,
                 reply.Why ?? IntakeRules.Reason(language, s, planned.EffortMinutes), ct);
             return;
@@ -286,6 +291,10 @@ public sealed class IntakeService(
         if (later)
         {
             defaults = IntakeRules.Later(defaults);
+        }
+        else if (await SlackPolicyAsync(row, s, language, null, defaults.EffortMinutes, IntakeDecider.Fallback, null, ct))
+        {
+            return;
         }
 
         var why = IntakeRules.Reason(language, s, defaults.EffortMinutes, later ? (language == "he" ? "לפי הכלל שלך: כשיש מקום" : "your rule: when there is room") : null);
@@ -366,7 +375,35 @@ public sealed class IntakeService(
             named = await db.Users.Where(u => u.OrgId == db.CurrentOrgId && u.NormalizedEmail == normalized).Select(u => (Guid?)u.Id).SingleOrDefaultAsync(ct);
         }
 
-        var outcome = await triggers.RaiseAsync(ToTrigger(s, policy, named), Replan, ct);
+        return await RaiseAsync(row, s, policy, named, language, ct);
+    }
+
+    /// <summary>
+    /// A Slack direct message or mention that needs the person's action (the AI or the rules said so) gets the deadline
+    /// of the Slack response policy that is on, if any; the title and effort stay what intake decided.
+    /// </summary>
+    private async Task<bool> SlackPolicyAsync(IncomingSignal row, Signal s, string language, string? title, int effortMinutes, IntakeDecider decider, string? why, CancellationToken ct)
+    {
+        if (s.Provider != SignalProviders.Slack || row.UserId is null || s.Kind is not (SignalKind.Mention or SignalKind.MessageAwaitingReply))
+        {
+            return false;
+        }
+
+        var policy = await db.ResponsePolicies.AsNoTracking().Where(p => p.Source == TriggerSource.Slack && p.Status == PolicyStatus.On)
+            .OrderBy(p => p.TargetMinutes).ThenBy(p => p.CreatedAt).FirstOrDefaultAsync(ct);
+        return policy is not null && await RaiseAsync(row, s, policy, null, language, ct, title, effortMinutes, decider, why);
+    }
+
+    private async Task<bool> RaiseAsync(IncomingSignal row, Signal s, ResponsePolicy? policy, Guid? named, string language, CancellationToken ct,
+        string? title = null, int? effortMinutes = null, IntakeDecider decider = IntakeDecider.Policy, string? why = null)
+    {
+        var trigger = ToTrigger(s, policy, named);
+        if (title is not null || effortMinutes is not null)
+        {
+            trigger = trigger with { Title = title ?? trigger.Title, EffortSeconds = effortMinutes * 60 };
+        }
+
+        var outcome = await triggers.RaiseAsync(trigger, Replan, ct);
         if (outcome is null)
         {
             // No policy for this sender: the rest of intake decides.
@@ -380,8 +417,8 @@ public sealed class IntakeService(
             : task.OwnerId == row.UserId ? null
             : language == "he" ? "הוקצתה לבעלים לפי המדיניות" : "assigned to its owner by the policy";
         var extra = string.Join("; ", new[] { language == "he" ? $"מדיניות תגובה: {policyName}" : $"response policy: {policyName}", owner }.OfType<string>());
-        Decide(row, outcome.Created ? IntakeOutcome.Created : IntakeOutcome.Linked, IntakeDecider.Policy, "policy",
-            IntakeRules.Reason(language, s, effort, extra), task?.Id);
+        Decide(row, outcome.Created ? IntakeOutcome.Created : IntakeOutcome.Linked, decider, "policy",
+            why is null ? IntakeRules.Reason(language, s, effort, extra) : $"{why}; {extra}", task?.Id);
         row.TriggerEventId = outcome.Trigger.Id;
         row.EffortMinutes = effort;
         if (task is not null)
@@ -399,9 +436,10 @@ public sealed class IntakeService(
         {
             Providers.Gmail => TriggerSource.Mailbox,
             Providers.SharedGmail => TriggerSource.SharedInbox,
+            SignalProviders.Slack => TriggerSource.Slack,
             _ => TriggerSource.Webhook,
         };
-        var mail = source != TriggerSource.Webhook;
+        var mail = source is TriggerSource.Mailbox or TriggerSource.SharedInbox;
         return new TriggerInput
         {
             Source = source,

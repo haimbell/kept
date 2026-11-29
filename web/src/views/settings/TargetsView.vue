@@ -3,12 +3,17 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../../api/http'
 import { teamApi, type TargetScope, type Targets } from '../../api/team'
+import { isAdmin } from '../../api/auth'
+import { templatesApi, type ApplyTeamTemplate, type TeamTemplate } from '../../api/templates'
 import TeamAdmin from '../../components/team/TeamAdmin.vue'
+import TeamTemplates from '../../components/templates/TeamTemplates.vue'
 import { rangeBar } from '../../lib/load'
+import { currentUser } from '../../session'
 
 /**
  * Capacity targets (design: Targets): the healthy load range at org, team, role and person level, most specific
- * winning, with who inherits what. Below it, the minimal team admin: teams, managers, members, job roles.
+ * winning, with who inherits what. Team templates show each kind of team's recommended range and why, and apply one
+ * per team. Below it, the minimal team admin: teams, managers, members, job roles.
  */
 const { t, locale } = useI18n()
 const data = ref<Targets | null>(null)
@@ -23,6 +28,28 @@ async function load() {
   }
 }
 onMounted(load)
+
+// ---- Team templates ----
+const teamTemplates = ref<TeamTemplate[]>([])
+const applying = ref(false)
+const applied = ref<{ text: string; bad: boolean } | null>(null)
+onMounted(async () => {
+  teamTemplates.value = (await templatesApi.list(locale.value).catch(() => null))?.teams ?? []
+})
+async function applyTemplate(key: string, body: ApplyTeamTemplate, label: string) {
+  applying.value = true
+  applied.value = null
+  try {
+    await templatesApi.applyTeam(key, body, locale.value)
+    const name = teamTemplates.value.find((x) => x.key === key)?.name ?? key
+    applied.value = { text: t('templates.targets.applied', { template: name, team: label }), bad: false }
+    await load()
+  } catch {
+    applied.value = { text: t('templates.targets.failed'), bad: true }
+  } finally {
+    applying.value = false
+  }
+}
 
 const shortDate = (date: string) => new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
 const band = (min: number, max: number) => rangeBar(null, { minPercent: min, maxPercent: max }).band!
@@ -171,6 +198,7 @@ const people = computed(() => data.value?.inheriting.map((p) => ({ id: p.userId,
     <p v-if="error" class="error" role="alert">{{ error }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
     <p v-else-if="!data" class="muted">{{ t('common.loading') }}</p>
 
+    <p v-if="data && !data.targets.length" class="banner">{{ t('templates.targets.noRanges') }}</p>
     <section v-if="data" class="card tablecard" :aria-label="t('targets.table.label')">
       <table class="tbl">
         <thead>
@@ -251,6 +279,9 @@ const people = computed(() => data.value?.inheriting.map((p) => ({ id: p.userId,
         <p v-if="addError" class="error" role="alert">{{ addError }}</p>
       </form>
     </section>
+
+    <p v-if="applied" class="banner" :class="{ bad: applied.bad }" role="status">{{ applied.text }}</p>
+    <TeamTemplates v-if="data && teamTemplates.length" :templates="teamTemplates" :teams="data.teams" :can-org="isAdmin(currentUser)" :busy="applying" @apply="applyTemplate" />
 
     <div class="s">{{ t('targets.footer') }}</div>
 

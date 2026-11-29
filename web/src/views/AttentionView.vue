@@ -241,7 +241,7 @@ function reschedule(item: AttentionList['missed'][number]) {
 <style scoped>
 .wrap { max-inline-size: 860px; }
 .top { margin-block-end: 24px; }
-.sec { font-size: 13px; font-weight: 600; color: var(--muted); margin: 28px 0 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+.sec { font-size: 13px; font-weight: 600; color: var(--accent-ink); margin: 28px 0 10px; text-transform: uppercase; letter-spacing: 0.04em; }
 .sec.first { margin-block-start: 0; }
 .item-card { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
 .item-card + .item-card { margin-block-start: 12px; }

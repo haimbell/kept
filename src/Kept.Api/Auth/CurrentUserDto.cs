@@ -7,6 +7,14 @@ public sealed record OrgDto(Guid Id, string Name, string Mode);
 
 public sealed record TeamRefDto(Guid Id, string Name, bool IsManager);
 
+/// <summary>Where the person is in the setup wizard. <paramref name="CompletedAt"/> null: the app sends them into it.</summary>
+/// <param name="Step">The step to resume ("week", "connect", "ai", "chatbot", "start"); null before the first.</param>
+/// <param name="Template">The team template picked on "Your team &amp; week" ("support").</param>
+public sealed record SetupProgressDto(string? Step, string? Template, DateTimeOffset? CompletedAt)
+{
+    public static SetupProgressDto From(KeptUser user) => new(user.SetupStep, user.SetupTemplate, user.SetupCompletedAt);
+}
+
 public sealed record CurrentUserDto(
     Guid Id,
     string DisplayName,
@@ -16,7 +24,8 @@ public sealed record CurrentUserDto(
     IReadOnlyList<string> Roles,
     OrgDto Org,
     string? JobRole,
-    IReadOnlyList<TeamRefDto> Teams)
+    IReadOnlyList<TeamRefDto> Teams,
+    SetupProgressDto Setup)
 {
     public static CurrentUserDto From(KeptUser user, IEnumerable<string> roles, Organisation org, IReadOnlyList<TeamRefDto> teams) => new(
         user.Id,
@@ -27,5 +36,6 @@ public sealed record CurrentUserDto(
         [.. roles],
         new OrgDto(org.Id, org.Name, org.Mode.ToString().ToLowerInvariant()),
         user.JobRole,
-        teams);
+        teams,
+        SetupProgressDto.From(user));
 }

@@ -219,7 +219,7 @@ async function dismiss(id: string) {
 .cols { display: flex; align-items: flex-end; gap: 16px; block-size: 160px; padding-inline: 4px; border-block-end: 1px solid var(--line); }
 .col { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 6px; justify-content: flex-end; block-size: 100%; }
 .col .b { inline-size: 100%; max-inline-size: 56px; background: var(--accent); border-start-start-radius: 4px; border-start-end-radius: 4px; }
-.col .b.part { background: repeating-linear-gradient(135deg, #93c5fd 0 4px, var(--focus) 4px 8px); }
+.col .b.part { background: repeating-linear-gradient(135deg, var(--accent-mid) 0 4px, var(--focus) 4px 8px); }
 .col .v { font-size: 12px; font-weight: 600; }
 .xl { display: flex; gap: 16px; padding: 6px 4px 0; }
 .xl span { flex: 1 1 0; text-align: center; font-size: 12px; color: var(--muted); }

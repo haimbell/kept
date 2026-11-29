@@ -10,7 +10,11 @@ using Kept.Api.Sources.ConnectorApps;
 namespace Kept.Api.Sources;
 
 /// <summary>A text in every UI language. The web app picks the one for the person's language.</summary>
-public sealed record Localized(string En, string He);
+public sealed record Localized(string En, string He)
+{
+    /// <summary>The text in <paramref name="language"/>; English for any language without one.</summary>
+    public string In(string? language) => language == "he" ? He : En;
+}
 
 /// <summary>One fact on the consent screen ("Access: Read-only").</summary>
 public sealed record ProviderFact(Localized Label, Localized Value);
@@ -29,6 +33,7 @@ public sealed record ProviderConnect(string Path, IReadOnlyDictionary<string, st
 /// </summary>
 /// <param name="Icon">A web icon name: calendar, email, chat, docs, crm, webhook, inbox, code, ticket, link.</param>
 /// <param name="App">The OAuth app the admin sets up for it (google, slack, atlassian); null when none is needed.</param>
+/// <param name="Multiple">Several connections of it can exist side by side (shared inboxes; soon Slack workspaces, GitHub repos), so Connections offers "Add another".</param>
 public sealed record ProviderInfo(
     string Provider,
     Localized Name,
@@ -38,7 +43,8 @@ public sealed record ProviderInfo(
     IReadOnlyList<Localized> Never,
     IReadOnlyList<ProviderFact> Facts,
     ProviderConnect? Connect,
-    string? App = null);
+    string? App = null,
+    bool Multiple = false);
 
 /// <summary>An OAuth app an admin registers once so people can connect (Google Cloud client, Slack app, Atlassian app).</summary>
 /// <param name="ConfigSections">Configuration sections whose ClientId means the app is set up (e.g. <c>Slack__ClientId</c>).</param>
@@ -56,9 +62,11 @@ public sealed record ProviderDto(
     IReadOnlyList<ProviderFact> Facts,
     ProviderConnect? Connect,
     string? App,
-    bool? AppConfigured);
+    bool? AppConfigured,
+    bool Multiple);
 
-public sealed record ConnectorAppDto(string Key, Localized Name, bool Configured, string Docs, IReadOnlyList<string> Providers);
+/// <param name="Assist">The fastest way to register the app with the provider, with the values to paste; null when none is known.</param>
+public sealed record ConnectorAppDto(string Key, Localized Name, bool Configured, string Docs, IReadOnlyList<string> Providers, ConnectorAppAssist? Assist = null);
 
 /// <param name="Apps">For admins only: which OAuth apps are set up.</param>
 public sealed record ProvidersDto(IReadOnlyList<ProviderDto> Providers, IReadOnlyList<ConnectorAppDto> Apps);
@@ -72,7 +80,8 @@ public sealed class ProviderCatalogModule : IEndpointModule
 {
     public void Map(IEndpointRouteBuilder app) =>
         app.MapGet("/api/sources/providers", async (ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, IEnumerable<SourceDescriptor> descriptors,
-            IEnumerable<ProviderInfo> infos, IEnumerable<ConnectorApp> apps, IConfiguration configuration, ConnectorAppStore store, CancellationToken ct) =>
+            IEnumerable<ProviderInfo> infos, IEnumerable<ConnectorApp> apps, IConfiguration configuration, ConnectorAppStore store,
+            IEnumerable<ConnectorAppAssistSource> assists, HttpContext http, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(p, users, db);
             var byProvider = infos.GroupBy(i => i.Provider).ToDictionary(g => g.Key, g => g.Last());
@@ -94,12 +103,12 @@ public sealed class ProviderCatalogModule : IEndpointModule
                 var info = byProvider.GetValueOrDefault(d.Provider) ?? Generic(d);
                 var appInfo = info.App is { } key ? appList.FirstOrDefault(a => a.Key == key) : null;
                 return new ProviderDto(d.Provider, info.Name, info.Icon, d.Scope, d.NeedsConsent, info.Summary, info.Reads, info.Never, info.Facts,
-                    info.Connect, info.App, appInfo is null ? null : Configured(appInfo));
+                    info.Connect, info.App, appInfo is null ? null : Configured(appInfo), info.Multiple);
             }).ToList();
 
             var used = providers.Where(x => x.App != null).GroupBy(x => x.App!).ToDictionary(g => g.Key, g => g.Select(x => x.Provider).ToList());
             var appDtos = me.IsAdmin
-                ? appList.Where(a => used.ContainsKey(a.Key)).Select(a => new ConnectorAppDto(a.Key, a.Name, Configured(a), a.Docs, used[a.Key])).ToList()
+                ? appList.Where(a => used.ContainsKey(a.Key)).Select(a => new ConnectorAppDto(a.Key, a.Name, Configured(a), a.Docs, used[a.Key], ConnectorAppAssistSource.For(a.Key, http, assists))).ToList()
                 : [];
             return Results.Ok(new ProvidersDto(providers, appDtos));
         }).RequireAuthorization();
@@ -109,7 +118,7 @@ public sealed class ProviderCatalogModule : IEndpointModule
         new(d.Provider, new Localized(d.Name, d.Name), "link", new Localized("", ""), [], [], [ProviderCatalog.ReadOnly], null);
 }
 
-/// <summary>The built-in providers' metadata, plus defaults for Slack and Confluence that their connectors may replace.</summary>
+/// <summary>The built-in providers' metadata, plus defaults for Slack, Confluence and GitHub that their connectors may replace.</summary>
 public sealed class ProviderCatalog : IServiceModule
 {
     public static readonly ProviderFact ReadOnly = new(new("Access", "גישה"), new("Read-only", "קריאה בלבד"));
@@ -128,6 +137,7 @@ public sealed class ProviderCatalog : IServiceModule
         new("google", new("Google Cloud OAuth client", "לקוח OAuth של Google Cloud"), ["Google"], "README.md#google"),
         new("slack", new("Slack app", "אפליקציית Slack"), ["Slack"], "README.md#slack"),
         new("atlassian", new("Atlassian app", "אפליקציית Atlassian"), ["Atlassian"], "README.md#confluence"),
+        new("github", new("GitHub App", "אפליקציית GitHub"), ["GitHub"], "README.md#github"),
     ];
 
     public static readonly ProviderInfo[] Defaults =
@@ -161,7 +171,7 @@ public sealed class ProviderCatalog : IServiceModule
             new("Team assignment by response policy", "שיוך לצוות לפי מדיניות תגובה"),
             [new("Sender, subject and time of threads, and whether the team replied", "שולח, נושא ושעה של שרשורים, והאם הצוות ענה")],
             [new("Store message bodies", "שומר את תוכן ההודעות"), new("Send, delete or change any email", "שולח, מוחק או משנה דואר כלשהו")],
-            [ReadOnly], new ProviderConnect("/api/connections/google/start", new Dictionary<string, string> { ["product"] = "sharedInbox" }), "google"),
+            [ReadOnly], new ProviderConnect("/api/connections/google/start", new Dictionary<string, string> { ["product"] = "sharedInbox" }), "google", Multiple: true),
         new(Providers.Twenty, new("Twenty CRM", "Twenty CRM"), "crm",
             new("Clients, account owners, tier field", "לקוחות, בעלי תיקים, שדה דרגה"),
             [new("Companies and people, their tier and account owner", "חברות ואנשים, הדרגה ובעל התיק שלהם")],
@@ -197,5 +207,20 @@ public sealed class ProviderCatalog : IServiceModule
                 new("Edit, comment or change anything in Confluence", "עורך, מגיב או משנה משהו ב-Confluence"),
             ],
             [ReadOnly, Stored], new ProviderConnect("/api/connections/confluence/start"), "atlassian"),
+        new(SignalProviders.GitHub, new("GitHub", "GitHub"), "github",
+            new("Issues, PRs and review requests · read-only", "Issues, בקשות משיכה ובקשות סקירה · קריאה בלבד"),
+            [
+                new("Issues and pull requests assigned to you, in the repositories the GitHub App is installed on", "Issues ובקשות משיכה שהוקצו לך, במאגרים שאפליקציית GitHub מותקנת בהם"),
+                new("Pull requests that ask for your review", "בקשות משיכה שמבקשות את הסקירה שלך"),
+                new("Issues, pull requests and comments that @mention you", "Issues, בקשות משיכה ותגובות שמזכירות אותך ב-@"),
+                new("Whether each one was closed, merged or reviewed, to suggest it's done", "האם כל אחד נסגר, מוזג או נסקר, כדי להציע שזה בוצע"),
+                new("The repository, title, sender and time of each one", "המאגר, הכותרת, השולח והשעה של כל אחד"),
+            ],
+            [
+                new("Read code, commits or repositories the app isn't installed on", "קורא קוד, קומיטים או מאגרים שהאפליקציה לא מותקנת בהם"),
+                new("Store issue or pull request descriptions, comments or code", "שומר תיאורים של Issues או בקשות משיכה, תגובות או קוד"),
+                new("Comment, review, close, merge or change anything on GitHub", "מגיב, סוקר, סוגר, ממזג או משנה משהו ב-GitHub"),
+            ],
+            [ReadOnly, Stored], new ProviderConnect("/api/connections/github/start"), "github"),
     ];
 }
