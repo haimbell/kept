@@ -10,7 +10,8 @@ namespace Kept.Api.Ai;
 
 /// <summary>
 /// The real vendors: Anthropic through the official SDK, OpenAI and any OpenAI-compatible endpoint (Ollama, vLLM,
-/// LM Studio) through their chat-completions and embeddings HTTP API.
+/// LM Studio, and the xAI Grok and Google Gemini presets the web app offers) through their chat-completions and
+/// embeddings HTTP API.
 /// </summary>
 public sealed class AiClient(IHttpClientFactory http) : IAiClient
 {
@@ -26,13 +27,13 @@ public sealed class AiClient(IHttpClientFactory http) : IAiClient
 
     public const string AnthropicBase = "https://api.anthropic.com";
 
-    public async Task<AiKeyProblem?> CheckKeyAsync(AiTarget target, CancellationToken ct)
+    public async Task<AiKeyCheck> CheckKeyAsync(AiTarget target, CancellationToken ct)
     {
         HttpRequestMessage request;
         if (target.Kind == AiProviderKind.Anthropic)
         {
             var root = (string.IsNullOrWhiteSpace(target.Endpoint) ? AnthropicBase : target.Endpoint).TrimEnd('/');
-            request = new HttpRequestMessage(HttpMethod.Get, $"{root}/v1/models?limit=1");
+            request = new HttpRequestMessage(HttpMethod.Get, $"{root}/v1/models?limit=100");
             request.Headers.Add("x-api-key", target.ApiKey ?? "");
             request.Headers.Add("anthropic-version", "2023-06-01");
         }
@@ -52,14 +53,51 @@ public sealed class AiClient(IHttpClientFactory http) : IAiClient
             {
                 timeout.CancelAfter(TimeSpan.FromSeconds(15));
                 using var response = await http.CreateClient("ai").SendAsync(request, timeout.Token);
-                if (response.IsSuccessStatusCode) return null;
-                return response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden ? AiKeyProblem.Rejected : AiKeyProblem.Failed;
+                if (!response.IsSuccessStatusCode)
+                {
+                    return new AiKeyCheck(
+                        response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden ? AiKeyProblem.Rejected : AiKeyProblem.Failed, []);
+                }
+
+                // The key works even when the list can't be read; the web app then asks for the model by name.
+                try
+                {
+                    using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(timeout.Token), cancellationToken: timeout.Token);
+                    return new AiKeyCheck(null, ChatModels(json.RootElement, target.Kind));
+                }
+                catch (JsonException)
+                {
+                    return new AiKeyCheck(null, []);
+                }
             }
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            return AiKeyProblem.Unreachable;
+            return new AiKeyCheck(AiKeyProblem.Unreachable, []);
         }
+    }
+
+    /// <summary>Names in a model listing that do something other than chat (embeddings, speech, images, video).</summary>
+    private static readonly string[] NotChat = ["embed", "tts", "whisper", "transcribe", "dall-e", "image", "imagen", "veo", "moderation", "realtime", "audio"];
+
+    /// <summary>
+    /// The chat models in a { "data": [{ "id": … }] } listing (Anthropic's and the OpenAI shape alike). Gemini's
+    /// OpenAI-compatible listing may prefix ids with "models/"; its chat endpoint takes the bare name.
+    /// </summary>
+    public static IReadOnlyList<string> ChatModels(JsonElement root, AiProviderKind kind)
+    {
+        if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var ids = data.EnumerateArray()
+            .Select(m => m.ValueKind == JsonValueKind.Object && m.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String ? id.GetString()! : "")
+            .Select(id => id.StartsWith("models/", StringComparison.Ordinal) ? id["models/".Length..] : id)
+            .Where(id => id.Length is > 0 and <= 200 && !NotChat.Any(n => id.Contains(n, StringComparison.OrdinalIgnoreCase)))
+            .Distinct(StringComparer.Ordinal);
+        // Anthropic lists newest first, which is the useful order; other vendors' order means nothing, so sort by name.
+        return kind == AiProviderKind.Anthropic ? [.. ids] : [.. ids.Order(StringComparer.Ordinal)];
     }
 
     private static async Task<AiChatResult> AnthropicChatAsync(AiTarget target, AiChatRequest request, CancellationToken ct)

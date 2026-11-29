@@ -82,28 +82,10 @@
       "lead": "Kept uses AI to triage what comes in from your sources and to write the morning plan. Bring your own key; you pay the provider directly.",
       "budgetLine": "A monthly budget caps the spend: alerts at 80%, and at the limit non-essential AI pauses while planning keeps working.",
       "provider": "Provider",
-      "kinds": {
-        "anthropic": "Anthropic (Claude)",
-        "openAi": "OpenAI",
-        "openAiCompatible": "OpenAI-compatible endpoint"
-      },
       "key": "API key",
-      "keyHintAnthropic": "Starts with sk-ant-. Create one in the Claude Console.",
-      "keyHintOpenAi": "Create one in the OpenAI dashboard.",
-      "keyHintCompatible": "Leave empty if your endpoint needs no key.",
       "endpoint": "Endpoint",
-      "models": "Models",
-      "modelsHint": "Comma-separated, the first is the default.",
       "budget": "Monthly budget (USD)",
       "budgetHint": "Empty: no cap.",
-      "test": "Test key",
-      "testing": "Testing…",
-      "ok": "The key works.",
-      "problem": {
-        "rejected": "The provider refused this key.",
-        "unreachable": "Couldn't reach the provider.",
-        "failed": "The check failed. Try again in a moment."
-      },
       "existing": "{name} is set up · key ending {hint}",
       "existingNoKey": "{name} is set up",
       "needKey": "Add a key, or skip for now.",

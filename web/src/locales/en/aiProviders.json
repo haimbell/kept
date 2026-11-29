@@ -1,0 +1,40 @@
+{
+  "presets": {
+    "anthropic": "Anthropic (Claude)",
+    "openAi": "OpenAI",
+    "grok": "xAI (Grok)",
+    "gemini": "Google Gemini",
+    "openAiCompatible": "OpenAI-compatible endpoint"
+  },
+  "keyHint": {
+    "anthropic": "Starts with sk-ant-.",
+    "openAi": "Starts with sk-.",
+    "grok": "Starts with xai-.",
+    "gemini": "Starts with AIza.",
+    "openAiCompatible": "Leave empty if your endpoint needs no key."
+  },
+  "keyLink": {
+    "anthropic": "Create one in the Claude Console",
+    "openAi": "Create one in the OpenAI dashboard",
+    "grok": "Create one in the xAI Console",
+    "gemini": "Create one in Google AI Studio"
+  },
+  "test": "Test key",
+  "testing": "Testing…",
+  "ok": "The key works.",
+  "problem": {
+    "rejected": "The provider refused this key.",
+    "unreachable": "Couldn't reach the provider.",
+    "failed": "The check failed. Try again in a moment."
+  },
+  "testFailed": "Couldn't test the key. Try again in a moment.",
+  "model": "Default model",
+  "modelHint": "Every AI feature uses this model unless Settings → AI spend picks another for it.",
+  "typed": "Models",
+  "typedPlaceholder": "llama3.3",
+  "typedHint": "The provider didn't list its models. Type them comma-separated; the first is the default.",
+  "saveModels": "Save models",
+  "saveFailed": "Couldn't save the model.",
+  "needModel": "Test the key and pick a model, or skip for now.",
+  "noPrices": "Kept has no built-in prices for this provider's models, so their spend counts as 0 toward the budget."
+}
