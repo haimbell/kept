@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using Kept.Api.Intake;
 using Kept.Core.Integrations;
 using Kept.Core.Intake;
@@ -61,7 +62,7 @@ public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, ISec
     private async Task<IReadOnlyList<Signal>> PullWithAsync(SignalPull pull, GitHubCredentials creds, CancellationToken ct)
     {
         var hadCursor = DateTimeOffset.TryParse(pull.Session.Cursor, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var cursor);
-        var run = new Run(github, creds, pull.Now, Math.Clamp(options.Value.MaxSearchPages, 1, 20)) { From = hadCursor ? cursor - Overlap : pull.Since };
+        var run = new Run(github, creds, pull.Now, Math.Clamp(options.Value.MaxSearchPages, 1, 20), log) { From = hadCursor ? cursor - Overlap : pull.Since };
 
         // What this connection (or a webhook for this person) already reported: open ones may resolve now.
         var known = await db.IncomingSignals.AsNoTracking()
@@ -83,7 +84,7 @@ public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, ISec
             complete = false;
         }
 
-        if (complete)
+        if (complete && !run.Refused)
         {
             pull.Session.Cursor = pull.Now.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
         }
@@ -99,7 +100,7 @@ public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, ISec
 
     private async Task AssignedAsync(Run run, List<IncomingSignal> known, CancellationToken ct)
     {
-        var (open, capped) = await run.SearchAsync("is:open archived:false assignee:@me", ct);
+        var (open, capped) = await run.SearchIssuesAndPullsAsync("is:open archived:false assignee:@me", ct);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var tracked = known.Select(k => k.ExternalId).ToHashSet(StringComparer.Ordinal);
         foreach (var i in open)
@@ -150,7 +151,7 @@ public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, ISec
     private async Task MentionsAsync(Run run, List<IncomingSignal> known, CancellationToken ct)
     {
         var since = run.From.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
-        var (items, _) = await run.SearchAsync($"mentions:@me updated:>={since}", ct);
+        var (items, _) = await run.SearchIssuesAndPullsAsync($"mentions:@me updated:>={since}", ct);
         var me = run.Creds.Login;
         foreach (var i in items)
         {
@@ -204,7 +205,7 @@ public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, ISec
     }
 
     /// <summary>One pull's state: the person, the window, and what was emitted.</summary>
-    private sealed class Run(IGitHubClient github, GitHubCredentials creds, DateTimeOffset now, int maxPages)
+    private sealed class Run(IGitHubClient github, GitHubCredentials creds, DateTimeOffset now, int maxPages, ILogger log)
     {
         public GitHubCredentials Creds => creds;
         public DateTimeOffset Now => now;
@@ -212,13 +213,40 @@ public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, ISec
         public required DateTimeOffset From { get; init; }
         public List<Signal> Signals { get; } = [];
 
-        /// <returns>The results, and whether the page cap cut them short.</returns>
+        /// <summary>A search GitHub refused (422): the cursor stays, so the window is read again next run.</summary>
+        public bool Refused { get; private set; }
+
+        /// <summary>
+        /// A GitHub App's user token can't search issues and pull requests together: a query without is:issue or
+        /// is:pull-request gets a 422. So one search each, merged.
+        /// </summary>
+        public async Task<(List<GitHubIssue> Items, bool Capped)> SearchIssuesAndPullsAsync(string query, CancellationToken ct)
+        {
+            var (issues, issuesCapped) = await SearchAsync($"is:issue {query}", ct);
+            var (pulls, pullsCapped) = await SearchAsync($"is:pr {query}", ct);
+            return (Distinct([.. issues, .. pulls]), issuesCapped || pullsCapped);
+        }
+
+        /// <returns>The results, and whether they may be incomplete: the page cap cut them short, or GitHub refused
+        /// the query (422). Either way nothing missing from them may be called gone.</returns>
         public async Task<(List<GitHubIssue> Items, bool Capped)> SearchAsync(string query, CancellationToken ct)
         {
             var all = new List<GitHubIssue>();
             for (var page = 1; page <= maxPages; page++)
             {
-                var batch = await github.SearchAsync(creds.AccessToken, query, page, ct);
+                GitHubSearchPage batch;
+                try
+                {
+                    batch = await github.SearchAsync(creds.AccessToken, query, page, ct);
+                }
+                catch (GitHubApiException e) when (e.Status == HttpStatusCode.UnprocessableEntity)
+                {
+                    // Nothing this token can search (yet), or a query GitHub won't take: skip it, keep the rest of the sync.
+                    log.LogWarning("GitHub refused the search {Query} for {Login}: {Reason}", query, creds.Login, e.Message);
+                    Refused = true;
+                    return (Distinct(all), true);
+                }
+
                 all.AddRange(batch.Items);
                 if (!batch.HasMore) return (Distinct(all), false);
             }

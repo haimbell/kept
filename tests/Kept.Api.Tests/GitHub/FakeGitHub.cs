@@ -37,6 +37,9 @@ internal sealed class FakeGitHub : IGitHubClient
     public ConcurrentBag<string> Jwts { get; } = [];
     public ConcurrentQueue<string> Searches { get; } = new();
 
+    /// <summary>Searches GitHub answers with a 422 (beyond the ones it always refuses: no is:issue or is:pr).</summary>
+    public Func<string, bool> RefuseSearch { get; set; } = _ => false;
+
     /// <summary>Codes GitHub would accept (the manifest conversion answers once per code).</summary>
     public HashSet<string> ManifestCodes { get; } = ["manifest-code"];
 
@@ -156,11 +159,20 @@ internal sealed class FakeGitHub : IGitHubClient
     {
         var me = Owner(accessToken);
         Searches.Enqueue(query);
+        // As GitHub does for an App's user token: issues and pull requests can't be searched together.
+        var issuesOnly = query.Contains("is:issue", StringComparison.Ordinal);
+        var pullsOnly = query.Contains("is:pr", StringComparison.Ordinal) || query.Contains("is:pull-request", StringComparison.Ordinal);
+        if (!issuesOnly && !pullsOnly || RefuseSearch(query))
+        {
+            throw new GitHubApiException("GitHub answered 422 for /search/issues: Validation Failed. Query must include 'is:issue' or 'is:pull-request'.", System.Net.HttpStatusCode.UnprocessableEntity);
+        }
+
         List<GitHubIssue> all;
         lock (Issues) all = [.. Issues];
         IEnumerable<GitHubIssue> hits = all;
         if (query.Contains("is:open", StringComparison.Ordinal)) hits = hits.Where(i => !i.Closed);
-        if (query.Contains("is:pr", StringComparison.Ordinal)) hits = hits.Where(i => i.PullRequest);
+        if (pullsOnly) hits = hits.Where(i => i.PullRequest);
+        if (issuesOnly) hits = hits.Where(i => !i.PullRequest);
         if (query.Contains("assignee:@me", StringComparison.Ordinal)) hits = hits.Where(i => i.Assignees.Any(a => a.Id == me.Id));
         if (query.Contains("user-review-requested:@me", StringComparison.Ordinal)) hits = hits.Where(i => i.RequestedReviewers.Any(a => a.Id == me.Id));
         if (query.Contains("mentions:@me", StringComparison.Ordinal))

@@ -368,4 +368,28 @@ public sealed class GitHubTests(KeptApiFactory factory) : IClassFixture<KeptApiF
         Assert.All(items, i => Assert.True(i.GetProperty("resolvedInSource").GetBoolean(), i.GetProperty("kind").GetString()));
         Assert.Equal(3, items.Count);
     }
+
+    [Fact]
+    public async Task Every_search_names_issues_or_pulls_and_a_refused_one_skips_only_itself()
+    {
+        var (client, _, me, connection) = await PersonAsync("lea-gh", 1005);
+        var dana = GitHub.Person(2004, "dana-422-gh", "Dana Levi");
+        GitHub.Add(FakeGitHub.Issue("halden/renewals", 21, "Renewal letter typo", dana, Now.AddHours(-2), assignees: [me]));
+        GitHub.Add(FakeGitHub.Issue("halden/renewals", 22, "Fix the renewal letter", dana, Now.AddHours(-1), pr: true, assignees: [me]));
+        var talk = GitHub.Add(FakeGitHub.Issue("halden/renewals", 23, "Q1 letters", dana, Now.AddHours(-3)));
+        GitHub.Comment(talk, dana, "@lea-gh can you check these?", Now.AddMinutes(-40));
+
+        // GitHub refuses the mentions search: the sync still succeeds with what the others found.
+        GitHub.RefuseSearch = q => q.Contains("mentions:@me", StringComparison.Ordinal);
+        var result = await _host.SyncAsync(client, connection);
+        Assert.Equal(JsonValueKind.Null, result.GetProperty("error").ValueKind);
+        Assert.Equal(["assignedIssue", "assignedIssue"], (await _host.IncomingAsync(client)).Select(i => i.GetProperty("kind").GetString()).ToArray());
+        Assert.All(GitHub.Searches, q => Assert.True(q.StartsWith("is:issue ", StringComparison.Ordinal) || q.StartsWith("is:pr ", StringComparison.Ordinal), q));
+
+        // The cursor stayed, so once GitHub takes the search again the mention from before is still found.
+        GitHub.RefuseSearch = _ => false;
+        factory.Clock.Set(Now.AddMinutes(10));
+        await _host.SyncAsync(client, connection);
+        Assert.Contains("mention", (await _host.IncomingAsync(client)).Select(i => i.GetProperty("kind").GetString()));
+    }
 }

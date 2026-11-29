@@ -14,36 +14,38 @@ public static class ClientTierCatalog
 
     public static async Task<List<ClientTier>> ListAsync(KeptDbContext db, CancellationToken ct)
     {
-        var tiers = await db.ClientTiers.OrderBy(t => t.Position).ThenBy(t => t.Name).ToListAsync(ct);
+        var tiers = await LoadAsync(db, ct);
         if (tiers.Count > 0)
         {
             return tiers;
         }
 
+        var orgId = db.CurrentOrgId ?? throw new InvalidOperationException("No current org to seed client tiers for.");
+        var seed = new List<ClientTier>();
         var position = 0;
         foreach (var (name, colour) in ClientTierColours.Defaults)
         {
-            tiers.Add(new ClientTier { Name = name, Colour = colour, Position = position++ });
+            seed.Add(new ClientTier { Name = name, Colour = colour, Position = position++ });
         }
 
-        foreach (var name in (await InUseAsync(db, ct)).Where(n => !tiers.Any(t => Same(t.Name, n))).Order())
+        foreach (var name in (await InUseAsync(db, ct)).Where(n => !seed.Any(t => Same(t.Name, n))).Order())
         {
-            tiers.Add(new ClientTier { Name = name, Colour = CustomColours[(position - 3) % CustomColours.Length], Position = position++ });
+            seed.Add(new ClientTier { Name = name, Colour = CustomColours[(position - 3) % CustomColours.Length], Position = position++ });
         }
 
-        db.ClientTiers.AddRange(tiers);
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException)
-        {
-            // Another request seeded them first.
-            foreach (var t in tiers) db.Entry(t).State = EntityState.Detached;
-            return await db.ClientTiers.OrderBy(t => t.Position).ThenBy(t => t.Name).ToListAsync(ct);
-        }
-
-        return tiers;
+        // The first requests of a new org often arrive together and all find none. ON CONFLICT lets every one of them
+        // insert without a unique violation (which would also abort a surrounding transaction), and leaves the caller's
+        // own pending changes unsaved; each then reads back whatever won.
+        Guid[] ids = [.. seed.Select(t => t.Id)];
+        string[] names = [.. seed.Select(t => t.Name)];
+        string[] colours = [.. seed.Select(t => t.Colour)];
+        int[] positions = [.. seed.Select(t => t.Position)];
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO client_tiers (id, org_id, name, colour, position)
+            SELECT d.id, {orgId}, d.name, d.colour, d.position FROM unnest({ids}, {names}, {colours}, {positions}) AS d(id, name, colour, position)
+            ON CONFLICT (org_id, name) DO NOTHING
+            """, ct);
+        return await LoadAsync(db, ct);
     }
 
     /// <summary>The tier with this name (any case), added at the end as a custom tier if there is none. For rules typed by hand.</summary>
@@ -64,6 +66,9 @@ public static class ClientTierCatalog
         db.ClientTiers.Add(tier);
         return tier;
     }
+
+    private static Task<List<ClientTier>> LoadAsync(KeptDbContext db, CancellationToken ct) =>
+        db.ClientTiers.OrderBy(t => t.Position).ThenBy(t => t.Name).ToListAsync(ct);
 
     public static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 

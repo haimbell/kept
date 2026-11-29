@@ -203,8 +203,37 @@ public sealed class GitHubHttpClient(HttpClient http) : IGitHubClient
         }
 
         if (response.StatusCode == HttpStatusCode.Unauthorized) throw new GitHubAuthException("GitHub refused the token.");
-        if (!response.IsSuccessStatusCode) throw new GitHubApiException($"GitHub answered {(int)response.StatusCode} for {request.RequestUri?.AbsolutePath}.");
         var body = await response.Content.ReadAsStringAsync(ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            var reason = Reason(body);
+            throw new GitHubApiException($"GitHub answered {(int)response.StatusCode} for {request.RequestUri?.AbsolutePath}{(reason is null ? "." : $": {reason}")}", response.StatusCode);
+        }
+
         return body.Length == 0 ? null : JsonDocument.Parse(body);
+    }
+
+    /// <summary>GitHub's "message", then each "errors[].message" (a 422 puts the useful part there); null when the body has neither.</summary>
+    public static string? Reason(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return null;
+            var parts = new List<string>();
+            if (GitHubJson.Str(doc.RootElement, "message") is { } message) parts.Add(message.Trim());
+            foreach (var e in GitHubJson.Arr(doc.RootElement, "errors"))
+            {
+                var text = e.ValueKind == JsonValueKind.String ? e.GetString() : GitHubJson.Str(e, "message");
+                if (text?.Trim() is { Length: > 0 } t && !parts.Contains(t)) parts.Add(t);
+            }
+
+            var reason = string.Join(" ", parts.Where(x => x.Length > 0).Select(x => x.TrimEnd('.') + "."));
+            return reason.Length == 0 ? null : reason.Length <= 500 ? reason : reason[..500] + "…";
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 }
