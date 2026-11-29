@@ -11,13 +11,16 @@ import DayAgenda from '../member/DayAgenda.vue'
 import MoveDialog from '../member/MoveDialog.vue'
 import TaskPanel from '../member/TaskPanel.vue'
 import IncomingFeed from './IncomingFeed.vue'
-import SourcesStrip from './SourcesStrip.vue'
+import TodayMore from './TodayMore.vue'
+import SourcesHint from './SourcesHint.vue'
+import SourcesStatus from './SourcesStatus.vue'
 import SetupNudge from '../setup/SetupNudge.vue'
 import { currentUser } from '../../session'
 import { useDay } from '../../composables/useDay'
 import { useIncoming } from '../../composables/useIncoming'
 import type { IncomingItem } from '../../api/incoming'
 import type { FeedbackKind } from '../../lib/incoming'
+import { visibleSources } from '../../lib/connections'
 import { dayItems, type CalendarItem } from '../../lib/planCalendar'
 import { canSpeak, daySpeech, speak } from '../../lib/readAloud'
 import { addDays, formatDay, formatMinutes, formatTime, minutesFrom } from '../../lib/time'
@@ -25,8 +28,9 @@ import { addDays, formatDay, formatMinutes, formatTime, minutesFrom } from '../.
 /**
  * Today's day mode (design: Main; D · Today only). The day is a calendar, never a list; at phone width the same items
  * become an agenda (design: Mobile). Clicking a block opens its panel (design: Block) in place of the side cards;
- * ?task= keeps it linkable, so the week mode can open a task here. Work arrives from connectors: the Sources strip
- * shows each one's state and the Incoming feed what came in today and what intake did; Add is only a small fallback.
+ * ?task= keeps it linkable, so the week mode can open a task here. Work arrives from connectors: the Incoming card
+ * shows each source's state in its header and what came in today and what intake did; Add is only a small fallback.
+ * The header keeps the date, Add and Day/Week; Actual time, Read aloud and Ask your chatbot sit in its More menu.
  * TodayView puts the Day/Week switch in the #toggle slot and the "need you" strip in #attention.
  */
 const emit = defineEmits<{ changed: [] }>()
@@ -54,10 +58,11 @@ function closePanel() {
   void router.replace({ query: rest })
 }
 
-// ---- Sources strip and Incoming feed ----
+// ---- Sources (a status in the Incoming card, or a one-time hint when there are none) and the Incoming feed ----
 const incoming = useIncoming()
 onMounted(incoming.load)
 const nowDate = computed(() => (now.value ? new Date(now.value) : new Date()))
+const sources = computed(() => visibleSources(incoming.status.value?.sources ?? []))
 function openTask(id: string) {
   void router.replace({ query: { ...route.query, task: id } })
 }
@@ -115,16 +120,14 @@ async function moved() {
   await refresh()
 }
 
-// ---- Add, read aloud ----
+// ---- Add, and Read aloud (in the More menu) ----
 const adding = ref(false)
 async function added() {
   adding.value = false
   await refresh()
 }
-const speaking = ref(false)
 function readAloud() {
-  if (!day.value) return
-  speaking.value = speak(daySpeech(day.value, t, locale.value, now.value), locale.value) === 'started'
+  if (day.value) speak(daySpeech(day.value, t, locale.value, now.value), locale.value)
 }
 </script>
 
@@ -134,24 +137,20 @@ function readAloud() {
     <div class="chips day-nav">
       <RouterLink class="btn sm" :to="{ query: { date: addDays(date, -1) } }" :aria-label="t('today.previousDay')">{{ rtl ? '›' : '‹' }}</RouterLink>
       <RouterLink class="btn sm" :to="{ query: { date: addDays(date, 1) } }" :aria-label="t('today.nextDay')">{{ rtl ? '‹' : '›' }}</RouterLink>
-    </div>
-    <div class="seg" role="group" :aria-label="t('today.view')">
-      <RouterLink :to="{ name: 'today', query: { date: route.query.date } }" class="on" aria-current="page">{{ t('today.planned') }}</RouterLink>
-      <RouterLink :to="{ name: 'today-actual', query: { date: route.query.date } }">{{ t('today.actual') }}</RouterLink>
+      <RouterLink v-if="!isToday" class="btn sm" :to="{ query: {} }" :aria-label="t('today.goToday')">{{ t('today.title') }}</RouterLink>
     </div>
     <div class="spacer"></div>
-    <button v-if="canSpeak()" class="btn read" type="button" :aria-label="t('today.readAloudLabel')" :aria-pressed="speaking" @click="readAloud">
-      <Icon name="speaker" /><span class="label">{{ t('today.readAloud') }}</span>
-    </button>
-    <RouterLink class="ask s" :to="{ name: 'settings-chatbot' }">{{ t('today.askChatbot') }}</RouterLink>
-    <button class="btn sm add" type="button" :aria-label="t('today.addLabel')" :title="t('today.addLabel')" @click="adding = true"><Icon name="plus" :stroke="2" /><span class="label">{{ t('today.add') }}</span></button>
-    <slot name="toggle" />
+    <div class="actions">
+      <button class="btn sm pri add" type="button" :aria-label="t('today.addLabel')" :title="t('today.addLabel')" @click="adding = true"><Icon name="plus" :stroke="2" /><span class="label">{{ t('today.add') }}</span></button>
+      <TodayMore :actual="false" :date="typeof route.query.date === 'string' ? route.query.date : undefined" :can-read="canSpeak()" @read="readAloud" />
+      <slot name="toggle" />
+    </div>
   </div>
 
   <slot name="attention" />
 
   <SetupNudge :user="currentUser" />
-  <SourcesStrip v-if="incoming.status.value" :sources="incoming.status.value.sources" :now="nowDate" />
+  <SourcesHint v-if="incoming.status.value && !sources.length" />
 
   <p v-if="failed" class="card error" role="alert">{{ t('today.failed') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
   <div v-else-if="day" class="layout">
@@ -184,7 +183,9 @@ function readAloud() {
         </div>
       </div>
       <IncomingFeed :items="incoming.items.value" :time-zone="day.timeZone" :now="nowDate" :busy="incoming.busy.value" :effects="incoming.effects.value"
-        @feedback="onFeedback" @done="onDone" @keep-open="onKeepOpen" @open="openTask" />
+        @feedback="onFeedback" @done="onDone" @keep-open="onKeepOpen" @open="openTask">
+        <template v-if="sources.length" #status><SourcesStatus :sources="sources" :now="nowDate" /></template>
+      </IncomingFeed>
       <div class="card">
         <p class="ch">{{ t('today.summary') }}</p>
         <div class="kv"><span class="muted">{{ t('today.plannedTotal') }}</span><span>{{ fmt(day.summary.plannedMinutes) }}</span></div>
@@ -207,15 +208,17 @@ function readAloud() {
 .now-until { margin-block-end: 12px; }
 .now-actions { gap: 8px; }
 .phone { display: none; }
-.ask { color: var(--muted); text-decoration: none; }
-.ask:hover { color: var(--link); }
+.actions { display: flex; align-items: center; gap: 8px; }
 
 @media (max-width: 720px) {
   .wide { display: none; }
   .phone { display: block; }
   .cal-card { padding: 0 4px; border: 0; background: transparent; }
-  .today-top .label { display: none; }
-  .today-top .read, .today-top .add { inline-size: 44px; block-size: 44px; padding: 0; }
-  .today-top .ask { display: none; }
+  .today-top { gap: 8px; }
+  .today-top .actions { gap: 6px; }
+  .today-top .h1 { flex: 1 1 100%; font-size: 22px; }
+  .today-top .add .label { display: none; }
+  .today-top .add { inline-size: 44px; block-size: 44px; padding: 0; justify-content: center; }
+  .today-top .day-nav .btn { min-inline-size: 44px; block-size: 44px; justify-content: center; }
 }
 </style>

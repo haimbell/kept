@@ -2,7 +2,8 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Span } from '../api/plan'
-import { hourRange, type CalendarItem, type CalendarVariant } from '../lib/planCalendar'
+import { columns, MIN_BLOCK_PX, ONELINE_PX } from '../lib/calendarLayout'
+import { hourRange, sourceLabel, type CalendarItem, type CalendarVariant } from '../lib/planCalendar'
 import { formatMinutes, formatTime, minutesFrom } from '../lib/time'
 import SourceChip from './SourceChip.vue'
 
@@ -65,16 +66,23 @@ function top(instant: string) {
   return (minutesFrom(props.dayStart, instant) - hours.value[0] * 60) * pxPerMinute.value
 }
 
-const positioned = computed(() =>
-  props.items
+// Free slots sit behind everything and shoulders are thin strips: neither gets a column. Every other block is drawn at
+// least MIN_BLOCK_PX tall so its title is legible, and blocks that then overlap on screen go side by side.
+const laidOut = (item: CalendarItem) => item.variant !== 'free' && item.variant !== 'shoulder'
+const positioned = computed(() => {
+  const drawn = props.items
+    .filter((item) => top(item.end) > 0 && top(item.start) < height.value)
     .map((item) => {
       const start = Math.max(0, top(item.start))
       const end = Math.min(height.value, top(item.end))
-      const h = Math.max(item.variant === 'shoulder' ? 6 : 14, end - start - 2)
-      return { item, top: start + 1, height: h, oneline: h < 44 }
+      const min = item.variant === 'shoulder' ? 6 : item.variant === 'free' ? 14 : MIN_BLOCK_PX
+      const h = Math.max(min, end - start - 2)
+      return { item, top: start + 1, height: h, oneline: h < ONELINE_PX, tight: h < 28, col: 0, cols: 1 }
     })
-    .filter((p) => top(p.item.end) > 0 && top(p.item.start) < height.value),
-)
+  const boxed = drawn.filter((p) => laidOut(p.item))
+  columns(boxed.map((p) => ({ top: p.top, bottom: p.top + p.height }))).forEach((c, i) => Object.assign(boxed[i]!, c))
+  return drawn
+})
 
 const nowTop = computed(() => {
   if (!props.now) return null
@@ -131,6 +139,34 @@ function due(item: CalendarItem): string | null {
   const at = item.source.block.task?.deadlineAt ?? item.source.block.task?.targetAt
   return at ? t('calendar.due', { time: time(at) }) : null
 }
+
+/** The one chip a one-line block keeps: due time, or "be on time" for a client meeting. */
+function keyChip(item: CalendarItem): { label: string; cls: string } | null {
+  const d = due(item)
+  if (d) return { label: d, cls: 'due' }
+  if (item.source.type === 'event' && item.source.event.audience === 'client') return { label: t('calendar.beOnTime'), cls: 'strict' }
+  return null
+}
+
+/** What a one-line block leaves out (its subtitle, tags and sources), for the tooltip and screen readers. */
+function hidden(item: CalendarItem): string {
+  const parts: string[] = []
+  const sub = subtitle(item)
+  if (sub) parts.push(sub)
+  if (item.source.type === 'block' && item.source.block.task) {
+    parts.push(...item.source.block.task.tags)
+    parts.push(...item.source.block.task.sources.map((src) => { const { key, values } = sourceLabel(src); return t(key, values) }))
+  }
+  return parts.join(' · ')
+}
+
+function tooltip(p: { item: CalendarItem; oneline: boolean }): string {
+  const range = `${time(p.item.start)}–${time(p.item.end)}`
+  const extra = p.oneline && !plain(p.item) ? hidden(p.item) : ''
+  return extra ? `${range} · ${extra}` : range
+}
+/** Shoulders and free slots say everything in their title; nothing is hidden. */
+const plain = (item: CalendarItem) => item.variant === 'shoulder' || item.variant === 'free'
 </script>
 
 <template>
@@ -148,32 +184,37 @@ function due(item: CalendarItem): string | null {
         :type="isSelectable(p.item) ? 'button' : undefined"
         role="listitem"
         class="blk"
-        :class="[p.item.variant, { oneline: p.oneline || p.item.variant === 'shoulder' || p.item.variant === 'free', selected: p.item.key === selectedKey }]"
+        :class="[p.item.variant, { oneline: p.oneline || plain(p.item), tight: p.tight && !plain(p.item), col: p.cols > 1, selected: p.item.key === selectedKey }]"
         :aria-pressed="isSelectable(p.item) ? p.item.key === selectedKey : undefined"
-        :style="{ insetBlockStart: `${p.top}px`, blockSize: `${p.height}px` }"
-        :title="`${time(p.item.start)}–${time(p.item.end)}`"
+        :style="{ insetBlockStart: `${p.top}px`, blockSize: `${p.height}px`, ...(p.cols > 1 ? { '--c': p.col, '--n': p.cols } : {}) }"
+        :title="tooltip(p)"
         @click="isSelectable(p.item) && emit('select', p.item)"
       >
         <slot name="block" :item="p.item" :height="p.height" :oneline="p.oneline">
-          <span v-if="p.item.source.type === 'event' && p.item.source.event.audience === 'client' && !p.oneline" class="chips">
-            <span class="t">{{ title(p.item) }}</span><span class="chip strict">{{ t('calendar.beOnTime') }}</span>
-          </span>
-          <template v-else>
-            <span class="t">{{ title(p.item) }}</span>
-            <span v-if="p.item.source.type === 'event' && p.item.source.event.audience === 'client'" class="chip strict">{{ t('calendar.beOnTime') }}</span>
+          <!-- One line: the title and at most one key chip; the rest is in the tooltip, for screen readers, and in the panel. -->
+          <template v-if="p.oneline && !plain(p.item)">
+            <span class="t" dir="auto">{{ title(p.item) }}</span>
+            <span v-if="keyChip(p.item)" class="chip" :class="keyChip(p.item)!.cls">{{ keyChip(p.item)!.label }}</span>
+            <span v-if="!compact && hidden(p.item)" class="sr-only">, {{ hidden(p.item) }}</span>
           </template>
-          <span v-if="due(p.item)" class="chip due">{{ due(p.item) }}</span>
-          <span v-if="subtitle(p.item) && (!compact || !p.oneline)" class="s">{{ subtitle(p.item) }}</span>
-          <span v-if="!compact && p.item.source.type === 'block' && p.item.source.block.task && (p.height >= 64 || p.oneline)" class="chips">
-            <span v-for="tag in p.item.source.block.task.tags" :key="tag" class="tg">{{ tag }}</span>
-            <SourceChip v-for="(src, i) in p.item.source.block.task.sources" :key="i" :source="src" />
-          </span>
-          <span v-else-if="!compact && p.item.source.type === 'block' && p.item.source.block.recurring" class="chips">
-            <SourceChip :source="{ kind: 'recurring', label: null, url: null }" />
-          </span>
-          <span v-else-if="!compact && !p.oneline && p.item.source.type === 'event' && p.item.source.event.kind === 'meeting' && p.item.source.event.url" class="chips">
-            <SourceChip :source="{ kind: 'calendar', label: null, url: p.item.source.event.url }" />
-          </span>
+          <template v-else>
+            <span v-if="p.item.source.type === 'event' && p.item.source.event.audience === 'client'" class="chips">
+              <span class="t">{{ title(p.item) }}</span><span class="chip strict">{{ t('calendar.beOnTime') }}</span>
+            </span>
+            <span v-else class="t">{{ title(p.item) }}</span>
+            <span v-if="due(p.item)" class="chip due">{{ due(p.item) }}</span>
+            <span v-if="subtitle(p.item) && !plain(p.item)" class="s">{{ subtitle(p.item) }}</span>
+            <span v-if="!compact && p.item.source.type === 'block' && p.item.source.block.task && p.height >= 64" class="chips">
+              <span v-for="tag in p.item.source.block.task.tags" :key="tag" class="tg">{{ tag }}</span>
+              <SourceChip v-for="(src, i) in p.item.source.block.task.sources" :key="i" :source="src" />
+            </span>
+            <span v-else-if="!compact && p.item.source.type === 'block' && p.item.source.block.recurring" class="chips">
+              <SourceChip :source="{ kind: 'recurring', label: null, url: null }" />
+            </span>
+            <span v-else-if="!compact && p.item.source.type === 'event' && p.item.source.event.kind === 'meeting' && p.item.source.event.url" class="chips">
+              <SourceChip :source="{ kind: 'calendar', label: null, url: p.item.source.event.url }" />
+            </span>
+          </template>
         </slot>
       </component>
 

@@ -56,3 +56,11 @@ export function ago(instant: string, now: Date, locale: string): string {
   if (abs < 86400) return rtf.format(Math.round(seconds / 3600), 'hour')
   return rtf.format(Math.round(seconds / 86400), 'day')
 }
+
+/**
+ * The sources Today shows: the person's own connected ones, and org sources (CRM, webhooks) that sent them something
+ * today. None means Today shows the one-time "connect your tools" hint instead.
+ */
+export function visibleSources<T extends Pick<SourceStatus, 'scope' | 'connected' | 'today'>>(sources: T[]): T[] {
+  return sources.filter((s) => (s.scope === 'user' ? s.connected : s.connected && s.today.received > 0))
+}

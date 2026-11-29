@@ -1,12 +1,14 @@
 {
   "label": "Your sources",
-  "title": "Sources",
   "reconnect": "Sign in again",
   "syncFailed": "Last sync failed",
   "synced": "Synced {when}",
   "waiting": "Waiting for the first sync",
   "inToday": "{n} in today",
   "none": "No sources connected yet: work comes in by itself once you connect your tools.",
-  "connectMore": "Connect more",
-  "connectFirst": "Connect your tools"
+  "connectFirst": "Connect your tools",
+  "dismiss": "Dismiss",
+  "dismissLabel": "Hide this hint",
+  "statusLabel": "{name}: {state}",
+  "connectMoreLabel": "Connect more sources"
 }

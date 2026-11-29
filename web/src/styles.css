@@ -165,7 +165,7 @@ a:hover { color: var(--link-hover); }
 }
 
 /* ---- Page header ---- */
-.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-block-end: 20px; }
+.top { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-block-end: 20px; }
 .h1 { font-size: 26px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
 .spacer { flex: 1 1 0; }
 .muted { color: var(--muted); }
@@ -252,20 +252,38 @@ a:hover { color: var(--link-hover); }
 a.sr:hover { color: var(--link); border-color: var(--accent-mid); }
 .sr svg { inline-size: 12px; block-size: 12px; }
 
+/* Read by screen readers, not drawn. */
+.sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 /* ---- Day calendar (components/DayCalendar.vue) ---- */
 .cal { position: relative; margin-block: 8px; margin-inline: 56px 0; }
 .cal.compact { margin-inline-start: 0; }
 .gl { position: absolute; inset-inline: 0; border-block-start: 1px solid var(--grid); }
 .hl { position: absolute; inset-inline-start: -56px; inline-size: 44px; text-align: end; margin-block-start: -9px; font-size: 12px; color: var(--faint); }
 .blk {
-  position: absolute; inset-inline: 8px; box-sizing: border-box; border-radius: var(--radius-sm); padding: 5px 12px; overflow: hidden;
+  --in: 8px; position: absolute; z-index: 1; inset-inline: var(--in); box-sizing: border-box; border-radius: var(--radius-sm); padding: 5px 12px; overflow: hidden;
   text-decoration: none; color: var(--ink); font: inherit; font-size: 13px; display: flex; flex-direction: column; gap: 3px; text-align: start;
 }
-.cal.compact .blk { inset-inline: 4px; padding: 3px 8px; font-size: 12px; gap: 1px; border-radius: 6px; }
+.cal.compact .blk { --in: 4px; padding: 3px 8px; font-size: 12px; gap: 1px; border-radius: 6px; }
 .blk.oneline { flex-direction: row; align-items: center; gap: 8px; padding-block: 0; }
+/* One-line blocks: the title gives way (ellipsis) to its one key chip; under 28px the text and chip shrink a step. */
+.blk.oneline > .t { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blk.oneline > .chip { flex: none; }
+/* A narrow one-line block (a side-by-side column on a phone) keeps its title and drops the chip, which stays in the tooltip. */
+.blk.oneline:not(.shoulder):not(.free) { container-type: inline-size; }
+@container (max-width: 180px) { .blk.oneline > .chip { display: none; } }
+.blk.tight { gap: 6px; padding-inline: 8px; font-size: 12px; }
+.blk.tight > .chip { block-size: 16px; padding-inline: 6px; font-size: 11px; }
+.blk.deadline.oneline { border-width: 1px; border-inline-start-width: 3px; }
+/* Blocks that overlap on screen share equal columns (lib/calendarLayout.ts sets --c of --n). */
+.blk.col {
+  inset-inline-start: calc(var(--in) + (100% - 2 * var(--in)) * var(--c) / var(--n)); inset-inline-end: auto;
+  inline-size: calc((100% - 2 * var(--in)) / var(--n) - 4px);
+}
+.blk.free { z-index: 0; }
 a.blk:hover, button.blk:hover { color: var(--ink); box-shadow: 0 0 0 3px var(--focus); }
 button.blk { cursor: pointer; }
-.blk.selected { box-shadow: 0 0 0 4px var(--focus); z-index: 1; }
+.blk.selected { box-shadow: 0 0 0 4px var(--focus); z-index: 2; }
 .blk.internal { background: var(--internal-bg); border: 1px solid var(--internal-line); }
 .blk.client { background: var(--client-bg); border: 1.5px solid var(--client-line); }
 .blk.focus, .blk.recurring { background: var(--focus-bg); border: 1px solid var(--focus-line); }
@@ -277,7 +295,7 @@ button.blk { cursor: pointer; }
   background: repeating-linear-gradient(135deg, var(--shoulder-a) 0 3px, var(--shoulder-b) 3px 7px); border: 1px solid var(--shoulder-line);
   color: var(--shoulder-ink); font-size: 11px; font-weight: 600; flex-direction: row; align-items: center; padding: 0 10px; border-radius: 5px;
 }
-.now { position: absolute; inset-inline: -8px 0; border-block-start: 2px solid var(--risk); z-index: 2; pointer-events: none; }
+.now { position: absolute; inset-inline: -8px 0; border-block-start: 2px solid var(--risk); z-index: 3; pointer-events: none; }
 .now span { position: absolute; inset-inline-start: -52px; inset-block-start: -10px; font-size: 12px; font-weight: 600; color: var(--risk); }
 .cal.compact .now span { display: none; }
 .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-block-start: 8px; padding-inline-start: 56px; }
