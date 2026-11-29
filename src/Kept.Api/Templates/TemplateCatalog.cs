@@ -17,8 +17,13 @@ public sealed record PolicyTemplate(string Key, Localized Name, Localized Descri
     };
 }
 
-/// <summary>Recurring work a role in the team usually has, with a rough weekly range.</summary>
-public sealed record RecurringTemplate(Localized Title, decimal MinHours, decimal MaxHours);
+/// <summary>
+/// Recurring work a role in the team usually has, with a rough weekly range and a one-line note on what it is, so the
+/// block on the plan says something. Offered, never added by itself: the person ticks what they really do.
+/// </summary>
+/// <param name="NeedsCrm">Only makes sense with the CRM connected (whose clients, and when they last heard from you):
+/// not offered, and not added, without one.</param>
+public sealed record RecurringTemplate(Localized Title, decimal MinHours, decimal MaxHours, Localized Note, bool NeedsCrm = false);
 
 /// <summary>
 /// Which of a person's working days a suggestion falls on, counted in their own week so Sunday-to-Thursday and
@@ -182,9 +187,12 @@ public static class TemplateCatalog
             new("Incidents, reviews and questions arrive unplanned; a lower floor leaves room for them without anyone running over.",
                 "תקלות, סקירות ושאלות מגיעות בלי תכנון; רצפה נמוכה יותר משאירה להן מקום בלי שמישהו יחרוג."),
             [
-                new(new("Code review", "סקירת קוד"), 3, 5),
-                new(new("On-call and interrupts", "כוננות והפרעות"), 2, 4),
-                new(new("Planning and stand-ups", "תכנון וסטנדאפים"), 2, 3),
+                new(new("Code review", "סקירת קוד"), 3, 5,
+                    new("Reviewing teammates' pull requests.", "סקירת בקשות המיזוג של חברי הצוות.")),
+                new(new("On-call and interrupts", "כוננות והפרעות"), 2, 4,
+                    new("Room for incidents, alerts and questions that can't wait.", "מקום לתקלות, התראות ושאלות שלא יכולות לחכות.")),
+                new(new("Planning and stand-ups", "תכנון וסטנדאפים"), 2, 3,
+                    new("Sprint planning, stand-ups and refinement.", "תכנון ספרינט, סטנדאפים וחידוד משימות.")),
             ],
             ["deep-work", "lunch", "learning-time"],
             ["slack-waiting"]),
@@ -196,9 +204,12 @@ public static class TemplateCatalog
             new("Queue work is steady and well understood, so planning can run higher; keep the top below 100% for spikes.",
                 "עבודת התור קבועה ומוכרת, כך שאפשר לתכנן גבוה יותר; שומרים את התקרה מתחת ל-100% בשביל עומסי שיא."),
             [
-                new(new("Ticket queue", "תור הפניות"), 15, 25),
-                new(new("Escalation follow-ups", "מעקב אחר הסלמות"), 2, 4),
-                new(new("Knowledge base upkeep", "עדכון מאגר הידע"), 1, 2),
+                new(new("Ticket queue", "תור הפניות"), 15, 25,
+                    new("Working the support queue in your help desk.", "טיפול בתור הפניות במערכת התמיכה.")),
+                new(new("Escalation follow-ups", "מעקב אחר הסלמות"), 2, 4,
+                    new("Following up on tickets escalated to another team.", "מעקב אחרי פניות שהוסלמו לצוות אחר.")),
+                new(new("Knowledge base upkeep", "עדכון מאגר הידע"), 1, 2,
+                    new("Updating help articles from this week's tickets.", "עדכון מאמרי עזרה לפי הפניות של השבוע.")),
             ],
             ["shift-break", "lunch", "learning-time"],
             ["support-inbox", "slack-waiting"]),
@@ -210,9 +221,12 @@ public static class TemplateCatalog
             new("Escalations and onboarding surprises come without notice; the lower floor keeps room to answer them quickly.",
                 "הסלמות והפתעות בקליטת לקוחות מגיעות בלי התראה; הרצפה הנמוכה שומרת מקום לענות להן מהר."),
             [
-                new(new("Client check-ins", "שיחות מעקב עם לקוחות"), 3, 5),
-                new(new("Onboarding sessions", "מפגשי קליטה"), 2, 6),
-                new(new("Account health review", "סקירת מצב לקוחות"), 1, 2),
+                new(new("Client check-ins", "שיחות מעקב עם לקוחות"), 3, 5,
+                    new("Calls or notes to the clients you own that haven't heard from you lately. Open Clients to see who.", "שיחות או הודעות ללקוחות שלך שלא שמעו ממך לאחרונה. פתחו את 'לקוחות' כדי לראות מי."), NeedsCrm: true),
+                new(new("Onboarding sessions", "מפגשי קליטה"), 2, 6,
+                    new("Sessions with new clients getting started.", "מפגשים עם לקוחות חדשים בתחילת הדרך.")),
+                new(new("Account health review", "סקירת מצב לקוחות"), 1, 2,
+                    new("Going over usage and open issues for your accounts.", "מעבר על שימוש ונושאים פתוחים אצל הלקוחות שלך.")),
             ],
             ["lunch", "short-break", "learning-time"],
             ["key-client-email", "any-client-email", "slack-waiting"]),
@@ -224,9 +238,12 @@ public static class TemplateCatalog
             new("Kept's default range: planned work fits, with room for a hot lead or a late deal.",
                 "טווח ברירת המחדל של Kept: העבודה המתוכננת נכנסת, ונשאר מקום לליד חם או לעסקה של הרגע האחרון."),
             [
-                new(new("CRM upkeep", "עדכון ה-CRM"), 1, 2),
-                new(new("Client check-ins", "שיחות מעקב עם לקוחות"), 2, 4),
-                new(new("Pipeline review", "סקירת צנרת מכירות"), 1, 1),
+                new(new("CRM upkeep", "עדכון ה-CRM"), 1, 2,
+                    new("Updating deals, contacts and notes in the CRM.", "עדכון עסקאות, אנשי קשר והערות ב-CRM.")),
+                new(new("Client check-ins", "שיחות מעקב עם לקוחות"), 2, 4,
+                    new("Calls or notes to the clients you own that haven't heard from you lately. Open Clients to see who.", "שיחות או הודעות ללקוחות שלך שלא שמעו ממך לאחרונה. פתחו את 'לקוחות' כדי לראות מי."), NeedsCrm: true),
+                new(new("Pipeline review", "סקירת צנרת מכירות"), 1, 1,
+                    new("Going over open opportunities and next steps.", "מעבר על הזדמנויות פתוחות והצעדים הבאים.")),
             ],
             ["lunch", "short-break", "learning-time"],
             ["signup-outreach", "key-client-email", "any-client-email"]),
@@ -238,9 +255,12 @@ public static class TemplateCatalog
             new("Launches bunch work into a few weeks; the lower floor leaves room for them without stretching anyone.",
                 "השקות מרכזות עבודה בכמה שבועות; הרצפה הנמוכה משאירה להן מקום בלי למתוח אף אחד."),
             [
-                new(new("Content production", "הפקת תוכן"), 6, 10),
-                new(new("Social and community", "רשתות חברתיות וקהילה"), 2, 4),
-                new(new("Campaign reporting", "דוחות קמפיינים"), 1, 2),
+                new(new("Content production", "הפקת תוכן"), 6, 10,
+                    new("Writing and producing this week's content.", "כתיבה והפקה של התוכן של השבוע.")),
+                new(new("Social and community", "רשתות חברתיות וקהילה"), 2, 4,
+                    new("Posting and answering on social channels and the community.", "פרסום ומענה ברשתות החברתיות ובקהילה.")),
+                new(new("Campaign reporting", "דוחות קמפיינים"), 1, 2,
+                    new("Pulling the numbers for running campaigns.", "איסוף הנתונים של הקמפיינים הפעילים.")),
             ],
             ["focus-block", "lunch", "learning-time"],
             ["slack-waiting"]),
@@ -252,9 +272,12 @@ public static class TemplateCatalog
             new("Requests from every team arrive unplanned; the lower floor keeps room for the urgent ones.",
                 "בקשות מכל הצוותים מגיעות בלי תכנון; הרצפה הנמוכה שומרת מקום לדחופות."),
             [
-                new(new("Operational requests", "בקשות תפעוליות"), 6, 10),
-                new(new("Vendor and tooling admin", "ניהול ספקים וכלים"), 1, 3),
-                new(new("Process review", "סקירת תהליכים"), 1, 2),
+                new(new("Operational requests", "בקשות תפעוליות"), 6, 10,
+                    new("Requests from other teams that land with operations.", "בקשות מצוותים אחרים שמגיעות לתפעול.")),
+                new(new("Vendor and tooling admin", "ניהול ספקים וכלים"), 1, 3,
+                    new("Vendor calls, renewals and tool settings.", "שיחות עם ספקים, חידושים והגדרות כלים.")),
+                new(new("Process review", "סקירת תהליכים"), 1, 2,
+                    new("Looking at one process and what to improve.", "בחינה של תהליך אחד ומה לשפר בו.")),
             ],
             ["lunch", "short-break", "learning-time"],
             ["slack-waiting"]),
@@ -266,9 +289,12 @@ public static class TemplateCatalog
             new("Month-end close and audits bunch work into a few days; plan lower the rest of the month to absorb them.",
                 "סגירת חודש וביקורות מרכזות עבודה בכמה ימים; מתכננים נמוך יותר בשאר החודש כדי לספוג אותן."),
             [
-                new(new("Invoicing and payments", "חשבוניות ותשלומים"), 4, 8),
-                new(new("Reconciliation", "התאמות"), 2, 4),
-                new(new("Reporting", "דיווח"), 2, 3),
+                new(new("Invoicing and payments", "חשבוניות ותשלומים"), 4, 8,
+                    new("Sending invoices and processing payments.", "שליחת חשבוניות וטיפול בתשלומים.")),
+                new(new("Reconciliation", "התאמות"), 2, 4,
+                    new("Matching bank lines to the books.", "התאמת תנועות הבנק לספרים.")),
+                new(new("Reporting", "דיווח"), 2, 3,
+                    new("The week's financial reports.", "הדוחות הכספיים של השבוע.")),
             ],
             ["focus-block", "lunch", "learning-time"],
             ["any-client-email", "slack-waiting"]),

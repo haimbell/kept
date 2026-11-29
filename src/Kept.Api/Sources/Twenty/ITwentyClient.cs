@@ -9,6 +9,32 @@ public interface ITwentyClient
     /// <summary>One page of an object ("companies", "people", "workspaceMembers", "tasks"): its records and the next cursor.</summary>
     /// <param name="query">Extra query parameters, already encoded ("depth=1&amp;filter=…"); null for none.</param>
     Task<TwentyPage> ListAsync(TwentySettings settings, string objectName, string? cursor, CancellationToken ct, string? query = null);
+
+    /// <summary>One record ("companies", id) for the task panel, read live; null when it is gone.</summary>
+    Task<JsonElement?> GetAsync(TwentySettings settings, string objectName, string id, CancellationToken ct) => Task.FromResult<JsonElement?>(null);
+}
+
+/// <summary>Links people open in Twenty (not the API).</summary>
+public static class TwentyLinks
+{
+    /// <summary>
+    /// The app address for a workspace's API root: Twenty Cloud's API (api.twenty.com) is served from app.twenty.com;
+    /// a self-hosted workspace serves both from the same address.
+    /// </summary>
+    public static string AppBase(string apiBase)
+    {
+        var trimmed = apiBase.TrimEnd('/');
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)) return trimmed;
+        var host = uri.Host.StartsWith("api.", StringComparison.OrdinalIgnoreCase) && uri.Host.EndsWith("twenty.com", StringComparison.OrdinalIgnoreCase)
+            ? "app." + uri.Host[4..]
+            : uri.Host;
+        return new UriBuilder(uri.Scheme, host, uri.IsDefaultPort ? -1 : uri.Port).Uri.ToString().TrimEnd('/');
+    }
+
+    /// <summary>"https://app.twenty.com/object/company/{id}".</summary>
+    public static string Company(string apiBase, string id) => $"{AppBase(apiBase)}/object/company/{Uri.EscapeDataString(id)}";
+
+    public static string Person(string apiBase, string id) => $"{AppBase(apiBase)}/object/person/{Uri.EscapeDataString(id)}";
 }
 
 /// <summary>Each record is raw JSON, so the configured tier field can be any field, custom ones included.</summary>

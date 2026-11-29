@@ -171,6 +171,10 @@ public sealed class TemplateApplyTests(KeptApiFactory factory) : IClassFixture<K
         var recurring = week.GetProperty("recurring").EnumerateArray().Select(r => (r.GetProperty("title").GetString(), r.GetProperty("minHours").GetDecimal(), r.GetProperty("maxHours").GetDecimal())).ToList();
         Assert.Single(recurring, r => r == ("CRM upkeep", 1m, 2m));
         Assert.Single(recurring, r => r.Item1 == "Pipeline review");
+        // Client check-ins need the CRM to name real clients: without one it is not added, rather than an empty box.
+        Assert.DoesNotContain(recurring, r => r.Item1 == "Client check-ins");
+        Assert.Equal("Updating deals, contacts and notes in the CRM.",
+            week.GetProperty("recurring").EnumerateArray().Single(r => r.GetProperty("title").GetString() == "CRM upkeep").GetProperty("note").GetString());
 
         var policies = (await admin.GetFromJsonAsync<JsonElement>("/api/policies", Ct)).EnumerateArray().Select(p => p.GetProperty("name").GetString()).ToList();
         Assert.Single(policies, n => n == "New signup outreach");

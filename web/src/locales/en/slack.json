@@ -5,7 +5,7 @@
   "consent": {
     "title": "What Kept reads in your Slack",
     "reads": "Direct messages and group DMs where someone is waiting for your reply, @mentions of you or your groups in channels you're in, and your own Slack reminders.",
-    "keeps": "Kept keeps a short excerpt, the sender, the channel and a link. Never the conversation itself.",
+    "keeps": "Kept keeps a short excerpt, the sender, the channel and a link. When you open the task, Kept shows the message live from Slack, only to you, and doesn't keep it. Never the conversation itself.",
     "never": "Kept never posts, reacts or marks anything as read. It uses your own token, only for your own messages.",
     "manager": "Your manager sees that Slack is connected, nothing else.",
     "disconnect": "Disconnecting revokes Kept's access in Slack straight away.",

@@ -124,7 +124,8 @@ public sealed class GoogleHttpClient(HttpClient http, IOptions<GoogleOptions> op
 
     public async Task<GoogleThread> GetThreadAsync(string accessToken, string threadId, CancellationToken ct)
     {
-        // format=metadata: headers and snippet only. Kept never asks Google for a message body.
+        // format=metadata: headers and snippet only. The sync never asks Google for a message body (the task panel reads
+        // one message's text live, for its owner: GetMessageTextAsync).
         var url = $"{GmailThreads}/{Uri.EscapeDataString(threadId)}?format=metadata&" + string.Join('&', MetadataHeaders.Select(h => "metadataHeaders=" + h));
         using var doc = await GetAsync(url, accessToken, ct);
         var messages = new List<GoogleMessage>();
@@ -151,6 +152,61 @@ public sealed class GoogleHttpClient(HttpClient http, IOptions<GoogleOptions> op
         }
 
         return new GoogleThread(threadId, messages);
+    }
+
+    public async Task<string?> GetMessageTextAsync(string accessToken, string messageId, int maxChars, CancellationToken ct)
+    {
+        // format=full, for the one message the owner is looking at: its text is clipped here and never stored.
+        JsonDocument doc;
+        try
+        {
+            doc = await GetAsync($"https://gmail.googleapis.com/gmail/v1/users/me/messages/{Uri.EscapeDataString(messageId)}?format=full", accessToken, ct);
+        }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        using (doc)
+        {
+            if (!doc.RootElement.TryGetProperty("payload", out var payload))
+            {
+                return null;
+            }
+
+            var plain = Part(payload, "text/plain");
+            var text = plain is not null ? MailText.FromPlain(plain) : Part(payload, "text/html") is { } html ? MailText.FromHtml(html) : null;
+            return string.IsNullOrWhiteSpace(text) ? null : MailText.Clip(text, maxChars);
+        }
+    }
+
+    /// <summary>The first part of this MIME type, decoded (Gmail sends base64url).</summary>
+    private static string? Part(JsonElement part, string mime)
+    {
+        if (string.Equals(Str(part, "mimeType"), mime, StringComparison.OrdinalIgnoreCase)
+            && part.TryGetProperty("body", out var body) && Str(body, "data") is { Length: > 0 } data)
+        {
+            var b64 = data.Replace('-', '+').Replace('_', '/');
+            b64 = b64.PadRight(b64.Length + ((4 - (b64.Length % 4)) % 4), '=');
+            try
+            {
+                return System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(b64));
+            }
+            catch (FormatException)
+            {
+                return null;
+            }
+        }
+
+        if (part.TryGetProperty("parts", out var parts) && parts.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var p in parts.EnumerateArray())
+            {
+                if (Part(p, mime) is { } hit) return hit;
+            }
+        }
+
+        return null;
     }
 
     private async Task<GoogleToken> TokenAsync(Dictionary<string, string> form, CancellationToken ct)

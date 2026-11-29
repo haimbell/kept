@@ -27,6 +27,8 @@ export interface RecurringRange {
   title: string
   minHours: number
   maxHours: number
+  /** What it is for, so its block on the plan says something. */
+  note?: string | null
 }
 
 /** "Your week" (GET/PUT /api/setup/week). */

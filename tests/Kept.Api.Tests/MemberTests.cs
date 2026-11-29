@@ -54,8 +54,8 @@ public sealed class MemberTests(KeptApiFactory factory) : IClassFixture<KeptApiF
         var created = await Json(await maya.Client.PostAsJsonAsync("/api/constants",
             new { name = "School pickup", days = new[] { "tuesday", "thursday" }, durationMinutes = 45, windowStart = "15:30:00", windowEnd = "16:15:00", managerSees = "busy" }, Ct), HttpStatusCode.Created);
         var id = created.GetProperty("id").GetGuid();
-        Assert.Equal(9, created.EnumerateObject().Count());
-        Assert.Equal(["id", "name", "days", "durationMinutes", "windowStart", "windowEnd", "managerSees", "skippedOn", "moved"], created.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(11, created.EnumerateObject().Count());
+        Assert.Equal(["id", "name", "days", "durationMinutes", "windowStart", "windowEnd", "managerSees", "skippedOn", "moved", "note", "link"], created.EnumerateObject().Select(p => p.Name));
         Assert.Equal(4, Guid.Parse(created.GetProperty("id").GetString()!).Version);
 
         var mine = await maya.Client.GetFromJsonAsync<JsonElement>("/api/constants", Ct);

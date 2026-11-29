@@ -3,11 +3,12 @@ import { ApiError } from '../api/http'
 import { memberApi, type Weekday } from '../api/member'
 import { setupApi, type SetupWeek } from '../api/setup'
 import { templatesApi, type TeamTemplate } from '../api/templates'
-import { defaultWorkingDays, keptConstants, prefillRecurring } from '../lib/setupWizard'
+import { defaultWorkingDays, hasRecurring, keptConstants, prefillRecurring, toggleRecurring } from '../lib/setupWizard'
+import type { RecurringRange } from '../api/setup'
 
 /**
  * "Your team & week": the person's working days and hours, time zone, language and main recurring work, plus (for
- * an admin) the team template. Picking a template pre-fills the recurring work and offers its constants as ticks.
+ * an admin) the team template. Picking a template offers its recurring work and its constants as ticks.
  * Saving = PUT /api/setup/week, then the template: in an organisation it becomes the admin's own team (PUT
  * /api/setup/team: the team, named as typed, with the template's range and, if kept ticked, its policies as drafts;
  * saving again updates the same team); solo, it sets the organisation's range. Then each kept constant the person
@@ -85,6 +86,12 @@ export function useSetupWeek(options: { admin: boolean; solo?: boolean; language
     form.days = form.days.includes(day) ? form.days.filter((d) => d !== day) : order.filter((d) => d === day || form.days.includes(d))
   }
 
+  /** Ticks or unticks one of the template's recurring suggestions. */
+  function toggleSuggestion(suggestion: RecurringRange) {
+    form.recurring = toggleRecurring(form.recurring, suggestion)
+  }
+  const ticked = (title: string) => hasRecurring(form.recurring, title)
+
   function addRow() {
     if (form.recurring.length < 10) form.recurring.push({ title: '', minHours: 1, maxHours: 2 })
   }
@@ -132,5 +139,5 @@ export function useSetupWeek(options: { admin: boolean; solo?: boolean; language
     return true
   }
 
-  return { form, teams, team, kept, addPolicies, teamName, errors, loaded, load, pick, toggle, addRow, removeRow, save }
+  return { form, teams, team, kept, addPolicies, teamName, errors, loaded, load, pick, toggle, addRow, removeRow, save, toggleSuggestion, ticked }
 }

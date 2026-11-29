@@ -23,6 +23,12 @@ public interface IGoogleClient
 
     /// <summary>A thread's messages as metadata (headers and snippet; never the body).</summary>
     Task<GoogleThread> GetThreadAsync(string accessToken, string threadId, CancellationToken ct);
+
+    /// <summary>
+    /// One message's plain text, at most <paramref name="maxChars"/> characters, read live only when the mailbox owner
+    /// opens the task it belongs to, and never stored. Null when the message is gone or has no text part.
+    /// </summary>
+    Task<string?> GetMessageTextAsync(string accessToken, string messageId, int maxChars, CancellationToken ct) => Task.FromResult<string?>(null);
 }
 
 public sealed record GoogleToken(string AccessToken, string? RefreshToken, int ExpiresInSeconds, string Scope);

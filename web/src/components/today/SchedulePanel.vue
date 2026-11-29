@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { memberApi, type ConstantView, type TeamConstantView } from '../../api/member'
+import { memberApi, type ConstantView, type ItemDetails, type RecurringView, type TeamConstantView } from '../../api/member'
 import type { CalendarItem } from '../../lib/planCalendar'
 import { daysText, hhmm } from '../../lib/constants'
 import { formatDay, formatMinutes, formatTime, minutesFrom } from '../../lib/time'
+import ItemNotes from '../member/ItemNotes.vue'
 
 /**
  * The panel for anything on the day that isn't a task (a task opens TaskPanel): a constant (its time today, room,
@@ -98,6 +99,36 @@ const other = computed(() => {
       return null
   }
 })
+
+// ---- What it's for: the note and link on a constant or recurring work ----
+async function saveConstantNotes(body: ItemDetails) {
+  if (!mine.value) return
+  mine.value = await memberApi.setConstantDetails(mine.value.id, body)
+}
+const recurringId = computed(() => (props.item.source.type === 'block' ? (props.item.source.block.recurring?.id ?? null) : null))
+const recurring = ref<RecurringView | null>(null)
+onMounted(async () => {
+  if (!recurringId.value) return
+  try {
+    recurring.value = (await memberApi.recurring()).find((r) => r.id === recurringId.value) ?? null
+  } catch {
+    // Without it the panel shows what the day knows.
+  }
+})
+async function saveRecurringNotes(body: ItemDetails) {
+  if (!recurring.value) return
+  recurring.value = await memberApi.setRecurringDetails(recurring.value.id, body)
+}
+async function removeRecurring() {
+  const r = recurring.value
+  if (!r || (typeof window !== 'undefined' && !window.confirm(t('itemNotes.removeConfirm', { title: r.title })))) return
+  try {
+    await memberApi.removeRecurring(r.id)
+    emit('close')
+  } catch {
+    error.value = t('itemNotes.failed')
+  }
+}
 </script>
 
 <template>
@@ -125,6 +156,7 @@ const other = computed(() => {
         <div v-if="windowText" class="kv"><span class="muted">{{ t('calendar.panel.window') }}</span><span>{{ windowText }}</span></div>
         <div v-if="team?.setBy" class="kv"><span class="muted">{{ t('calendar.panel.setBy') }}</span><span>{{ team.setBy }}</span></div>
       </div>
+      <ItemNotes v-if="details" kind="constant" :note="details.note" :link="details.link" :can-edit="!!mine" :save="saveConstantNotes" />
     </template>
 
     <!-- Free slot -->
@@ -157,6 +189,10 @@ const other = computed(() => {
       <p v-if="other.note" class="s">{{ other.note }}</p>
       <p v-if="item.source.type === 'event' && item.source.event.kind === 'meeting'" class="s">{{ t('planEdit.meeting') }}</p>
       <slot v-if="item.source.type === 'block'" name="schedule" />
+      <template v-if="recurring">
+        <p v-if="error" class="error s" role="alert">{{ error }}</p>
+        <ItemNotes kind="recurring" :note="recurring.note" :link="recurring.link" :save="saveRecurringNotes" :remove="removeRecurring" />
+      </template>
     </template>
   </aside>
 </template>

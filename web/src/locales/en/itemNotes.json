@@ -1,0 +1,20 @@
+{
+  "title": "What it's for",
+  "emptyRecurring": "No details yet — add a note or link, or remove it.",
+  "emptyConstant": "No note yet.",
+  "add": "Add a note or link",
+  "edit": "Edit note",
+  "remove": "Remove it",
+  "removeConfirm": "Remove “{title}” from your week? Kept stops keeping time for it.",
+  "note": "Note",
+  "notePlaceholder": "What it is, who it's with, where to start",
+  "link": "Link",
+  "linkPlaceholder": "https://…",
+  "open": "Open link",
+  "save": "Save",
+  "cancel": "Cancel",
+  "failed": "That didn't save. Try again.",
+  "recurringTitle": "Your recurring work",
+  "recurringHint": "Weekly work Kept keeps time for. Say what each one is, so the block on your day means something.",
+  "budget": "{min}–{max} a week"
+}
