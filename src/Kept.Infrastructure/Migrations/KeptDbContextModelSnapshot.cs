@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261128224054_Slack";
+    public override string LastMigrationId => "20261129035831_ConnectorApps";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1113,6 +1113,47 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_connections_scope", "(scope = 'User') = (user_id IS NOT NULL)");
                     });
+            });
+
+        modelBuilder.Entity("Kept.Core.Integrations.ConnectorAppCredentials", b =>
+            {
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<string>("Key")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("key");
+
+                b.Property<string>("ClientId")
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)")
+                    .HasColumnName("client_id");
+
+                b.Property<string>("ClientSecretCiphertext")
+                    .HasColumnType("text")
+                    .HasColumnName("client_secret_ciphertext");
+
+                b.Property<string>("SigningSecretCiphertext")
+                    .HasColumnType("text")
+                    .HasColumnName("signing_secret_ciphertext");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<Guid?>("UpdatedById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("updated_by_id");
+
+                b.HasKey("OrgId", "Key")
+                    .HasName("pk_connector_apps");
+
+                b.HasIndex("UpdatedById")
+                    .HasDatabaseName("ix_connector_apps_updated_by_id");
+
+                b.ToTable("connector_apps");
             });
 
         modelBuilder.Entity("Kept.Core.Integrations.CrmRecord", b =>
@@ -3506,6 +3547,22 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .HasConstraintName("fk_connections_asp_net_users_user_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Integrations.ConnectorAppCredentials", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_connector_apps_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UpdatedById")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_connector_apps_asp_net_users_updated_by_id");
             });
 
         modelBuilder.Entity("Kept.Core.Integrations.CrmRecord", b =>

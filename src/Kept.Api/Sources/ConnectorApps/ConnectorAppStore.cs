@@ -1,0 +1,130 @@
+using System.Security.Cryptography;
+using Kept.Core.Integrations;
+using Kept.Core.Organisations;
+using Kept.Core.Security;
+using Kept.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Kept.Api.Sources.ConnectorApps;
+
+/// <summary>Where a credential's value came from: the server's environment/config (wins, read-only in the UI) or the admin's saved app.</summary>
+public static class AppSource
+{
+    public const string Environment = "environment";
+    public const string Database = "database";
+}
+
+/// <summary>One credential of an app: its value (server side only) and where it came from; null when unset.</summary>
+public sealed record AppValue(string? Value, string? Source)
+{
+    public static readonly AppValue None = new(null, null);
+
+    public bool IsSet => !string.IsNullOrWhiteSpace(Value);
+}
+
+/// <summary>An app's effective credentials for one org: per field, the environment value if set, else the saved one.</summary>
+public sealed record ResolvedApp(string Key, AppValue ClientId, AppValue ClientSecret, AppValue SigningSecret, DateTimeOffset? UpdatedAt)
+{
+    public bool Configured => ClientId.IsSet && ClientSecret.IsSet;
+}
+
+/// <summary>
+/// Resolves the Slack, Google and Atlassian app credentials an org uses: each field from the environment/config
+/// when it is set there (Slack__ClientId, Google__ClientSecret…), otherwise from the app the admin saved in
+/// Settings → Connections (<see cref="ConnectorAppCredentials"/>, secrets decrypted here and nowhere else).
+/// Scoped and cached per org for the scope (one request or one sync), so a saved app applies from the next request,
+/// with no restart.
+/// </summary>
+public sealed class ConnectorAppStore(IConfiguration configuration, IServiceScopeFactory scopes, ICurrentOrg currentOrg, ISecretProtector secrets,
+    ILogger<ConnectorAppStore> log)
+{
+    private readonly Dictionary<(Guid?, string), ResolvedApp> _cache = [];
+
+    /// <summary>The configuration value for a field, or null when unset (compose passes empty strings for blank .env lines).</summary>
+    public string? Environment(ConnectorAppDefinition app, string field) =>
+        configuration[$"{app.Section}:{field}"] is { } v && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
+
+    /// <summary>The current org's app (environment only when no org is in scope).</summary>
+    public ResolvedApp Get(string key)
+    {
+        var org = currentOrg.OrgId;
+        if (_cache.TryGetValue((org, key), out var hit)) return hit;
+        var row = org is { } id ? Load(id, key) : null;
+        return _cache[(org, key)] = Resolve(key, row);
+    }
+
+    public async Task<ResolvedApp> GetAsync(string key, CancellationToken ct)
+    {
+        var org = currentOrg.OrgId;
+        if (_cache.TryGetValue((org, key), out var hit)) return hit;
+        var row = org is { } id ? await LoadAsync(id, key, ct) : null;
+        return _cache[(org, key)] = Resolve(key, row);
+    }
+
+    /// <summary>After a save or delete in this scope.</summary>
+    public void Forget() => _cache.Clear();
+
+    /// <summary>
+    /// The Slack signing secrets that may have signed an Events API request, which arrives without an org: the
+    /// environment's when set (it wins for every org: <c>OrgId</c> null), otherwise each org's saved one, so a
+    /// request verified with one org's secret only ever touches that org.
+    /// </summary>
+    public async Task<IReadOnlyList<(Guid? OrgId, string Secret)>> SlackSigningSecretsAsync(CancellationToken ct)
+    {
+        if (Environment(ConnectorAppDefinition.Slack, "SigningSecret") is { } env) return [(null, env)];
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<KeptDbContext>();
+        var rows = await db.ConnectorApps.IgnoreQueryFilters([KeptDbContext.OrgFilter]).AsNoTracking()
+            .Where(a => a.Key == ConnectorAppDefinition.Slack.Key && a.SigningSecretCiphertext != null)
+            .Select(a => new { a.OrgId, a.SigningSecretCiphertext }).ToListAsync(ct);
+        return rows.Select(r => (OrgId: (Guid?)r.OrgId, Secret: Decrypt(r.SigningSecretCiphertext)))
+            .Where(r => r.Secret is not null).Select(r => (r.OrgId, r.Secret!)).ToList();
+    }
+
+    private ResolvedApp Resolve(string key, ConnectorAppCredentials? row)
+    {
+        var app = ConnectorAppDefinition.Find(key);
+        if (app is null) return new ResolvedApp(key, AppValue.None, AppValue.None, AppValue.None, null);
+
+        AppValue Field(string field, string? stored) =>
+            Environment(app, field) is { } env ? new AppValue(env, AppSource.Environment)
+            : !string.IsNullOrWhiteSpace(stored) ? new AppValue(stored, AppSource.Database)
+            : AppValue.None;
+
+        return new ResolvedApp(key,
+            Field("ClientId", row?.ClientId),
+            Field("ClientSecret", Decrypt(row?.ClientSecretCiphertext)),
+            app.HasSigningSecret ? Field("SigningSecret", Decrypt(row?.SigningSecretCiphertext)) : AppValue.None,
+            row?.UpdatedAt);
+    }
+
+    private string? Decrypt(string? cipher)
+    {
+        if (cipher is null) return null;
+        try
+        {
+            return secrets.Unprotect(cipher);
+        }
+        catch (CryptographicException e)
+        {
+            // Data Protection keys lost or replaced: the admin saves the secret again.
+            log.LogWarning(e, "A saved connector app secret can't be decrypted; it counts as unset.");
+            return null;
+        }
+    }
+
+    // A fresh context: the sync path may run while the caller's context is busy.
+    private ConnectorAppCredentials? Load(Guid org, string key)
+    {
+        using var scope = scopes.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<KeptDbContext>().ConnectorApps.IgnoreQueryFilters([KeptDbContext.OrgFilter]).AsNoTracking()
+            .FirstOrDefault(a => a.OrgId == org && a.Key == key);
+    }
+
+    private async Task<ConnectorAppCredentials?> LoadAsync(Guid org, string key, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<KeptDbContext>().ConnectorApps.IgnoreQueryFilters([KeptDbContext.OrgFilter]).AsNoTracking()
+            .FirstOrDefaultAsync(a => a.OrgId == org && a.Key == key, ct);
+    }
+}

@@ -68,6 +68,7 @@ public sealed class KeptDbContext(DbContextOptions<KeptDbContext> options, ICurr
     public DbSet<ExternalIdentity> ExternalIdentities => Set<ExternalIdentity>();
     public DbSet<ExternalItem> ExternalItems => Set<ExternalItem>();
     public DbSet<SlackSettings> SlackSettings => Set<SlackSettings>();
+    public DbSet<ConnectorAppCredentials> ConnectorApps => Set<ConnectorAppCredentials>();
 
     public DbSet<McpClient> McpClients => Set<McpClient>();
     public DbSet<PersonalAccessToken> PersonalAccessTokens => Set<PersonalAccessToken>();

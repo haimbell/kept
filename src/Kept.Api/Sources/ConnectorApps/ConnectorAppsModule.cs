@@ -1,0 +1,174 @@
+using System.Security.Claims;
+using Kept.Api.Platform;
+using Kept.Api.Sources.Confluence;
+using Kept.Api.Sources.Slack;
+using Kept.Core.Integrations;
+using Kept.Core.Intake;
+using Kept.Core.Security;
+using Kept.Infrastructure.Identity;
+using Kept.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace Kept.Api.Sources.ConnectorApps;
+
+/// <summary>Where each credential of an app comes from: "environment", "database" or null (unset).</summary>
+public sealed record ConnectorAppSources(string? ClientId, string? ClientSecret, string? SigningSecret);
+
+/// <summary>
+/// An OAuth app as the admin sees it. Never carries a secret: only whether one is set and where from.
+/// </summary>
+/// <param name="RedirectUri">The redirect (callback) URL to register with the provider, as Kept will send it.</param>
+/// <param name="EventsUrl">Slack only: the Events API request URL.</param>
+/// <param name="HasSigningSecret">Slack only; null for apps without one.</param>
+public sealed record ConnectorAppView(
+    string Key,
+    Localized Name,
+    bool Configured,
+    IReadOnlyList<string> Providers,
+    string? ClientId,
+    bool HasSecret,
+    bool? HasSigningSecret,
+    ConnectorAppSources Sources,
+    string RedirectUri,
+    string? EventsUrl,
+    IReadOnlyList<string> Scopes,
+    string Docs,
+    string ConsoleUrl,
+    DateTimeOffset? UpdatedAt);
+
+/// <summary>Empty or missing clientSecret / signingSecret keeps the saved one; clientId likewise.</summary>
+public sealed record ConnectorAppInput(string? ClientId, string? ClientSecret, string? SigningSecret);
+
+/// <summary>
+/// <c>/api/connector-apps</c> (admins): the Slack app, Google Cloud OAuth client and Atlassian app the org's people
+/// connect through, set up from Settings → Connections instead of env vars. A value set in the environment wins and
+/// is read-only here. Saved secrets are encrypted at rest and never returned.
+/// </summary>
+public sealed class ConnectorAppsModule : IEndpointModule
+{
+    public void Map(IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/connector-apps").RequireAuthorization();
+
+        group.MapGet("/", async (HttpContext http, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, ConnectorAppStore store,
+            IEnumerable<ConnectorApp> apps, IEnumerable<ProviderInfo> infos, IEnumerable<SourceDescriptor> descriptors, CancellationToken ct) =>
+        {
+            var me = await Actor.LoadAsync(p, users, db);
+            if (!me.IsAdmin) return Results.Forbid();
+            var views = new List<ConnectorAppView>();
+            foreach (var def in ConnectorAppDefinition.All)
+            {
+                var providers = ProvidersOf(def.Key, infos, descriptors);
+                if (providers.Count == 0) continue;
+                views.Add(View(def, await store.GetAsync(def.Key, ct), http, apps, providers));
+            }
+
+            return Results.Ok(views);
+        });
+
+        group.MapPut("/{key}", async (string key, ConnectorAppInput input, HttpContext http, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db,
+            ConnectorAppStore store, ISecretProtector secrets, IEnumerable<ConnectorApp> apps, IEnumerable<ProviderInfo> infos, IEnumerable<SourceDescriptor> descriptors,
+            TimeProvider clock, CancellationToken ct) =>
+        {
+            var me = await Actor.LoadAsync(p, users, db);
+            if (!me.IsAdmin) return Results.Forbid();
+            if (ConnectorAppDefinition.Find(key) is not { } def) return Results.NotFound();
+
+            var clientId = Clean(input.ClientId);
+            var clientSecret = Clean(input.ClientSecret);
+            var signingSecret = Clean(input.SigningSecret);
+
+            // The environment wins: a field set there can't be changed here, and saying so beats silently ignoring it.
+            var locked = new List<string>();
+            if (clientId is not null && store.Environment(def, "ClientId") is not null) locked.Add("clientId");
+            if (clientSecret is not null && store.Environment(def, "ClientSecret") is not null) locked.Add("clientSecret");
+            if (signingSecret is not null && def.HasSigningSecret && store.Environment(def, "SigningSecret") is not null) locked.Add("signingSecret");
+            if (locked.Count > 0) return Results.Conflict(new { error = "setByEnvironment", fields = locked });
+
+            var errors = new Dictionary<string, string[]>();
+            if (clientId is not null && (clientId.Length > ConnectorAppCredentials.MaxLength || !def.ClientIdPattern.IsMatch(clientId)))
+            {
+                errors["clientId"] = [def.ClientIdHint];
+            }
+
+            if (clientSecret is not null && !Plain(clientSecret)) errors["clientSecret"] = ["Paste the secret exactly as the provider shows it, without spaces."];
+            if (signingSecret is not null && !def.HasSigningSecret) errors["signingSecret"] = ["Only the Slack app has a signing secret."];
+            else if (signingSecret is not null && !Plain(signingSecret)) errors["signingSecret"] = ["Paste the signing secret exactly as Slack shows it, without spaces."];
+
+            var current = await store.GetAsync(def.Key, ct);
+            if (errors.Count == 0 && clientId is null && !current.ClientId.IsSet) errors["clientId"] = ["Enter the client ID."];
+            if (errors.Count == 0 && clientSecret is null && !current.ClientSecret.IsSet) errors["clientSecret"] = ["Enter the client secret."];
+            if (errors.Count > 0) return Results.ValidationProblem(errors);
+
+            var row = await db.ConnectorApps.FirstOrDefaultAsync(a => a.Key == def.Key, ct);
+            if (row is null)
+            {
+                row = new ConnectorAppCredentials { OrgId = me.OrgId, Key = def.Key };
+                db.ConnectorApps.Add(row);
+            }
+
+            if (clientId is not null) row.ClientId = clientId;
+            if (clientSecret is not null) row.ClientSecretCiphertext = secrets.Protect(clientSecret);
+            if (signingSecret is not null) row.SigningSecretCiphertext = secrets.Protect(signingSecret);
+            row.UpdatedAt = clock.GetUtcNow();
+            row.UpdatedById = me.Id;
+            await db.SaveChangesAsync(ct);
+
+            store.Forget();
+            return Results.Ok(View(def, await store.GetAsync(def.Key, ct), http, apps, ProvidersOf(def.Key, infos, descriptors)));
+        });
+
+        group.MapDelete("/{key}", async (string key, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, ConnectorAppStore store, CancellationToken ct) =>
+        {
+            var me = await Actor.LoadAsync(p, users, db);
+            if (!me.IsAdmin) return Results.Forbid();
+            if (ConnectorAppDefinition.Find(key) is not { } def) return Results.NotFound();
+            // Only what was saved here goes; environment values stay. People's connections stay too, and stop
+            // refreshing until an app is set up again.
+            await db.ConnectorApps.Where(a => a.Key == def.Key).ExecuteDeleteAsync(ct);
+            store.Forget();
+            return Results.NoContent();
+        });
+    }
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static bool Plain(string value) => value.Length <= ConnectorAppCredentials.MaxLength && !value.Any(char.IsWhiteSpace) && !value.Any(char.IsControl);
+
+    private static List<string> ProvidersOf(string key, IEnumerable<ProviderInfo> infos, IEnumerable<SourceDescriptor> descriptors)
+    {
+        var registered = descriptors.Select(d => d.Provider).ToHashSet();
+        return infos.GroupBy(i => i.Provider).Select(g => g.Last()).Where(i => i.App == key && registered.Contains(i.Provider)).Select(i => i.Provider).ToList();
+    }
+
+    private static ConnectorAppView View(ConnectorAppDefinition def, ResolvedApp app, HttpContext http, IEnumerable<ConnectorApp> apps, IReadOnlyList<string> providers)
+    {
+        var meta = apps.LastOrDefault(a => a.Key == def.Key);
+        var services = http.RequestServices;
+        var baseUrl = $"{http.Request.Scheme}://{http.Request.Host}{http.Request.PathBase}";
+        var redirect = def.Key switch
+        {
+            "slack" => SlackOAuthModule.RedirectUri(http, services.GetRequiredService<IOptions<SlackOptions>>().Value),
+            "google" => GoogleOAuthModule.RedirectUri(http, services.GetRequiredService<IOptions<GoogleOptions>>().Value),
+            "atlassian" => ConfluenceOAuthModule.RedirectUri(http, services.GetRequiredService<IOptions<AtlassianOptions>>().Value),
+            _ => baseUrl + def.CallbackPath,
+        };
+        return new ConnectorAppView(
+            def.Key,
+            meta?.Name ?? new Localized(def.Key, def.Key),
+            app.Configured,
+            providers,
+            app.ClientId.Value,
+            app.ClientSecret.IsSet,
+            def.HasSigningSecret ? app.SigningSecret.IsSet : null,
+            new ConnectorAppSources(app.ClientId.Source, app.ClientSecret.Source, def.HasSigningSecret ? app.SigningSecret.Source : null),
+            redirect,
+            def.EventsPath is { } events ? baseUrl + events : null,
+            def.Scopes,
+            meta?.Docs ?? "README.md",
+            def.ConsoleUrl,
+            app.UpdatedAt);
+    }
+}
