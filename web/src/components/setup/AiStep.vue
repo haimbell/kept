@@ -3,14 +3,19 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { aiApi, type AiProvider, type AiSettings } from '../../api/ai'
 import { ApiError } from '../../api/http'
-import { aiPresets, defaultFeatures, preset, type AiPresetId } from '../../lib/aiPresets'
+import { aiPresets, defaultFeatures, preset, presetOf, type AiPresetId } from '../../lib/aiPresets'
 import ModelCheck from '../ai/ModelCheck.vue'
 
 /**
  * Wizard step "AI" (admins): add the org's AI key. Anthropic is preselected; OpenAI, xAI Grok, Google Gemini and
  * any OpenAI-compatible endpoint are the other options (Grok and Gemini are OpenAI-compatible with the endpoint
  * filled in). "Test key" saves the provider, lists the vendor's models with it and offers them as the default
- * model (see ModelCheck). The monthly budget is set here too, with a default.
+ * model (see ModelCheck, which also shows the key's state and replaces a refused key). "Use a different provider"
+ * removes the saved one and shows the form again. The monthly budget is set here too, with a default.
+ *
+ * Continue never traps the admin behind a key that doesn't work: with a refused or unchecked key they may go on, and
+ * the state says AI stays off until a working key is added (Settings → AI and spend has the same controls). Only a
+ * key that works but has no model yet asks for one, since the picker is right there.
  */
 const { t } = useI18n()
 
@@ -89,13 +94,28 @@ async function save(): Promise<boolean> {
   error.value = null
   const provider = await ensureProvider()
   if (!provider) return false
-  // Every feature needs a model; Anthropic has Kept's defaults, the others one picked or typed after "Test key".
-  if (!provider.models.length && provider.kind !== 'anthropic') {
+  // Every feature needs a model; Anthropic has Kept's defaults, the others one picked or typed after "Test key". A
+  // key that doesn't work yet doesn't hold the wizard up: AI just stays off until it does (the state says so).
+  if (provider.keyStatus === 'ok' && !provider.models.length && provider.kind !== 'anthropic') {
     error.value = t('aiProviders.needModel')
     return false
   }
   await saveBudget()
   return true
+}
+
+/** Removes the saved provider so another can be chosen; the form comes back with the same preset. */
+async function switchProvider() {
+  const p = existing.value
+  if (!p || !window.confirm(t('setup.wizard.ai.confirmSwitch', { name: p.name }))) return
+  error.value = null
+  try {
+    await aiApi.removeProvider(p.id)
+    form.value = { preset: presetOf(p), apiKey: '', endpoint: '' }
+    providers.value = []
+  } catch {
+    error.value = t('setup.wizard.failed')
+  }
 }
 
 defineExpose({ save })
@@ -108,11 +128,7 @@ defineExpose({ save })
       <p class="muted lead">{{ t('setup.wizard.ai.lead') }}</p>
     </div>
 
-    <div v-if="existing" class="existing" data-existing>
-      <span class="dot" aria-hidden="true"></span>
-      <span>{{ existing.keyHint ? t('setup.wizard.ai.existing', { name: existing.name, hint: existing.keyHint }) : t('setup.wizard.ai.existingNoKey', { name: existing.name }) }}</span>
-    </div>
-    <template v-else>
+    <template v-if="!existing">
       <fieldset class="field">
         <legend>{{ t('setup.wizard.ai.provider') }}</legend>
         <div class="pills">
@@ -130,7 +146,7 @@ defineExpose({ save })
       </label>
     </template>
 
-    <ModelCheck :provider="existing" :prepare="prepare" :disabled="!canTest" @saved="(p) => (providers = [p])" />
+    <ModelCheck :provider="existing" :prepare="prepare" :disabled="!canTest" can-switch context="setup" @saved="(p) => (providers = [p])" @switch="switchProvider" />
 
     <label class="field budget">{{ t('setup.wizard.ai.budget') }}
       <input v-model="budget" type="number" min="0" step="1" inputmode="decimal" dir="ltr" />
@@ -147,8 +163,6 @@ defineExpose({ save })
 .lead { margin: 6px 0 0; }
 .pill input { accent-color: var(--accent); }
 .pill.on { border-color: var(--accent); background: var(--deadline-bg); color: var(--due-ink); }
-.existing { display: flex; align-items: center; gap: 10px; padding-block: 12px; padding-inline: 14px; border-radius: var(--radius); background: var(--ok-bg); color: var(--ok-ink); font-weight: 500; }
-.dot { inline-size: 10px; block-size: 10px; border-radius: 50%; background: var(--constant-line); flex: none; }
 .budget { max-inline-size: 220px; }
 .info { padding-block: 12px; padding-inline: 14px; border-radius: 10px; background: var(--strict-bg); color: var(--strict-ink); font-size: 13px; }
 .s, .error { margin: 0; }

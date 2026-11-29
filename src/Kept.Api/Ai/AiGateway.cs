@@ -41,7 +41,8 @@ public sealed class AiGateway(KeptDbContext db, IAiClient client, ISecretProtect
 {
     public async Task<AiRoute?> RouteAsync(string feature, CancellationToken ct = default)
     {
-        var providers = await db.AiProviders.AsNoTracking().Where(p => p.Enabled).OrderBy(p => p.CreatedAt).ToListAsync(ct);
+        // A key the vendor refused stays out until it's replaced: AI features are off rather than failing on every call.
+        var providers = await db.AiProviders.AsNoTracking().Where(p => p.Enabled && p.KeyStatus != AiKeyStatus.Rejected).OrderBy(p => p.CreatedAt).ToListAsync(ct);
         var settings = await db.AiSettings.AsNoTracking().FirstOrDefaultAsync(ct);
         // Embeddings are opt-in per provider (and Anthropic has none); chat features use any provider not limited to others.
         var candidates = feature == AiFeatures.Embedding

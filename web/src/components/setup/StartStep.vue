@@ -28,7 +28,7 @@ onMounted(async () => {
     props.admin && props.template ? templatesApi.list().catch(() => null) : Promise.resolve(null),
   ])
   connected.value = sources ? sources.sources.filter((s) => s.connected).length : 0
-  aiOn.value = !!providers?.some((p) => p.enabled)
+  aiOn.value = !!providers?.some((p) => p.enabled && p.keyStatus !== 'rejected')
   policiesOn.value = policies ? policies.filter((p) => p.status === 'on').length : 0
   templateName.value = templates?.teams.find((x) => x.key === props.template)?.name ?? props.template
 })

@@ -1,0 +1,21 @@
+{
+  "prices": "Prices",
+  "lead": "USD per million tokens. Your price for a model replaces Kept's and counts from now on; cached prompt tokens are priced as input.",
+  "noModels": "No models yet. Test the key and pick one first.",
+  "input": "Input $/M tokens",
+  "output": "Output $/M tokens",
+  "set": "Set price",
+  "invalid": "Enter both prices, 0 or more.",
+  "saveFailed": "Couldn't save the price.",
+  "inOut": "{input} in / {output} out",
+  "source": {
+    "yours": "your price",
+    "kept": "Kept's price"
+  },
+  "notSet": "No price set",
+  "useKept": "Use Kept's price",
+  "noPrice": "No price set for {model}",
+  "noPriceDetail": "Spend on a model with no price isn't counted toward the budget, so the budget can't stop it. Set its price (USD per million tokens) from the provider's pricing page; use 0 for a free local model.",
+  "unpricedTitle": "No price set: this spend is not counted toward the budget",
+  "uncounted": "{calls} calls, {tokens} tokens in 30 days not counted"
+}

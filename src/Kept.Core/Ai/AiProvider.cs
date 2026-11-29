@@ -15,6 +15,15 @@ public sealed class AiProvider : IOrgScoped
     /// <summary>The API key, encrypted with Data Protection.</summary>
     public string? ApiKeyCiphertext { get; set; }
 
+    /// <summary>
+    /// What the last "Test key" said about the stored key. A new key (or a new kind or endpoint) is untested again.
+    /// A refused key takes the provider out of routing until it is replaced, so AI features stay off rather than fail
+    /// on every call; an unreachable provider is only a transient result and keeps routing.
+    /// </summary>
+    public AiKeyStatus KeyStatus { get; set; } = AiKeyStatus.Untested;
+
+    public DateTimeOffset? KeyCheckedAt { get; set; }
+
     public List<ModelPrice> Prices { get; set; } = [];
     public List<string> EnabledFeatures { get; set; } = [];
     public bool Enabled { get; set; } = true;
@@ -29,6 +38,21 @@ public sealed class ModelPrice
     public decimal OutputPerMillion { get; set; }
     public decimal CachedPerMillion { get; set; }
     public decimal SpeechPerMillionCharacters { get; set; }
+}
+
+public enum AiKeyStatus
+{
+    Untested = 0,
+    Ok = 1,
+
+    /// <summary>The vendor answered 401/403: wrong, revoked or for another provider.</summary>
+    Rejected = 2,
+
+    /// <summary>Network error, timeout, 429 or 5xx: try again.</summary>
+    Unreachable = 3,
+
+    /// <summary>Any other answer (e.g. 404 from a wrong endpoint).</summary>
+    Failed = 4,
 }
 
 public enum AiProviderKind

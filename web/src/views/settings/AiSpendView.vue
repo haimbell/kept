@@ -1,25 +1,30 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { aiApi, aiFeatures, type AiProvider, type AiSettings, type AiSpend, type SpendRow } from '../../api/ai'
+import { aiApi, aiFeatures, type AiKeyStatus, type AiProvider, type AiSettings, type AiSpend, type ModelPrice, type SpendRow } from '../../api/ai'
 import { ApiError } from '../../api/http'
 import ModelCheck from '../../components/ai/ModelCheck.vue'
+import ModelPriceForm from '../../components/ai/ModelPriceForm.vue'
+import { priceFor } from '../../lib/aiPrices'
 import { aiPresets, defaultFeatures, preset, presetOf, type AiPresetId } from '../../lib/aiPresets'
 
 /**
  * AI spend (design: AiSpend): the last 30 days against the monthly budget, spend by week, by feature (intake
  * included), by person and by model; the providers (bring your own key) and the budget rules. Every AI call is
- * recorded, so these are real numbers, not estimates; only the chatbot load is estimated.
+ * recorded, so these are real numbers, not estimates; only the chatbot load is estimated. A model nothing prices
+ * counts 0, so it's called out at the top with a field to price it; each provider's prices can be overridden.
  */
 const { t, locale } = useI18n()
 const spend = ref<AiSpend | null>(null)
 const providers = ref<AiProvider[]>([])
 const settings = ref<AiSettings | null>(null)
+const defaults = ref<ModelPrice[]>([])
 const message = ref<{ text: string; bad: boolean } | null>(null)
 const tab = ref<'feature' | 'user' | 'model'>('feature')
 
 async function load() {
-  const [s, p, st] = await Promise.all([aiApi.spend(30), aiApi.providers(), aiApi.settings()])
+  const [s, p, st, d] = await Promise.all([aiApi.spend(30), aiApi.providers(), aiApi.settings(), aiApi.prices().catch(() => [])])
+  defaults.value = d
   spend.value = s
   providers.value = p
   settings.value = st
@@ -87,6 +92,21 @@ async function addProvider() {
 function modelSaved(p: AiProvider) {
   providers.value = providers.value.map((x) => (x.id === p.id ? p : x))
 }
+const statusChip: Record<AiKeyStatus, string> = { ok: 'ok', untested: '', rejected: 'danger', unreachable: 'warn', failed: 'warn' }
+
+// ---- Prices ----
+// The models a provider is set up with, plus any it has a price for; each with the price it's metered at.
+const pricing = ref<string | null>(null)
+const priceRows = (p: AiProvider) =>
+  [...new Set([...p.models, ...p.prices.map((x) => x.model)])].map((model) => ({ model, ...priceFor(p, model, defaults.value) }))
+const perMillion = (n: number) => new Intl.NumberFormat(locale.value, { style: 'currency', currency: 'USD', maximumFractionDigits: 4 }).format(n)
+async function priced(p: AiProvider) {
+  modelSaved(p)
+  spend.value = await aiApi.spend(30).catch(() => spend.value)
+}
+async function removePrice(p: AiProvider, model: string) {
+  await priced(await aiApi.removePrice(p.id, model))
+}
 async function toggle(p: AiProvider) {
   await aiApi.updateProvider(p.id, { kind: p.kind, name: p.name, endpoint: p.endpoint, models: p.models, enabledFeatures: p.enabledFeatures, prices: p.prices, enabled: !p.enabled })
   providers.value = await aiApi.providers()
@@ -125,6 +145,15 @@ async function dismiss(id: string) {
   </p>
 
   <template v-if="spend">
+    <section v-if="spend.unpriced.length" class="banner warn unpriced" role="alert" :aria-label="t('aiPrices.unpricedTitle')" data-unpriced>
+      <p class="t">{{ t('aiPrices.unpricedTitle') }}</p>
+      <p class="u-lead">{{ t('aiPrices.noPriceDetail') }}</p>
+      <div v-for="u in spend.unpriced" :key="`${u.providerId}:${u.model}`" class="u-row">
+        <span><b dir="ltr">{{ u.model }}</b> · {{ u.providerName }}<template v-if="u.calls"> · {{ t('aiPrices.uncounted', { calls: count(u.calls), tokens: compact(u.tokens) }) }}</template></span>
+        <ModelPriceForm :provider-id="u.providerId" :model="u.model" @saved="priced" />
+      </div>
+    </section>
+
     <div class="stats">
       <div class="card stat">
         <span class="s">{{ t('aiSpend.last30') }}</span><span class="v">{{ money(spend.total) }}</span>
@@ -174,12 +203,26 @@ async function dismiss(id: string) {
           <div class="kv">
             <span><b>{{ p.name }}</b> · {{ t(`aiProviders.presets.${presetOf(p)}`) }}<template v-if="p.keyHint"> · {{ t('aiSpend.keyEnding', { hint: p.keyHint }) }}</template><template v-if="p.models.length"> · <span dir="ltr">{{ p.models.join(', ') }}</span></template><template v-else> · <span class="warn-text">{{ t('aiSpend.noModel') }}</span></template></span>
             <span class="prov-acts">
+              <span class="chip" :class="statusChip[p.keyStatus]" :data-key-status="p.keyStatus">{{ t(`aiProviders.status.${p.keyStatus}`) }}</span>
               <button class="link" type="button" :aria-expanded="checking === p.id" @click="checking = checking === p.id ? null : p.id">{{ t('aiSpend.model') }}</button>
+              <button class="link" type="button" :aria-expanded="pricing === p.id" @click="pricing = pricing === p.id ? null : p.id">{{ t('aiPrices.prices') }}</button>
               <button class="chip" :class="{ ok: p.enabled }" type="button" :aria-pressed="p.enabled" @click="toggle(p)">{{ p.enabled ? t('aiSpend.on') : t('aiSpend.off') }}</button>
               <button class="link" type="button" @click="removeProvider(p)">{{ t('aiSpend.remove') }}</button>
             </span>
           </div>
-          <ModelCheck v-if="checking === p.id" :provider="p" @saved="modelSaved" />
+          <ModelCheck v-if="checking === p.id || p.keyStatus === 'rejected'" :provider="p" context="settings" @saved="modelSaved" />
+          <div v-if="pricing === p.id" class="prices">
+            <p class="s">{{ t('aiPrices.lead') }}</p>
+            <p v-if="!priceRows(p).length" class="s">{{ t('aiPrices.noModels') }}</p>
+            <div v-for="r in priceRows(p)" :key="r.model" class="price-row">
+              <span class="pm"><b dir="ltr">{{ r.model }}</b>
+                <template v-if="r.price"> · {{ t('aiPrices.inOut', { input: perMillion(r.price.inputPerMillion), output: perMillion(r.price.outputPerMillion) }) }} · <span class="s">{{ t(`aiPrices.source.${r.source}`) }}</span></template>
+                <span v-else class="chip warn">{{ t('aiPrices.notSet') }}</span>
+                <button v-if="r.source === 'yours'" class="link" type="button" @click="removePrice(p, r.model)">{{ t('aiPrices.useKept') }}</button>
+              </span>
+              <ModelPriceForm :key="`${r.model}:${r.price?.inputPerMillion}:${r.price?.outputPerMillion}`" :provider-id="p.id" :model="r.model" :current="r.price" @saved="priced" />
+            </div>
+          </div>
         </div>
         <form v-if="adding" class="prov-form" @submit.prevent="addProvider">
           <div class="row">
@@ -254,8 +297,16 @@ async function dismiss(id: string) {
 .n { text-align: end; font-variant-numeric: tabular-nums; }
 .c { text-align: end; }
 .prov { display: flex; flex-direction: column; gap: 8px; }
+.unpriced { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.unpriced p { margin: 0; }
+.u-row, .price-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; justify-content: space-between; }
+.u-row + .u-row, .price-row + .price-row { border-block-start: 1px solid var(--line-soft); padding-block-start: 8px; }
+.prices { display: flex; flex-direction: column; gap: 8px; padding-block: 8px; font-size: 13px; }
+.prices .s { margin: 0; }
+.pm { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pm .link { margin: 0; }
 .warn-text { color: var(--warn-ink); }
-.prov-acts { display: inline-flex; gap: 10px; align-items: center; }
+.prov-acts { display: inline-flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .prov-acts .link { margin: 0; }
 button.chip { border: 0; cursor: pointer; font: inherit; font-size: 12px; font-weight: 500; }
 .prov-form, .rules { display: flex; flex-direction: column; gap: 12px; margin-block-start: 8px; }

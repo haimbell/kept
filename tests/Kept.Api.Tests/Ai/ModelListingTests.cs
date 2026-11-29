@@ -42,4 +42,16 @@ public sealed class ModelListingTests
         Assert.Empty(Models("""{"models":[]}""", AiProviderKind.OpenAiCompatible));
         Assert.Empty(Models("""{"data":[{"name":"x"},"y",{"id":42}]}""", AiProviderKind.OpenAiCompatible));
     }
+
+    [Theory]
+    [InlineData(401, AiKeyProblem.Rejected)]
+    [InlineData(403, AiKeyProblem.Rejected)]
+    [InlineData(429, AiKeyProblem.Unreachable)]
+    [InlineData(408, AiKeyProblem.Unreachable)]
+    [InlineData(500, AiKeyProblem.Unreachable)]
+    [InlineData(503, AiKeyProblem.Unreachable)]
+    [InlineData(404, AiKeyProblem.Failed)]
+    [InlineData(400, AiKeyProblem.Failed)]
+    public void Only_401_and_403_call_the_key_refused(int status, AiKeyProblem expected) =>
+        Assert.Equal(expected, AiClient.ProblemOf((System.Net.HttpStatusCode)status));
 }
