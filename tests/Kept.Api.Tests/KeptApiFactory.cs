@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Serilog.Core;
 using Testcontainers.PostgreSql;
 
 namespace Kept.Api.Tests;
@@ -25,6 +26,9 @@ public sealed class KeptApiFactory : WebApplicationFactory<Program>, IAsyncLifet
     /// <summary>Every AI call in tests goes here; nothing reaches a real provider.</summary>
     public FakeAiClient Ai { get; } = new();
 
+    /// <summary>Every event the app logs, as the configured sinks get it.</summary>
+    public LogCapture Logs { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("ConnectionStrings:Postgres", _postgres.GetConnectionString());
@@ -35,6 +39,7 @@ public sealed class KeptApiFactory : WebApplicationFactory<Program>, IAsyncLifet
         {
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<Kept.Api.Ai.IAiClient>(Ai);
+            services.AddSingleton<ILogEventSink>(Logs);
         });
     }
 

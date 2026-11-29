@@ -19,6 +19,8 @@ spec:
       securityContext:
         runAsNonRoot: true
       {{- $env := list (dict "name" "ConnectionStrings__Postgres" "valueFrom" (dict "secretKeyRef" (dict "name" (include "kept.dbSecretName" .) "key" (include "kept.dbSecretKey" .)))) }}
+      {{- $env = append $env (dict "name" "Logging__Format" "value" (.Values.logging.format | toString)) }}
+      {{- $env = append $env (dict "name" "Serilog__MinimumLevel__Default" "value" (.Values.logging.level | toString)) }}
       # Migrations run before the app starts; EF Core locks the database so replicas don't race.
       initContainers:
         - name: migrate

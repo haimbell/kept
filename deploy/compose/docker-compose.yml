@@ -24,6 +24,9 @@ services:
     command: ["migrate"]
     environment: &kept-env
       ConnectionStrings__Postgres: Host=db;Database=kept;Username=kept;Password=${POSTGRES_PASSWORD}
+      # Logs on stdout (`docker compose logs`): text to read, or json for a log shipper; see .env.example.
+      Logging__Format: ${KEPT_LOG_FORMAT:-text}
+      Serilog__MinimumLevel__Default: ${KEPT_LOG_LEVEL:-Information}
     depends_on:
       db:
         condition: service_healthy
