@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Connection } from '../api/sources'
 import { connectionState } from './connections'
-import { canAddAnother, groupOrder, linkify, orgInstances, sourceTile, tileChip, tileState, twentyKeysUrl, userInstances } from './gallery'
+import { callbackOutcome, canAddAnother, groupOrder, linkify, orgInstances, scopeGroups, sourceTile, tileChip, tileState, twentyKeysUrl, userInstances } from './gallery'
 import { provider, status } from '../test/fixtures'
 
 const conn = (over: Partial<Connection> = {}): Connection => ({
@@ -70,5 +70,27 @@ describe('twentyKeysUrl', () => {
     expect(twentyKeysUrl('https://api.twenty.com')).toBe('https://app.twenty.com/settings/developers')
     expect(twentyKeysUrl('https://crm.halden.example/')).toBe('https://crm.halden.example/settings/developers')
     expect(twentyKeysUrl('not a url')).toBe('https://app.twenty.com/settings/developers')
+  })
+})
+
+describe('callbackOutcome', () => {
+  it('reads a connection, under the tile it shows as', () => {
+    expect(callbackOutcome({ connected: 'gmail' })).toEqual({ about: 'gmail', connected: true, failure: null })
+    expect(callbackOutcome({ connected: 'calendar' })).toEqual({ about: 'google-calendar', connected: true, failure: null })
+    expect(callbackOutcome({ connected: 'github-app' })).toEqual({ about: 'github', connected: true, failure: null })
+  })
+
+  it('reads a failure under the provider’s key, and nothing else', () => {
+    expect(callbackOutcome({ slack: 'denied' })).toEqual({ about: 'slack', connected: false, failure: 'denied' })
+    expect(callbackOutcome({ provider: 'gmail' })).toBeNull()
+    expect(callbackOutcome({})).toBeNull()
+  })
+})
+
+describe('scopeGroups', () => {
+  it('splits Connections into My connections and Admin → Connector apps, with every group in one of them', () => {
+    expect(scopeGroups.mine).toEqual(['chatbots', 'yours'])
+    expect(scopeGroups.org).toEqual(['company', 'apps'])
+    expect([...scopeGroups.mine, ...scopeGroups.org].sort()).toEqual([...groupOrder(false)].sort())
   })
 })

@@ -15,7 +15,7 @@ import SideDrawer from '../../components/sources/SideDrawer.vue'
 import SourcePanel from '../../components/sources/SourcePanel.vue'
 import { providerIcon, useProviders } from '../../composables/useProviders'
 import { ago, sourceRows, stateChip, type SourceRow } from '../../lib/connections'
-import { countKey, groupOrder, orgInstances, sourceTile, tileChip, tileState, twentyKeysUrl, userInstances, type Instance, type Tile } from '../../lib/gallery'
+import { countKey, groupOrder, orgInstances, sourceTile, tileChip, tileState, twentyKeysUrl, userInstances, type Instance, type Tile, callbackOutcome, scopeGroups } from '../../lib/gallery'
 import { currentUser } from '../../session'
 
 /**
@@ -24,7 +24,10 @@ import { currentUser } from '../../session'
  * missing). A tile opens its drawer: every instance with sync and disconnect, Add another where several are allowed,
  * what it reads and never does, and for admins the app's guided setup. Managers see who on their team connected each
  * source, yes or no only. Sources come from the provider catalog, so a new connector shows up without UI changes.
+ * Two scopes: My connections (Chatbots and Yours, at /settings/connections, where OAuth callbacks land) and, under
+ * Admin, Connector apps (Company and Apps to set up). A callback for a company source is passed on to Connector apps.
  */
+const props = withDefaults(defineProps<{ scope?: 'mine' | 'org' }>(), { scope: 'mine' })
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -66,18 +69,23 @@ async function load() {
 // A success also opens that source's drawer, so the new instance is in view.
 onMounted(async () => {
   const q = route.query
-  let justConnected: string | null = null
-  if (typeof q.connected === 'string') {
-    // The GitHub App's install lands as github-app: show it as GitHub and open that drawer.
-    justConnected = ({ calendar: 'google-calendar', 'github-app': 'github' } as Record<string, string>)[q.connected] ?? q.connected
-    message.value = { text: t('connections.connected', { name: catalog.name(justConnected) }), bad: false }
-  } else {
-    const failure = Object.values(q).find((v): v is string => typeof v === 'string' && ['denied', 'failed', 'scope', 'invalid'].includes(v))
-    if (failure) message.value = { text: t(`connections.callback.${failure}`), bad: true }
-  }
-  if (message.value) void router.replace({ query: {} })
+  const outcome = callbackOutcome(q)
+  // The GitHub App's install lands as github-app: it shows as GitHub, and that drawer opens.
+  const justConnected = outcome?.connected ? outcome.about : null
+  const next = !outcome ? null
+    : outcome.connected ? { text: t('connections.connected', { name: catalog.name(outcome.about) }), bad: false }
+    : { text: t(`connections.callback.${outcome.failure}`), bad: true }
   await load()
-  if (justConnected && tiles.value.some((x) => x.key === justConnected)) selected.value = justConnected
+  // A company source's callback came back to My connections: its tile lives under Admin → Connector apps. (Only
+  // source tiles: ?google=denied is about someone's own Gmail or Calendar, not the Google app.)
+  const tile = outcome ? tiles.value.find((x) => x.kind !== 'app' && x.key === outcome.about) : null
+  if (tile && !scopeGroups[props.scope].includes(tile.group)) {
+    await router.replace({ name: props.scope === 'mine' ? 'settings-connector-apps' : 'settings-connections', query: q })
+    return
+  }
+  message.value = next
+  if (next) void router.replace({ query: {} })
+  if (justConnected && shown.value.some((x) => x.key === justConnected)) selected.value = justConnected
 })
 
 const statuses = computed(() => status.value?.sources ?? [])
@@ -123,9 +131,10 @@ const tiles = computed<Tile[]>(() => {
 
 // While an app is missing, the admin's next step is to set it up, so that group comes first.
 const appsFirst = computed(() => apps.value.some((a) => !a.configured))
+const shown = computed(() => tiles.value.filter((x) => scopeGroups[props.scope].includes(x.group)))
 const groups = computed(() =>
   groupOrder(appsFirst.value)
-    .map((group) => ({ group, tiles: tiles.value.filter((x) => x.group === group) }))
+    .map((group) => ({ group, tiles: shown.value.filter((x) => x.group === group) }))
     .filter((g) => g.tiles.length > 0),
 )
 
@@ -427,10 +436,12 @@ async function copy(text: string) {
 </template>
 
 <style scoped>
-.conn { display: flex; flex-direction: column; }
-.group:first-child .sec { margin-block-start: 0; }
-.intro { margin-block: -4px 10px; }
-.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px; }
+/* Each heading is its section's first child, so the global .sec:first-child rule zeroes its top margin; the gap spaces them instead. */
+.conn { display: flex; flex-direction: column; gap: 32px; }
+.conn > .banner { margin: 0; }
+.group .sec { margin-block: 0 14px; }
+.intro { margin-block: -6px 14px; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 14px; }
 .drawer-banner { margin: 0; }
 .instances { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .inst { background: var(--surface); border: 1px solid var(--line); border-inline-start: 3px solid var(--ok-ink); border-radius: var(--radius-sm); padding: 12px; display: flex; flex-direction: column; gap: 6px; min-inline-size: 0; }

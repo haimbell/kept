@@ -1,3 +1,4 @@
+import { nextTick } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SetupWeek } from '../api/setup'
 import type { TeamTemplate, Templates } from '../api/templates'
@@ -116,5 +117,32 @@ describe('Your team & week', () => {
     expect(await w.save()).toBe(false)
     expect(w.errors.value.days).toEqual(['Pick at least one working day.'])
     expect(templatesApi.applyTeam).not.toHaveBeenCalled()
+  })
+
+  it('until the person saves their own, the days follow the time zone, also when it changes, until a day is ticked', async () => {
+    setupApi.week.mockResolvedValue({ ...week, days: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'], isDefault: true })
+    const w = useSetupWeek({ admin: false, languages: ['en-GB'] })
+    await w.load()
+    expect(w.form.days).toEqual(['sunday', 'monday', 'tuesday', 'wednesday', 'thursday'])
+
+    w.form.timeZone = 'Europe/Malta'
+    await nextTick()
+    expect(w.form.days).toEqual(['monday', 'tuesday', 'wednesday', 'thursday', 'friday'])
+
+    w.toggle('friday')
+    w.form.timeZone = 'Asia/Jerusalem'
+    await nextTick()
+    expect(w.form.days).toEqual(['monday', 'tuesday', 'wednesday', 'thursday'])
+    expect(await w.save()).toBe(true)
+    expect(setupApi.saveWeek).toHaveBeenCalledWith(expect.not.objectContaining({ isDefault: expect.anything() }))
+  })
+
+  it('keeps saved days as they are, whatever the time zone', async () => {
+    setupApi.week.mockResolvedValue({ ...week, days: ['monday', 'tuesday'], isDefault: false })
+    const w = useSetupWeek({ admin: false, languages: ['he-IL'] })
+    await w.load()
+    w.form.timeZone = 'Europe/Malta'
+    await nextTick()
+    expect(w.form.days).toEqual(['monday', 'tuesday'])
   })
 })

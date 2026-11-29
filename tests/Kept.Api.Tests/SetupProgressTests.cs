@@ -63,6 +63,26 @@ public sealed class SetupProgressTests(KeptApiFactory factory) : IClassFixture<K
     }
 
     [Fact]
+    public async Task The_week_says_it_is_the_default_until_the_person_saves_their_own_days()
+    {
+        var (member, _) = await factory.MemberAsync("tal.week@example.com");
+
+        var week = await member.GetFromJsonAsync<JsonElement>("/api/setup/week", Ct);
+        Assert.True(week.GetProperty("isDefault").GetBoolean());
+
+        var saved = await member.PutAsJsonAsync("/api/setup/week", new
+        {
+            days = new[] { "sunday", "monday", "tuesday", "wednesday", "thursday" }, start = "08:30", end = "17:00",
+            timeZone = "Asia/Jerusalem", language = "he", recurring = Array.Empty<object>(),
+        }, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+
+        week = await member.GetFromJsonAsync<JsonElement>("/api/setup/week", Ct);
+        Assert.False(week.GetProperty("isDefault").GetBoolean());
+        Assert.Equal(["sunday", "monday", "tuesday", "wednesday", "thursday"], week.GetProperty("days").EnumerateArray().Select(d => d.GetString()));
+    }
+
+    [Fact]
     public async Task Unknown_steps_and_odd_template_keys_are_refused()
     {
         var admin = await factory.ManagerAsync();

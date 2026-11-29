@@ -1,12 +1,9 @@
 {
   "title": "דורש תשומת לב",
-  "left": "נותרו {duration}",
   "overdue": "עבר הזמן",
-  "within": "תוך {target}",
   "unassigned": "ללא אחראי",
   "toAccept": "לאישור",
   "missed": "פוספס",
-  "about": "בערך {effort}",
   "wasDue": "היה אמור להיות {when}",
   "whenInstead": "מתי במקום?",
   "teamMissed": "פוספס",

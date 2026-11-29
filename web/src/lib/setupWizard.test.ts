@@ -5,6 +5,7 @@ import type { TeamTemplate } from '../api/templates'
 import { provider } from '../test/fixtures'
 import {
   adminSteps,
+  defaultWorkingDays,
   memberSteps,
   nextStep,
   prefillRecurring,
@@ -150,5 +151,25 @@ describe('Connect gallery', () => {
   it('shows members only their own sources, and never webhooks', () => {
     expect(keys(suggestedSources(catalog, 'support', false))).toEqual(['gmail', 'slack', 'google-calendar'])
     expect(keys(suggestedSources(catalog, null, true))).not.toContain('webhook')
+  })
+})
+
+describe('default working days', () => {
+  const sunThu = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday']
+  const monFri = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday']
+
+  it('follow the time zone where it says: Israel works Sunday to Thursday, whatever the browser language', () => {
+    expect(defaultWorkingDays('Asia/Jerusalem', ['en-US'])).toEqual(sunThu)
+    expect(defaultWorkingDays('Asia/Riyadh')).toEqual(sunThu)
+  })
+
+  it('else follow the browser locale through Intl weekInfo', () => {
+    expect(defaultWorkingDays('Europe/London', ['he-IL'])).toEqual(sunThu)
+    expect(defaultWorkingDays('Europe/London', ['en-GB'])).toEqual(monFri)
+  })
+
+  it('fall back to Monday to Friday', () => {
+    expect(defaultWorkingDays('Europe/Malta')).toEqual(monFri)
+    expect(defaultWorkingDays('Europe/Malta', ['not a locale'])).toEqual(monFri)
   })
 })

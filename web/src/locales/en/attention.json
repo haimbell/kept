@@ -1,12 +1,9 @@
 {
   "title": "Needs attention",
-  "left": "{duration} left",
   "overdue": "past its time",
-  "within": "Within {target}",
   "unassigned": "Unassigned",
   "toAccept": "To accept",
   "missed": "Missed",
-  "about": "About {effort}",
   "wasDue": "Was due {when}",
   "whenInstead": "when instead?",
   "teamMissed": "Missed",

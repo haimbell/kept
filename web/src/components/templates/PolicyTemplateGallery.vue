@@ -52,7 +52,7 @@ const timing = (p: PolicyTemplate) =>
   --tone-bg: var(--deadline-bg);
   --tone-line: var(--deadline-line);
   display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: var(--radius-sm);
-  border: 1px solid var(--line); border-block-start: 4px solid var(--tone-line); background: linear-gradient(var(--tone-bg), var(--surface) 70%);
+  border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-card);
 }
 .tpl[data-source='sharedInbox'] { --tone-bg: var(--constant-bg); --tone-line: var(--constant-line); }
 .tpl[data-source='slack'] { --tone-bg: var(--client-bg); --tone-line: var(--client-line); }
