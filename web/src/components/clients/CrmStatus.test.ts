@@ -38,7 +38,7 @@ describe('CRM sync status', () => {
     expect(out).toContain('Tiers are optional')
     expect(out).toContain('every client counts the same')
     expect(out).not.toContain('tier field tier')
-    expect(html).toContain('href="/settings-connections"')
+    expect(html).toContain('href="/settings-connector-apps"')
   })
 
   it('shows a failed sync and that Kept retries by itself', async () => {
@@ -58,6 +58,6 @@ describe('Clients without a CRM', () => {
     expect(out).toContain('Your clients fill in by themselves')
     expect(out).toContain('Tiers are optional')
     expect(out).not.toMatch(/fetch/i)
-    expect(html).toContain('href="/settings-connections"')
+    expect(html).toContain('href="/settings-connector-apps"')
   })
 })

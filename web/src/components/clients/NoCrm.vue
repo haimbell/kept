@@ -10,7 +10,7 @@ const { t } = useI18n()
     <p class="ch">{{ t('clients.title') }}</p>
     <h2 class="h2">{{ t('clients.empty.title') }}</h2>
     <p class="s">{{ t('clients.empty.body') }}</p>
-    <RouterLink class="btn lg cta" :to="{ name: 'settings-connections' }">{{ t('clients.empty.cta') }}</RouterLink>
+    <RouterLink class="btn lg cta" :to="{ name: 'settings-connector-apps' }">{{ t('clients.empty.cta') }}</RouterLink>
     <p class="s">{{ t('clients.empty.tiers') }}</p>
     <p class="s">{{ t('clients.empty.meanwhile') }}</p>
   </section>

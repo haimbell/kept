@@ -33,7 +33,7 @@ const field = computed(() =>
       <p class="nt">{{ t('clients.noTierField.title') }}</p>
       <p class="s">
         {{ t('clients.noTierField.body', { provider }) }}
-        <RouterLink :to="{ name: 'settings-connections' }">{{ t('clients.noTierField.link') }}</RouterLink>
+        <RouterLink :to="{ name: 'settings-connector-apps' }">{{ t('clients.noTierField.link') }}</RouterLink>
       </p>
     </section>
   </div>
