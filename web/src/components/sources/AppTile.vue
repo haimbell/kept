@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { IconName } from '../Icon.vue'
 import { brandStyle, tileChip, type Tile } from '../../lib/gallery'
+import SampleBadge from '../sample/SampleBadge.vue'
 import ProviderIcon from './ProviderIcon.vue'
 
 /**
@@ -27,7 +28,7 @@ const sub = computed(() => countLabel.value ?? props.summary ?? '')
     <span class="body">
       <span class="t">{{ name }}<template v-if="countLabel"> <span class="dot">·</span> <span class="n">{{ tile.count }}</span></template></span>
       <span v-if="sub" class="s">{{ sub }}</span>
-      <span class="chip" :class="chip.cls">{{ label }}</span>
+      <span class="chips"><span class="chip" :class="chip.cls">{{ label }}</span><SampleBadge v-if="tile.sample" /></span>
     </span>
   </button>
 </template>
@@ -53,7 +54,7 @@ const sub = computed(() => countLabel.value ?? props.summary ?? '')
 .body .s { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
 .dot { margin-inline: 2px; color: var(--faint); font-weight: 400; }
 .n { color: var(--brand); }
-.chip { margin-block-start: 2px; }
+.chips { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-block-start: 2px; }
 .chip.warn { background: color-mix(in srgb, var(--error) 12%, var(--surface)); color: var(--error); }
 @media (prefers-reduced-motion: reduce) { .app-tile { transition: none; } .app-tile:hover { transform: none; } }
 </style>

@@ -348,7 +348,8 @@ public sealed class ClientsModule : IEndpointModule
     }
 
     private static Task<Connection?> TwentyAsync(KeptDbContext db, CancellationToken ct) =>
-        db.Connections.AsNoTracking().FirstOrDefaultAsync(c => c.Provider == Providers.Twenty && c.Status != ConnectionStatus.Disconnected, ct);
+        db.Connections.AsNoTracking().Where(c => c.Provider == Providers.Twenty && c.Status != ConnectionStatus.Disconnected)
+            .OrderBy(c => c.IsSample).ThenBy(c => c.ConnectedAt).FirstOrDefaultAsync(ct);
 
     private static async Task<ClientsCrmDto> CrmAsync(KeptDbContext db, ISecretProtector protector, CancellationToken ct)
     {

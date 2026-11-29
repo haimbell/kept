@@ -101,7 +101,7 @@ public sealed class MailboxSync(KeptDbContext db, ClientResolver clients, ISigna
                     ExternalId = first.MessageIdHeader ?? $"gmail:{connection.Id}:{threadId}:{first.Id}",
                     ThreadId = threadId,
                     ConnectionId = connection.Id,
-                    Url = $"https://mail.google.com/mail/u/{Uri.EscapeDataString(mailbox)}/#all/{threadId}",
+                    Url = source.ThreadUrl(mailbox, threadId) ?? $"https://mail.google.com/mail/u/{Uri.EscapeDataString(mailbox)}/#all/{threadId}",
                     Title = first.Subject ?? "(no subject)",
                     ActionTitle = $"Reply to {first.From.FirstName} · {company}",
                     Snippet = $"{first.From.Name ?? first.From.Email} ({company}) · {first.Subject}",

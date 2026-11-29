@@ -23,7 +23,8 @@ public sealed record ConnectionDto(
     DateTimeOffset ConnectedAt,
     DateTimeOffset? LastSyncedAt,
     string? LastError,
-    TwentySettingsDto? Twenty);
+    TwentySettingsDto? Twenty,
+    bool Sample = false);
 
 /// <summary>Twenty's settings for the admin; the API key is never sent back.</summary>
 /// <param name="TierField">The field the admin chose; null when Kept detects it.</param>
@@ -65,7 +66,7 @@ public sealed class ConnectionsModule : IEndpointModule
             ConnectionDto Dto(Connection c, bool details) => new(
                 c.Id, c.Provider, c.Scope, c.DisplayName, c.Status, c.ConnectedAt, c.LastSyncedAt,
                 details ? errors.GetValueOrDefault(c.Id) : null,
-                details && c.Provider == Providers.Twenty && c.CredentialsCiphertext is { } cipher ? TwentyDto(protector.Unprotect(cipher)) : null);
+                details && c.Provider == Providers.Twenty && c.CredentialsCiphertext is { } cipher ? TwentyDto(protector.Unprotect(cipher)) : null, c.IsSample);
 
             var mine = all.Where(c => c.Scope == ConnectionScope.User && c.UserId == me.Id).Select(c => Dto(c, true)).ToList();
             var org = all.Where(c => c.Scope == ConnectionScope.Org).Select(c => Dto(c, me.IsAdmin)).ToList();
@@ -82,7 +83,8 @@ public sealed class ConnectionsModule : IEndpointModule
                     ? await db.Users.AsNoTracking().Where(u => u.OrgId == me.OrgId).Select(u => new { u.Id, u.DisplayName }).ToListAsync(ct)
                     : await db.Users.AsNoTracking().Where(u => db.TeamMembers.Any(m => m.UserId == u.Id && db.Teams.Any(t => t.Id == m.TeamId && t.ManagerId == me.Id)))
                         .Select(u => new { u.Id, u.DisplayName }).ToListAsync(ct);
-                var personal = all.Where(c => c.Scope == ConnectionScope.User).ToList();
+                // A sample source isn't the person's real one.
+                var personal = all.Where(c => c.Scope == ConnectionScope.User && !c.IsSample).ToList();
                 people = [.. visible.OrderBy(u => u.DisplayName).Select(u => new PersonSourcesDto(u.Id, u.DisplayName,
                     personal.Any(c => c.UserId == u.Id && c.Provider == Providers.GoogleCalendar),
                     personal.Any(c => c.UserId == u.Id && c.Provider == Providers.Gmail)))];
@@ -93,7 +95,7 @@ public sealed class ConnectionsModule : IEndpointModule
         });
 
         group.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, ISecretProtector protector,
-            IEnumerable<IConnectionRevoker> revokers, ILogger<ConnectionsModule> log, CancellationToken ct) =>
+            IEnumerable<IConnectionRevoker> revokers, Kept.Api.Sample.SampleDataService samples, ILogger<ConnectionsModule> log, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(p, users, db);
             var connection = await db.Connections.SingleOrDefaultAsync(c => c.Id == id, ct);
@@ -101,6 +103,13 @@ public sealed class ConnectionsModule : IEndpointModule
             // A person disconnects their own; an admin the org's. Nobody removes someone else's personal connection.
             var allowed = connection.Scope == ConnectionScope.User ? connection.UserId == me.Id : me.IsAdmin;
             if (!allowed) return Results.Forbid();
+            // A sample source goes with everything it made, as "Remove sample data" does.
+            if (connection.IsSample)
+            {
+                await samples.RemoveAsync(me.Id, connection.Provider, me.IsAdmin, ct);
+                return Results.NoContent();
+            }
+
             // Revoke the grant at the provider first (Slack's auth.revoke), best effort: the connection goes either way.
             foreach (var revoker in revokers.Where(r => r.Provider == connection.Provider))
             {
@@ -135,7 +144,8 @@ public sealed class ConnectionsModule : IEndpointModule
         {
             var me = await Actor.LoadAsync(p, users, db);
             if (!me.IsAdmin) return Results.Forbid();
-            var existing = await db.Connections.FirstOrDefaultAsync(c => c.Provider == Providers.Twenty, ct);
+            // A sample CRM stays beside the real one until the admin removes it.
+            var existing = await db.Connections.FirstOrDefaultAsync(c => c.Provider == Providers.Twenty && !c.IsSample, ct);
             var previous = existing?.CredentialsCiphertext is { } cipher ? TwentySettings.FromJson(protector.Unprotect(cipher)) : null;
 
             var errors = new Dictionary<string, string[]>();

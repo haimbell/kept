@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Connection } from '../api/sources'
 import { connectionState } from './connections'
-import { callbackOutcome, canAddAnother, groupOrder, linkify, orgInstances, scopeGroups, sourceTile, tileChip, tileState, twentyKeysUrl, userInstances } from './gallery'
+import { callbackOutcome, canAddAnother, groupOrder, isSampleOnly, linkify, orgInstances, scopeGroups, sourceTile, tileChip, tileState, twentyKeysUrl, userInstances } from './gallery'
 import { provider, status } from '../test/fixtures'
 
 const conn = (over: Partial<Connection> = {}): Connection => ({
@@ -27,6 +27,16 @@ describe('gallery tiles', () => {
     ])
     const off = status({ connected: false, connectionId: null })
     expect(userInstances({ info: provider(), status: off, state: connectionState(off) })).toEqual([])
+  })
+
+  it('marks sample sources, and a tile as Sample only while every instance is one', () => {
+    const s = status({ sample: true })
+    const mine = userInstances({ info: provider(), status: s, state: connectionState(s) })
+    expect(mine[0]?.sample).toBe(true)
+    expect(sourceTile({ info: provider(), status: s, state: connectionState(s) }, mine, 'yours').sample).toBe(true)
+    expect(orgInstances([conn({ id: 'crm', provider: 'twenty', sample: true })], 'twenty')[0]?.sample).toBe(true)
+    expect(isSampleOnly([{ sample: true }, { sample: false }])).toBe(false)
+    expect(isSampleOnly([])).toBe(false)
   })
 
   it('reads the tile state: needs setup, error, connected, not connected, each with a coloured chip', () => {

@@ -81,4 +81,13 @@ describe('SourcePanel', () => {
     expect(t).toContain('Read-only · client threads only (he)')
     expect(t).toContain('מחובר')
   })
+
+  it('badges a sample instance, and offers to remove the sample one when the real one is beside it', async () => {
+    const sample = text(await render(SourcePanel, { info: provider(), instances: instances(provider(), status({ sample: true, displayName: 'Sample mailbox' })), now }))
+    expect(sample).toContain('Sample mailbox Sample')
+    const beside = text(await render(SourcePanel, { info: provider(), instances: instances(), now, sampleBeside: true }))
+    expect(beside).toContain('You connected your real Gmail')
+    expect(beside).toContain('Remove the sample Gmail')
+    expect(text(await render(SourcePanel, { info: provider(), instances: instances(), now }))).not.toContain('Remove the sample')
+  })
 })

@@ -127,7 +127,7 @@ public sealed class GoogleOAuthModule : IEndpointModule
             var shared = provider == Providers.SharedGmail;
             var connection = shared
                 ? await db.Connections.FirstOrDefaultAsync(c => c.Provider == provider && c.Scope == ConnectionScope.Org && c.DisplayName == account, ct)
-                : await db.Connections.FirstOrDefaultAsync(c => c.Provider == provider && c.UserId == user.Id, ct);
+                : await db.Connections.FirstOrDefaultAsync(c => c.Provider == provider && c.UserId == user.Id && !c.IsSample, ct);
             var previous = connection?.CredentialsCiphertext is { } cipher ? GoogleCredentials.FromJson(secrets.Unprotect(cipher)) : null;
             var refresh = token.RefreshToken ?? previous?.RefreshToken;
             if (refresh is null) return Results.Redirect(OAuthReturn.To(back, "google=failed"));

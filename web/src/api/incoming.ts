@@ -126,6 +126,10 @@ export interface SourceStatus {
   /** Today's signals for the person, by what intake did. */
   today: SourceCounts
   openTasks: number
+  /** The connection shown is a sample source. */
+  sample?: boolean
+  /** The real one is connected and a sample one is still beside it: offer to remove the sample. */
+  sampleConnectionId?: string | null
 }
 
 /** A manager sees only whether each person connected each personal source. */

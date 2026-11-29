@@ -20,6 +20,8 @@ export interface Instance {
   lastSyncAt: string | null
   error: string | null
   today?: SourceStatus['today'] | null
+  /** A sample source: badged Sample. */
+  sample?: boolean
 }
 
 export interface Tile {
@@ -33,13 +35,15 @@ export interface Tile {
   count: number
   /** Under gallery.count: what the instances are called ("inboxes", "workspaces"). */
   countKey: string
+  /** Every instance is a sample source: the tile says Sample. */
+  sample?: boolean
 }
 
 /** The person's own connection of a source, as an instance (at most one today). */
 export function userInstances(row: SourceRow): Instance[] {
   const s = row.status
   if (!s?.connected || !s.connectionId) return []
-  return [{ id: s.connectionId, name: s.displayName ?? s.name, state: row.state, lastSyncAt: s.lastSyncAt, error: s.error, today: s.today }]
+  return [{ id: s.connectionId, name: s.displayName ?? s.name, state: row.state, lastSyncAt: s.lastSyncAt, error: s.error, today: s.today, sample: !!s.sample }]
 }
 
 /** The org's connections of one provider (shared inboxes, the CRM), as instances. */
@@ -52,6 +56,7 @@ export function orgInstances(connections: Connection[], provider: string): Insta
       state: connectionState({ connected: true, status: c.status === 'needsAttention' ? 'needsAttention' : 'active', error: c.lastError }),
       lastSyncAt: c.lastSyncedAt,
       error: c.lastError,
+      sample: !!c.sample,
     }))
 }
 
@@ -91,9 +96,13 @@ export const countKey = (provider: string) => countKeys[provider] ?? 'connection
 export const canAddAnother = (info: Pick<ProviderInfo, 'multiple' | 'connect'>, instances: Instance[]) =>
   !!info.multiple && !!info.connect && instances.length > 0
 
+/** Connected, and only through sample sources. */
+export const isSampleOnly = (instances: Pick<Instance, 'sample'>[]) => instances.length > 0 && instances.every((i) => i.sample)
+
 export function sourceTile(row: SourceRow, instances: Instance[], group: TileGroup): Tile {
   const p = row.info.provider
-  return { key: p, kind: 'source', group, provider: p, state: tileState(instances, row.info.appConfigured === false), count: instances.length, countKey: countKey(p) }
+  return { key: p, kind: 'source', group, provider: p, state: tileState(instances, row.info.appConfigured === false), count: instances.length, countKey: countKey(p),
+    sample: isSampleOnly(instances) }
 }
 
 /** Groups in page order. While an OAuth app is missing, the admin's next step is to set it up, so that group comes first. */

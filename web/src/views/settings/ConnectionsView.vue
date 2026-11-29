@@ -8,6 +8,11 @@ import { incomingApi, type SourcesStatus } from '../../api/incoming'
 import { mcpApi, type ConnectedClient, type McpInfo } from '../../api/mcp'
 import { appState, connectorAppsApi, type ConnectorAppInput, type ConnectorAppView } from '../../api/connectorApps'
 import { loc, sourcesApi, type ConnectionsResponse, type ProviderInfo, type TwentyInput } from '../../api/sources'
+import { sampleApi } from '../../api/sample'
+import type { Provider } from '../../api/incoming'
+import SampleBadge from '../../components/sample/SampleBadge.vue'
+import SampleDataCard from '../../components/sample/SampleDataCard.vue'
+import { removalLines } from '../../lib/sample'
 import Icon, { type IconName } from '../../components/Icon.vue'
 import AppTile from '../../components/sources/AppTile.vue'
 import ConnectorAppCard from '../../components/sources/ConnectorAppCard.vue'
@@ -195,6 +200,16 @@ const disconnectConnection = (key: string, id: string, name: string) =>
     await sourcesApi.disconnect(id)
     await load()
   })
+// A real source connected beside a sample one: remove the sample one (and what it brought), after saying what goes.
+const removeSample = (provider: Provider) =>
+  act(`sample:${provider}`, async () => {
+    const name = catalog.name(provider)
+    const lines = removalLines(await sampleApi.preview(provider)).map(([key, n]) => `• ${t(key, n)}`).join('\n')
+    if (!window.confirm(t('sample.confirmRemoveOne', { name, lines }))) return
+    await sampleApi.remove(provider)
+    await load()
+    message.value = { text: t('sample.removedOne', { name }), bad: false }
+  })
 const syncInstance = (i: Instance) => syncConnection(i.id, i.id)
 const disconnectInstance = (row: SourceRow, i: Instance) =>
   disconnectConnection(i.id, i.id, row.info.scope === 'user' ? loc(row.info.name, locale.value) : i.name)
@@ -206,7 +221,9 @@ const revokeClient = (c: ConnectedClient) =>
   })
 
 // ---- Twenty (admin): an API key, not OAuth; fine for an org-level read-only CRM ----
-const twentyConnection = computed(() => orgConnections.value.find((c) => c.provider === 'twenty') ?? null)
+// The real CRM first; a sample one beside it is offered for removal.
+const twentyConnection = computed(() => orgConnections.value.find((c) => c.provider === 'twenty' && !c.sample) ?? orgConnections.value.find((c) => c.provider === 'twenty') ?? null)
+const twentySampleBeside = computed(() => !twentyConnection.value?.sample && orgConnections.value.some((c) => c.provider === 'twenty' && c.sample))
 const twenty = ref<TwentyInput>({ baseUrl: 'https://api.twenty.com', apiKey: '', tierField: '' })
 const twentyOpen = ref(false)
 const twentyErrors = ref<Record<string, string[]>>({})
@@ -220,7 +237,8 @@ const twentyTierLine = computed(() => {
   return twentyConnection.value?.lastSyncedAt ? t('connections.noTierField') : ''
 })
 function editTwenty() {
-  const s = twentyConnection.value?.twenty
+  // Connecting the real CRM beside the sample one starts from a blank form.
+  const s = twentyConnection.value?.sample ? null : twentyConnection.value?.twenty
   twenty.value = { baseUrl: s?.baseUrl ?? 'https://api.twenty.com', apiKey: '', tierField: s?.tierField ?? '', tierMap: s?.tierMap ?? null }
   twentyErrors.value = {}
   twentyOpen.value = true
@@ -292,6 +310,7 @@ async function copy(text: string) {
 <template>
   <div class="conn">
     <p v-if="message && !current" class="banner" :class="{ bad: message.bad }" role="status">{{ message.text }}</p>
+    <SampleDataCard v-if="scope === 'mine' && loaded" @changed="load" />
 
     <template v-for="g in groups" :key="g.group">
       <section class="group" :data-group="g.group">
@@ -353,8 +372,8 @@ async function copy(text: string) {
 
       <!-- A source: its instances, the next step, what it reads; admins also get its app -->
       <SourcePanel v-else-if="current?.kind === 'source' && currentRow" :info="currentRow.info" :instances="instancesOf(currentRow)" :now="now" :busy="busy"
-        :note="note(currentRow)" :app-name="appName(currentRow.info)" :can-set-up="admin && !!currentRow.info.app"
-        @connect="connect(currentRow)" @sync="syncInstance" @disconnect="(i) => disconnectInstance(currentRow!, i)" @setup="showApp(currentRow.info.app)">
+        :note="note(currentRow)" :app-name="appName(currentRow.info)" :can-set-up="admin && !!currentRow.info.app" :sample-beside="!!currentRow.status?.sampleConnectionId"
+        @remove-sample="removeSample(currentRow.info.provider)" @connect="connect(currentRow)" @sync="syncInstance" @disconnect="(i) => disconnectInstance(currentRow!, i)" @setup="showApp(currentRow.info.app)">
         <template v-if="admin && currentRow.info.app && appOf(currentRow.info.app)" #app>
           <section class="block">
             <h3 class="ch">{{ t('gallery.appSetup') }}</h3>
@@ -370,7 +389,8 @@ async function copy(text: string) {
         <p v-if="currentRow" class="s">{{ loc(currentRow.info.summary, locale) }}</p>
         <div v-if="twentyConnection" class="inst" :data-state="twentyConnection.lastError ? 'error' : 'connected'">
           <div class="row">
-            <span class="t name" dir="ltr">{{ twentyConnection.twenty?.baseUrl }}</span>
+            <span class="t name" dir="ltr">{{ twentyConnection.sample ? twentyConnection.displayName : twentyConnection.twenty?.baseUrl }}</span>
+            <SampleBadge v-if="twentyConnection.sample" />
             <span class="chip" :class="stateChip(twentyConnection.lastError ? 'error' : 'connected').cls">{{ t(stateChip(twentyConnection.lastError ? 'error' : 'connected').key) }}</span>
           </div>
           <div class="s">
@@ -378,13 +398,20 @@ async function copy(text: string) {
             <template v-if="twentyConnection.lastSyncedAt"> · {{ t('connections.lastSync', { when: ago(twentyConnection.lastSyncedAt, now, locale) }) }}</template>
           </div>
           <p v-if="twentyConnection.lastError" class="s err">{{ t('connections.error', { error: twentyConnection.lastError }) }}</p>
-          <div v-if="!twentyOpen" class="acts">
+          <div v-if="!twentyOpen && twentyConnection.sample" class="acts">
+            <button class="btn sm" type="button" :disabled="busy === 'sample:twenty'" @click="removeSample('twenty')">{{ t('sample.removeOne', { name: catalog.name('twenty') }) }}</button>
+          </div>
+          <div v-else-if="!twentyOpen" class="acts">
             <button class="btn sm" type="button" @click="editTwenty">{{ t('connections.edit') }}</button>
             <button class="btn sm" type="button" :disabled="busy === 'twenty'" @click="syncConnection('twenty', twentyConnection.id)">{{ t('connections.syncNow') }}</button>
             <button class="btn sm" type="button" :disabled="busy === 'twenty'" @click="disconnectConnection('twenty', twentyConnection.id, catalog.name('twenty'))">{{ t('connections.disconnect') }}</button>
           </div>
         </div>
-        <section v-if="twentyOpen || !twentyConnection" class="block">
+        <div v-if="twentySampleBeside" class="inst" data-state="connected">
+          <div class="row"><span class="s">{{ t('sample.beside', { name: catalog.name('twenty') }) }}</span><SampleBadge /></div>
+          <div class="acts"><button class="btn sm" type="button" :disabled="busy === 'sample:twenty'" @click="removeSample('twenty')">{{ t('sample.removeOne', { name: catalog.name('twenty') }) }}</button></div>
+        </div>
+        <section v-if="twentyOpen || !twentyConnection || twentyConnection.sample" class="block">
           <ol class="steps">
             <li>
               {{ t('gallery.twentyKeyStep') }}
@@ -393,7 +420,7 @@ async function copy(text: string) {
           </ol>
           <form v-if="twentyOpen" class="mini" @submit.prevent="saveTwenty">
             <label class="field">{{ t('connections.twentyUrl') }}<input v-model="twenty.baseUrl" type="url" required dir="ltr" /><small v-if="twentyErrors.baseUrl" class="error">{{ twentyErrors.baseUrl[0] }}</small></label>
-            <label class="field">{{ t('connections.twentyKey') }}<input v-model="twenty.apiKey" type="password" autocomplete="off" dir="ltr" :placeholder="twentyConnection ? t('connections.keepKey') : ''" /><small v-if="twentyErrors.apiKey" class="error">{{ twentyErrors.apiKey[0] }}</small></label>
+            <label class="field">{{ t('connections.twentyKey') }}<input v-model="twenty.apiKey" type="password" autocomplete="off" dir="ltr" :placeholder="twentyConnection && !twentyConnection.sample ? t('connections.keepKey') : ''" /><small v-if="twentyErrors.apiKey" class="error">{{ twentyErrors.apiKey[0] }}</small></label>
             <label class="field">{{ t('connections.twentyTierField') }}<input v-model="twenty.tierField" dir="ltr" :placeholder="t('connections.twentyTierAuto')" /><small class="s">{{ t('connections.twentyTierHint') }}</small><small v-if="twentyErrors.tierField" class="error">{{ twentyErrors.tierField[0] }}</small></label>
             <div class="acts"><button class="btn" type="button" @click="twentyOpen = false">{{ t('connections.cancel') }}</button><button class="btn pri" type="submit" :disabled="busy === 'twenty'">{{ t('connections.save') }}</button></div>
           </form>

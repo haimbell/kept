@@ -25,6 +25,12 @@ public sealed class Connection : IOrgScoped
     public ConnectionStatus Status { get; set; } = ConnectionStatus.Active;
     public DateTimeOffset ConnectedAt { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? LastSyncedAt { get; set; }
+
+    /// <summary>
+    /// A sample source ("Try with sample data"): a generator stands in for the provider, and everything Kept made from
+    /// it is removed with one click. Shown with a Sample badge wherever the connection appears.
+    /// </summary>
+    public bool IsSample { get; init; }
 }
 
 public enum ConnectionScope

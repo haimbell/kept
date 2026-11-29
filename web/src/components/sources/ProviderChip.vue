@@ -2,6 +2,8 @@
 import { computed } from 'vue'
 import type { SourceChip } from '../../api/incoming'
 import { useProviders } from '../../composables/useProviders'
+import { isSampleUrl } from '../../lib/sample'
+import SampleBadge from '../sample/SampleBadge.vue'
 import ProviderIcon from './ProviderIcon.vue'
 
 /** Where something came from, as the design's .sr chip: the provider's mark and name, linking out to the item itself. */
@@ -13,6 +15,7 @@ const tip = computed(() => (props.chip.title ? `${name.value} · ${props.chip.ti
 </script>
 
 <template>
-  <a v-if="chip.url" class="sr" :href="chip.url" target="_blank" rel="noopener noreferrer" :title="tip" @click.stop><ProviderIcon :provider="chip.provider" :icon="providers.icon(chip.provider)" size="xs" />{{ name }}</a>
+  <span v-if="isSampleUrl(chip.url)" class="sr" :title="tip"><ProviderIcon :provider="chip.provider" :icon="providers.icon(chip.provider)" size="xs" />{{ name }} <SampleBadge /></span>
+  <a v-else-if="chip.url" class="sr" :href="chip.url" target="_blank" rel="noopener noreferrer" :title="tip" @click.stop><ProviderIcon :provider="chip.provider" :icon="providers.icon(chip.provider)" size="xs" />{{ name }}</a>
   <span v-else class="sr" :title="tip"><ProviderIcon :provider="chip.provider" :icon="providers.icon(chip.provider)" size="xs" />{{ name }}</span>
 </template>

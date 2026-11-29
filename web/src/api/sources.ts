@@ -97,6 +97,8 @@ export interface Connection {
   lastError: string | null
   /** tierField: the admin's pick, null when Kept detects it (detectedTierField; null there too: the CRM has none). */
   twenty: { baseUrl: string; tierField: string | null; tierMap: Record<string, string> | null; detectedTierField: string | null } | null
+  /** A sample source ("Try with sample data"): shown with a Sample badge. */
+  sample?: boolean
 }
 
 export interface WebhookKey {
