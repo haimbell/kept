@@ -4,11 +4,12 @@ import { useI18n } from 'vue-i18n'
 import { isAdmin } from '../../api/auth'
 import { currentUser } from '../../session'
 
-/** Settings and its sub-nav: Policies, Connections, Connect your chatbot, Constants, Targets, AI spend (admin-only ones hidden from others). */
+/** Settings and its sub-nav: Policies, Clients, Connections, Connect your chatbot, Constants, Targets, AI spend (admin-only ones hidden from others). */
 const { t } = useI18n()
 const sections = computed(() =>
   [
     { name: 'settings-policies', label: 'settings.policies', admin: true },
+    { name: 'settings-clients', label: 'settings.clients', admin: true },
     { name: 'settings-connections', label: 'settings.connections', admin: false },
     { name: 'settings-chatbot', label: 'settings.chatbot', admin: false },
     { name: 'settings-constants', label: 'settings.constants', admin: false },

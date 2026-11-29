@@ -32,6 +32,7 @@ export const routes: RouteRecordRaw[] = [
     redirect: () => ({ name: isAdmin(currentUser.value) ? 'settings-policies' : 'settings-constants' }),
     children: [
       { path: 'policies', name: 'settings-policies', component: () => import('./views/settings/PoliciesView.vue'), meta: { role: 'admin' } },
+      { path: 'clients', name: 'settings-clients', component: () => import('./views/settings/ClientsView.vue'), meta: { role: 'admin' } },
       { path: 'connections', name: 'settings-connections', component: () => import('./views/settings/ConnectionsView.vue') },
       { path: 'connections/consent', name: 'settings-consent', component: () => import('./views/settings/ConsentView.vue') },
       { path: 'chatbot', name: 'settings-chatbot', component: () => import('./views/settings/ChatbotView.vue') },
