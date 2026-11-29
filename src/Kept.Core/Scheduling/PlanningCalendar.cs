@@ -46,7 +46,8 @@ public static class PlanningCalendar
 
     /// <summary>
     /// The room to keep for each constant on each day it applies. Without a window, the window is that day's
-    /// working time. A day the constant is skipped on (<see cref="Constant.SkippedOn"/>) keeps no room.
+    /// working time. A day the constant is skipped on (<see cref="Constant.SkippedOn"/>) keeps no room; a day it was
+    /// moved on (<see cref="Constant.Overrides"/>) keeps exactly the room it was moved to.
     /// </summary>
     public static List<ConstantWindow> Constants(IEnumerable<Constant> constants, IEnumerable<PlanDay> days, IReadOnlyList<Interval> working, TimeZoneInfo zone)
     {
@@ -56,6 +57,13 @@ public static class PlanningCalendar
         {
             foreach (var day in dayList.Where(d => c.Days.Contains(d.Date.DayOfWeek) && d.Date != c.SkippedOn))
             {
+                if (c.OverrideOn(day.Date) is { DurationMinutes: > 0 } moved)
+                {
+                    var from = At(day.Date, moved.Start, zone);
+                    result.Add(new ConstantWindow(c.Id, from, from.AddMinutes(moved.DurationMinutes), moved.DurationMinutes));
+                    continue;
+                }
+
                 if (c.WindowStart is { } ws && c.WindowEnd is { } we && we > ws)
                 {
                     result.Add(new ConstantWindow(c.Id, At(day.Date, ws, zone), At(day.Date, we, zone), c.DurationMinutes));

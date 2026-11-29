@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129124617_ConstantSkippedOn";
+    public override string LastMigrationId => "20261129135630_ConstantOverrides";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4361,6 +4361,34 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("TeamId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .HasConstraintName("fk_constants_teams_team_id");
+
+                b.OwnsMany("Kept.Core.People.ConstantOverride", "Overrides", b1 =>
+                    {
+                        b1.Property<Guid>("ConstantId");
+
+                        b1.Property<int>("__synthesizedOrdinal")
+                            .ValueGeneratedOnAdd();
+
+                        b1.Property<DateOnly>("Date");
+
+                        b1.Property<int>("DurationMinutes");
+
+                        b1.Property<TimeOnly>("Start");
+
+                        b1.HasKey("ConstantId", "__synthesizedOrdinal");
+
+                        b1.ToTable("constants");
+
+                        b1
+                            .ToJson("overrides")
+                            .HasColumnType("jsonb");
+
+                        b1.WithOwner()
+                            .HasForeignKey("ConstantId")
+                            .HasConstraintName("fk_constants_constants_constant_id");
+                    });
+
+                b.Navigation("Overrides");
             });
 
         modelBuilder.Entity("Kept.Core.People.LoadTarget", b =>

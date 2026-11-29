@@ -37,6 +37,9 @@ public enum ReplanMode
 
     /// <summary>A trigger arrived mid-day: deadline-bound work for the rest of today only.</summary>
     Interrupt = 1,
+
+    /// <summary>"Replan week": the whole week from now on, placed afresh; only pinned blocks and work under way stay.</summary>
+    Reflow = 2,
 }
 
 /// <summary>
@@ -57,8 +60,7 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
         await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({lockKey})", ct);
 
         var inputs = await LoadAsync(userId, date, mode, ct);
-        var plan = scheduler.Plan(inputs.Request);
-        await SaveAsync(inputs, plan, ct);
+        var plan = await SaveAsync(inputs, scheduler.Plan(inputs.Request), ct);
         await tx.CommitAsync(ct);
         return new PlanOutcome(inputs, plan);
     }
@@ -193,6 +195,7 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
             Now = now,
             ReplanUntil = mode == ReplanMode.Interrupt ? todayEnd ?? now : null,
             Interrupt = mode == ReplanMode.Interrupt,
+            Reflow = mode == ReplanMode.Reflow,
             Days = days,
             WorkingTime = working,
             Events = [.. events.Select(e => new SchedEvent(e.Id, e.Start, e.End, e.Kind, e.Audience))],
@@ -222,11 +225,13 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
         };
     }
 
-    private async Task SaveAsync(PlanInputs inputs, SchedulePlan plan, CancellationToken ct)
+    /// <summary>Saves the plan and returns it with every block's saved id, new blocks included, so the views can address them.</summary>
+    private async Task<SchedulePlan> SaveAsync(PlanInputs inputs, SchedulePlan plan, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var existing = inputs.Blocks.ToDictionary(b => b.Id);
         var keep = new HashSet<Guid>();
+        var saved = new List<PlannedBlock>();
         foreach (var b in plan.Blocks)
         {
             if (b.ExistingId is { } id && existing.TryGetValue(id, out var row))
@@ -238,10 +243,11 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
                     row.PartCount = b.PartCount;
                 }
 
+                saved.Add(b);
                 continue;
             }
 
-            db.ScheduledBlocks.Add(new ScheduledBlock
+            var added = new ScheduledBlock
             {
                 OrgId = inputs.User.OrgId,
                 UserId = inputs.User.Id,
@@ -253,7 +259,9 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
                 Part = b.Part,
                 PartCount = b.PartCount,
                 PlannedAt = now,
-            });
+            };
+            db.ScheduledBlocks.Add(added);
+            saved.Add(b with { ExistingId = added.Id });
         }
 
         db.ScheduledBlocks.RemoveRange(inputs.Blocks.Where(b => !keep.Contains(b.Id)));
@@ -283,6 +291,7 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
         }
 
         await db.SaveChangesAsync(ct);
+        return plan with { Blocks = saved };
     }
 }
 

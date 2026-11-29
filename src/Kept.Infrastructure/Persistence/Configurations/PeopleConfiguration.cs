@@ -53,6 +53,7 @@ internal sealed class ConstantConfiguration : IEntityTypeConfiguration<Constant>
         });
         constant.Property(c => c.Name).HasMaxLength(100);
         constant.Property(c => c.Days).HasColumnType("integer[]");
+        constant.OwnsMany(c => c.Overrides, o => o.ToJson());
         constant.HasIndex(c => c.OwnerId);
         constant.HasIndex(c => c.TeamId);
         constant.User(c => c.OwnerId);

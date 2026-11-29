@@ -89,3 +89,28 @@ export function constantItem(over: { name?: string | null; setByManager?: boolea
 export function freeItem(start = dayAt('13:45'), end = dayAt('15:00')): CalendarItem {
   return { key: `f:${start}`, variant: 'free', start, end, source: { type: 'free', span: { start, end } } }
 }
+
+export function blockItem(over: { id?: string; title?: string; start?: string; end?: string; pinned?: boolean; partCount?: number } = {}): CalendarItem {
+  const start = over.start ?? dayAt('10:00')
+  const end = over.end ?? dayAt('11:00')
+  const id = over.id ?? 'b1'
+  return {
+    key: `b:${id}:${start}`, variant: 'focus', start, end,
+    source: {
+      type: 'block',
+      block: {
+        id, start, end, blockType: 'focus', pinned: over.pinned ?? false, part: 1, partCount: over.partCount ?? 1, recurring: null,
+        task: { id: 't1', title: over.title ?? 'Write the report', timeClass: 'flexible', horizon: 'thisWeek', rank: 50, tags: [], sources: [], targetAt: null, deadlineAt: null, context: null, effortSeconds: 3600, goalId: null },
+      },
+    },
+  }
+}
+
+export function meetingItem(url: string | null = 'https://calendar.example/e1'): CalendarItem {
+  const start = dayAt('14:00')
+  const end = dayAt('15:00')
+  return {
+    key: 'e:e1', variant: 'internal', start, end,
+    source: { type: 'event', event: { id: 'e1', title: 'Team sync', start, end, allDay: false, kind: 'meeting', fixed: true, audience: 'internal', lateness: 'lateIsOk', url } },
+  }
+}

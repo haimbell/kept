@@ -23,5 +23,12 @@
   "recurringBudgets": "תקציבי עבודה שוטפת",
   "budget": "{planned} מתוך {min}–{max}",
   "thisWeekRange": "השבוע · {range}",
-  "numberRange": "שבוע {n} · {range}"
+  "numberRange": "שבוע {n} · {range}",
+  "replanNothingToPlace": "אין עדיין משימות למקם: אפשר להוסיף אחת או לחבר מקור. הקבועים נשארים איפה ששמת אותם.",
+  "replanNoChange": "לא היה צריך להזיז כלום: השבוע כבר מסתדר.",
+  "replanMoved": "הוזזה משימה אחת | הוזזו {n} משימות",
+  "replanPlaced": "מוקמה אחת חדשה | מוקמו {n} חדשות",
+  "replanDidNotFit": "אחת לא נכנסה השבוע | {n} לא נכנסו השבוע",
+  "replanPinned": "בלוק נעוץ אחד נשאר איפה ששמת אותו. | {n} בלוקים נעוצים נשארו איפה ששמת אותם.",
+  "replanFailed": "לא הצלחנו לתכנן מחדש את השבוע. כדאי לנסות שוב."
 }

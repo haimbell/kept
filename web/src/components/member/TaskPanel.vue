@@ -208,6 +208,8 @@ function readRecap() {
         <a v-if="openSource" class="btn sm" :href="openSource.url!" target="_blank" rel="noopener noreferrer">{{ sourceButton }} ↗</a>
       </div>
       <p v-if="error" class="error s" role="alert">{{ error }}</p>
+      <!-- The page puts the block's time fields here (today/TimeEdit) when a block on the calendar opened the panel. -->
+      <slot name="schedule" />
 
       <div class="kvs">
         <div v-if="panel.sources.length" class="kv"><span class="muted">{{ t('task.source') }}</span><span class="chips end"><SourceChip v-for="(src, i) in panel.sources" :key="i" :source="src" /></span></div>

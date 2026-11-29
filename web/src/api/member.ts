@@ -152,6 +152,15 @@ export interface ConstantView {
   managerSees: ConstantVisibility
   /** The one day you skip it ("not today"), "yyyy-MM-dd", today or later; null when none. */
   skippedOn: string | null
+  /** Days, today or later, it sits somewhere else (a drag on the calendar). Start is "HH:mm:ss". */
+  moved: ConstantDay[]
+}
+
+/** One day a constant sits somewhere else: from start ("HH:mm:ss"), for durationMinutes. */
+export interface ConstantDay {
+  date: string
+  start: string
+  durationMinutes: number
 }
 
 export interface TeamConstantView {
@@ -165,7 +174,7 @@ export interface TeamConstantView {
   setBy: string | null
 }
 
-export type ConstantFields = Omit<ConstantView, 'id' | 'skippedOn'>
+export type ConstantFields = Omit<ConstantView, 'id' | 'skippedOn' | 'moved'>
 
 export interface WorkingPeriod {
   day: Weekday
@@ -204,6 +213,10 @@ export const memberApi = {
   /** Skip one of your own constants on one day (today, or up to two weeks ahead); replaces any earlier skip. */
   skipConstant: (id: string, date: string) => request<ConstantView>('POST', `/api/constants/${id}/skip`, { date }),
   unskipConstant: (id: string) => request<ConstantView>('DELETE', `/api/constants/${id}/skip`),
+  /** Move one of your own constants on one day only (today, or up to two weeks ahead); replaces that day's earlier move. */
+  moveConstantDay: (id: string, date: string, body: { start: string; durationMinutes: number }) => request<ConstantView>('PUT', `/api/constants/${id}/days/${date}`, body),
+  /** Put it back where it usually is on that day. */
+  resetConstantDay: (id: string, date: string) => request<ConstantView>('DELETE', `/api/constants/${id}/days/${date}`),
 
   workingHours: () => request<{ periods: WorkingPeriod[]; isDefault: boolean }>('GET', '/api/working-hours'),
   setWorkingHours: (periods: WorkingPeriod[]) => request<{ periods: WorkingPeriod[]; isDefault: boolean }>('PUT', '/api/working-hours', { periods }),
