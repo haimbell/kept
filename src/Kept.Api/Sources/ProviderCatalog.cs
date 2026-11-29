@@ -159,6 +159,7 @@ public sealed class ProviderCatalog : IServiceModule
                 new("Sender, subject and time of threads from clients", "שולח, נושא ושעה של שרשורים מלקוחות"),
                 new("Whether you replied, and when", "האם ענית, ומתי"),
                 new("The latest message of a client thread, only to check it needs a reply, and never stored", "ההודעה האחרונה בשרשור מלקוח, רק כדי לבדוק אם צריך לענות, ואף פעם לא נשמרת"),
+                new("When you open a task that came from a thread, the start of its latest message, shown only to you and never stored", "כשפותחים משימה שהגיעה משרשור, תחילת ההודעה האחרונה בו, מוצגת רק לך ואף פעם לא נשמרת"),
             ],
             [
                 new("Read personal or internal mail: threads without a client sender are skipped", "קורא דואר אישי או פנימי: שרשורים בלי שולח מלקוח מדולגים"),
@@ -169,12 +170,18 @@ public sealed class ProviderCatalog : IServiceModule
             new ProviderConnect("/api/connections/google/start", new Dictionary<string, string> { ["product"] = "gmail" }), "google"),
         new(Providers.SharedGmail, new("Shared inbox", "תיבה משותפת"), "inbox",
             new("Team assignment by response policy", "שיוך לצוות לפי מדיניות תגובה"),
-            [new("Sender, subject and time of threads, and whether the team replied", "שולח, נושא ושעה של שרשורים, והאם הצוות ענה")],
+            [
+                new("Sender, subject and time of threads, and whether the team replied", "שולח, נושא ושעה של שרשורים, והאם הצוות ענה"),
+                new("When the person a thread is assigned to opens it, the start of its latest message, shown only to them and never stored", "כשמי ששרשור שויך אליו פותח אותו, תחילת ההודעה האחרונה בו, מוצגת רק לו ואף פעם לא נשמרת"),
+            ],
             [new("Store message bodies", "שומר את תוכן ההודעות"), new("Send, delete or change any email", "שולח, מוחק או משנה דואר כלשהו")],
             [ReadOnly], new ProviderConnect("/api/connections/google/start", new Dictionary<string, string> { ["product"] = "sharedInbox" }), "google", Multiple: true),
         new(Providers.Twenty, new("Twenty CRM", "Twenty CRM"), "crm",
             new("Clients, account owners, tier field", "לקוחות, בעלי תיקים, שדה דרגה"),
-            [new("Companies and people, their tier and account owner", "חברות ואנשים, הדרגה ובעל התיק שלהם")],
+            [
+                new("Companies and people, their tier and account owner", "חברות ואנשים, הדרגה ובעל התיק שלהם"),
+                new("A company's record when someone opens a task about it, never stored", "הרשומה של חברה כשמישהו פותח משימה עליה, ואף פעם לא נשמרת"),
+            ],
             [new("Change anything in the CRM", "משנה משהו ב-CRM")],
             [ReadOnly], null),
         new(SignalProviders.Webhook, new("Inbound webhooks", "Webhooks נכנסים"), "webhook",
@@ -187,6 +194,7 @@ public sealed class ProviderCatalog : IServiceModule
                 new("Messages that mention you, and direct messages to you", "הודעות שמזכירות אותך, והודעות ישירות אליך"),
                 new("Whether a thread you're in still waits for your reply", "האם שרשור שאתה בו עדיין מחכה לתשובה שלך"),
                 new("The channel, sender and time of each one", "הערוץ, השולח והשעה של כל אחת"),
+                new("When you open a task that came from Slack, the message and how many replies it has, shown only to you and never stored", "כשפותחים משימה שהגיעה מ-Slack, ההודעה וכמה תשובות יש לה, מוצגות רק לך ואף פעם לא נשמרות"),
             ],
             [
                 new("Read channels you're not in", "קורא ערוצים שאינך חבר בהם"),
@@ -200,6 +208,7 @@ public sealed class ProviderCatalog : IServiceModule
                 new("Pages and comments that mention you", "דפים ותגובות שמזכירים אותך"),
                 new("Tasks assigned to you on pages, and their due dates", "משימות שהוקצו לך בדפים, ותאריכי היעד שלהן"),
                 new("The page title, space, author and time", "כותרת הדף, המרחב, הכותב והשעה"),
+                new("When you open a task from a Confluence task, its text, status and due date, shown only to you and never stored", "כשפותחים משימה שהגיעה ממשימת Confluence, הטקסט, הסטטוס ותאריך היעד שלה, מוצגים רק לך ואף פעם לא נשמרים"),
             ],
             [
                 new("Read spaces or pages you can't see", "קורא מרחבים או דפים שאין לך גישה אליהם"),
@@ -215,6 +224,7 @@ public sealed class ProviderCatalog : IServiceModule
                 new("Issues, pull requests and comments that @mention you", "Issues, בקשות משיכה ותגובות שמזכירות אותך ב-@"),
                 new("Whether each one was closed, merged or reviewed, to suggest it's done", "האם כל אחד נסגר, מוזג או נסקר, כדי להציע שזה בוצע"),
                 new("The repository, title, sender and time of each one", "המאגר, הכותרת, השולח והשעה של כל אחד"),
+                new("When you open a task from GitHub, the issue or pull request's state, labels, assignees, reviews and the start of its description, shown only to you and never stored", "כשפותחים משימה מ-GitHub, הסטטוס, התוויות, המוקצים, הסקירות ותחילת התיאור של ה-Issue או בקשת המשיכה, מוצגים רק לך ואף פעם לא נשמרים"),
             ],
             [
                 new("Read code, commits or repositories the app isn't installed on", "קורא קוד, קומיטים או מאגרים שהאפליקציה לא מותקנת בהם"),

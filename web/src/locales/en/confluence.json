@@ -4,7 +4,7 @@
   "consent": {
     "title": "Connect your Confluence",
     "reads": "Kept reads, with your own Atlassian account only: open tasks assigned to you (with their due dates), pages and comments that @mention you, replies to your comments, and new comments on pages you own.",
-    "keeps": "Kept keeps the page title, a link, who wrote it, when, and a short snippet. Never the full page.",
+    "keeps": "Kept keeps the page title, a link, who wrote it, when, and a short snippet. When you open the task, Kept shows a Confluence task's text live, only to you, and doesn't keep it. Never the full page.",
     "manager": "Your manager sees only whether Confluence is connected, never what came in.",
     "agree": "I agree, connect Confluence"
   },

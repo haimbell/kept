@@ -121,10 +121,18 @@ defineExpose({ save: week.save, template: () => team.value?.key ?? null })
             {{ t('setup.wizard.week.hoursWeek') }}
           </span>
           <button class="btn sm" type="button" :aria-label="t('setup.wizard.week.remove', { name: r.title })" @click="week.removeRow(i)">×</button>
+          <input v-model="r.note" class="note" maxlength="500" dir="auto" :aria-label="t('setup.wizard.week.recurringNote')" :placeholder="t('setup.wizard.week.recurringNote')" />
         </div>
         <div class="rr add">
           <button class="link" type="button" :disabled="form.recurring.length >= 10" @click="week.addRow"><Icon name="plus" /> {{ t('setup.wizard.week.addAnother') }}</button>
         </div>
+        <fieldset v-if="team?.recurring.length" class="sug" data-recurring-suggestions>
+          <legend class="s">{{ t('setup.wizard.week.recurringSuggested', { team: team.name }) }}</legend>
+          <label v-for="r in team.recurring" :key="r.title" class="chk">
+            <input type="checkbox" :checked="week.ticked(r.title)" :disabled="!week.ticked(r.title) && form.recurring.length >= 10" @change="week.toggleSuggestion(r)" />
+            <span><b>{{ r.title }}</b> · <span class="s">{{ t('setup.wizard.week.recurringRange', { min: r.minHours, max: r.maxHours }) }}</span><span v-if="r.note" class="s d"> {{ r.note }}</span></span>
+          </label>
+        </fieldset>
       </div>
       <small v-if="errors.recurring" class="error">{{ errors.recurring[0] }}</small>
     </div>
@@ -174,6 +182,9 @@ defineExpose({ save: week.save, template: () => team.value?.key ?? null })
 .resp { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .rr { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-block: 10px; padding-inline: 14px; border-block-start: 1px solid var(--line-soft); }
 .rr:first-child { border-block-start: 0; }
+.rr .note { flex: 1 1 100%; min-inline-size: 0; block-size: 30px; border: 1px solid var(--line-2); border-radius: 6px; padding-inline: 10px; font: inherit; font-size: 13px; }
+.sug { border: 0; margin: 0; padding-block: 10px; padding-inline: 14px; border-block-start: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 6px; }
+.sug .d { display: block; color: var(--muted); }
 .rr .n { flex: 1 1 200px; min-inline-size: 0; block-size: 34px; border: 1px solid var(--line-2); border-radius: 6px; padding-inline: 10px; font: inherit; font-weight: 500; }
 .rng { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); font-weight: 400; }
 .rng input { inline-size: 56px; block-size: 32px; border: 1px solid var(--line-2); border-radius: 6px; text-align: center; font: inherit; font-size: 13px; }

@@ -52,6 +52,8 @@ internal sealed class ConstantConfiguration : IEntityTypeConfiguration<Constant>
             t.HasCheckConstraint("ck_constants_window", "(window_start IS NULL) = (window_end IS NULL) AND (window_start IS NULL OR window_end > window_start)");
         });
         constant.Property(c => c.Name).HasMaxLength(100);
+        constant.Property(c => c.Note).HasMaxLength(500);
+        constant.Property(c => c.Link).HasMaxLength(2000);
         constant.Property(c => c.Days).HasColumnType("integer[]");
         constant.HasIndex(c => c.OwnerId);
         constant.HasIndex(c => c.TeamId);

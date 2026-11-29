@@ -39,6 +39,13 @@ public interface IGitHubClient
     /// <summary>One issue or pull request (with merged and requested reviewers for a PR); null when it is gone or hidden.</summary>
     Task<GitHubIssue?> IssueAsync(string accessToken, string repo, int number, CancellationToken ct);
 
+    /// <summary>
+    /// A pull request's reviews, oldest first (<c>GET /repos/{repo}/pulls/{n}/reviews</c>): for the task panel's review
+    /// state. Read live when the person opens the task; never stored.
+    /// </summary>
+    Task<IReadOnlyList<GitHubReview>> ReviewsAsync(string accessToken, string repo, int number, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<GitHubReview>>([]);
+
     /// <summary>Issue (and PR conversation) comments since an instant, oldest first.</summary>
     Task<IReadOnlyList<GitHubComment>> CommentsAsync(string accessToken, string repo, int number, DateTimeOffset since, CancellationToken ct);
 }
@@ -73,13 +80,17 @@ public sealed record GitHubIssue(
     IReadOnlyList<GitHubUser> Assignees,
     IReadOnlyList<GitHubUser> RequestedReviewers,
     string? Body,
-    GitHubUser? ClosedBy = null)
+    GitHubUser? ClosedBy = null,
+    IReadOnlyList<string>? Labels = null)
 {
     /// <summary>"owner/repo#42": the thread every signal about it shares.</summary>
     public string Thread => GitHubIds.Thread(Repo, Number);
 
     public bool Merged => MergedAt is not null;
 }
+
+/// <summary>A submitted review. State: APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED.</summary>
+public sealed record GitHubReview(GitHubUser? Author, string State, DateTimeOffset? SubmittedAt);
 
 public sealed record GitHubComment(long Id, string Url, GitHubUser? Author, string? Body, DateTimeOffset CreatedAt);
 

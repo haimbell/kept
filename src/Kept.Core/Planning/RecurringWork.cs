@@ -22,6 +22,13 @@ public sealed class RecurringWork : IOrgScoped
     public int MinBlockMinutes { get; set; } = 30;
     public bool Active { get; set; } = true;
     public List<string> Tags { get; set; } = [];
+
+    /// <summary>What it is for, in the owner's words ("call the three accounts renewing this quarter"). Optional.</summary>
+    public string? Note { get; set; }
+
+    /// <summary>Where the work lives (a CRM view, a doc, a board). Optional, http(s) only.</summary>
+    public string? Link { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 }
 

@@ -87,6 +87,91 @@ export interface TaskPanel {
   canEdit: boolean
   /** An AI provider is set up, so a recap can be built on request. */
   recapAvailable: boolean
+  /** The client it is about: from the CRM record it links to, else its sender's company. */
+  client?: TaskClient | null
+  /** Every place it lives, once each (thread, issue, PR, CRM record, link). */
+  links?: TaskLink[]
+  /** Who sent it, asked for it, does it, waits on it. */
+  people?: TaskPerson[]
+  /** Yours, with a source Kept can read live: GET /details has something to show. */
+  detailsAvailable?: boolean
+}
+
+export type TierSource = 'none' | 'rule' | 'crm' | 'kept'
+
+export interface TaskClient {
+  name: string
+  domain: string | null
+  tier: string | null
+  tierSource: TierSource
+  ownerName: string | null
+  /** The latest email from this client Kept saw; null when none. */
+  lastContactAt: string | null
+  /** The record in the CRM. */
+  url: string | null
+  contact: string | null
+}
+
+export interface TaskLink {
+  /** Picks the icon: gmail, slack, github, jira, twenty, confluence, webhook, link… */
+  provider: string
+  label: string
+  url: string
+}
+
+export type PersonRole = 'from' | 'requester' | 'assignee' | 'waiting' | 'owner'
+
+export interface TaskPerson {
+  role: PersonRole
+  name: string
+  detail: string | null
+}
+
+/** live: read just now; stored: what Kept keeps (no live reader or no token); failed: the live read failed. */
+export type SourceStatus = 'live' | 'stored' | 'failed'
+export type SourceKind = 'email' | 'message' | 'issue' | 'pullRequest' | 'page' | 'task' | 'company' | 'ticket' | 'link'
+
+/** One source item, as GET /api/tasks/{id}/details reads it. Outside text: shown as text, never as HTML. */
+export interface SourceContent {
+  provider: string
+  kind: SourceKind
+  status: SourceStatus
+  title: string | null
+  state: string | null
+  from: string | null
+  at: string | null
+  text: string | null
+  url: string | null
+  channel: string | null
+  labels: string[] | null
+  assignees: string[] | null
+  review: 'approved' | 'changesRequested' | 'commented' | 'waiting' | null
+  reviewers: string[] | null
+  replies: number | null
+  fields: { label: string; value: string }[] | null
+}
+
+export interface TaskDetails {
+  taskId: string
+  readAt: string
+  sources: SourceContent[]
+}
+
+/** Your recurring work: its weekly budget, and what it is for. */
+export interface RecurringView {
+  id: string
+  title: string
+  cadence: 'weekly' | 'monthly'
+  minMinutes: number
+  targetMinutes: number
+  maxMinutes: number
+  note: string | null
+  link: string | null
+}
+
+export interface ItemDetails {
+  note: string | null
+  link: string | null
 }
 
 export interface MoveRequest {
@@ -152,6 +237,9 @@ export interface ConstantView {
   managerSees: ConstantVisibility
   /** The one day you skip it ("not today"), "yyyy-MM-dd", today or later; null when none. */
   skippedOn: string | null
+  /** What it is for, and a link that goes with it. Set with setConstantDetails. */
+  note?: string | null
+  link?: string | null
 }
 
 export interface TeamConstantView {
@@ -163,9 +251,11 @@ export interface TeamConstantView {
   windowEnd: string | null
   team: string
   setBy: string | null
+  note?: string | null
+  link?: string | null
 }
 
-export type ConstantFields = Omit<ConstantView, 'id' | 'skippedOn'>
+export type ConstantFields = Omit<ConstantView, 'id' | 'skippedOn' | 'note' | 'link'>
 
 export interface WorkingPeriod {
   day: Weekday
@@ -182,6 +272,11 @@ export interface ContextView {
 
 export const memberApi = {
   panel: (id: string) => request<TaskPanel>('GET', `/api/tasks/${id}/panel`),
+  details: (id: string) => request<TaskDetails>('GET', `/api/tasks/${id}/details`),
+  recurring: () => request<RecurringView[]>('GET', '/api/recurring'),
+  setRecurringDetails: (id: string, body: ItemDetails) => request<RecurringView>('PUT', `/api/recurring/${id}/details`, body),
+  removeRecurring: (id: string) => request<void>('DELETE', `/api/recurring/${id}`),
+  setConstantDetails: (id: string, body: ItemDetails) => request<ConstantView>('PUT', `/api/constants/${id}/details`, body),
   start: (id: string) => request<{ startedAt: string }>('POST', `/api/tasks/${id}/start`),
   done: (id: string) => request<Task>('POST', `/api/tasks/${id}/done`),
   notDone: (id: string) => request<Task>('POST', `/api/tasks/${id}/not-done`),

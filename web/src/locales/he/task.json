@@ -111,5 +111,64 @@
     "promised": "הובטח:",
     "open": "פתוח:"
   },
-  "recapHint": "תקציר קצר מהמקורות העדכניים, נבנה כשמבקשים ולא נשמר."
+  "recapHint": "תקציר קצר מהמקורות העדכניים, נבנה כשמבקשים ולא נשמר.",
+  "details": {
+    "what": "מה",
+    "whatLoading": "קורא את זה מ-{source}…",
+    "whatStored": "מה ש-Kept שומר. לשאר, פתחו ב-{source}.",
+    "whatFailed": "לא הצלחנו לטעון מ-{source}. פתחו את זה שם.",
+    "openIn": "פתיחה ב-{source}",
+    "from": "מאת {who}",
+    "replies": "אין תשובות | תשובה אחת | {count} תשובות",
+    "labels": "תוויות",
+    "assignees": "מוקצה ל",
+    "reviewers": "סקירה התבקשה מ",
+    "state": {
+      "open": "פתוח",
+      "closed": "סגור",
+      "merged": "מוזג",
+      "replied": "נענה",
+      "resolved": "בוצע במקור",
+      "complete": "הושלם",
+      "In progress": "בתהליך"
+    },
+    "review": {
+      "approved": "אושר",
+      "changesRequested": "התבקשו שינויים",
+      "commented": "נסקר עם הערות",
+      "waiting": "מחכה לסקירה"
+    },
+    "fields": {
+      "domain": "אתר",
+      "employees": "עובדים",
+      "city": "עיר",
+      "country": "מדינה",
+      "arr": "הכנסה שנתית",
+      "linkedin": "LinkedIn",
+      "due": "יעד"
+    },
+    "client": "לקוח",
+    "tier": "דרגה",
+    "tierFrom": {
+      "crm": "מה-CRM",
+      "kept": "נבחרה ב-Kept",
+      "rule": "מכלל דומיין",
+      "none": ""
+    },
+    "accountOwner": "בעל/ת התיק",
+    "lastContact": "האימייל האחרון מהם",
+    "contact": "איש קשר",
+    "openInCrm": "פתיחה ב-Twenty",
+    "links": "קישורים",
+    "people": "אנשים",
+    "role": {
+      "from": "מאת",
+      "requester": "ביקש/ה",
+      "assignee": "מוקצה ל",
+      "waiting": "מחכה לך",
+      "owner": "בעל/ת התיק"
+    },
+    "notes": "הערות",
+    "nothingYet": "אין ל-Kept על המשימה הזו יותר מהכותרת. הוסיפו הערות, או פתחו את המקום שממנו הגיעה."
+  }
 }

@@ -32,7 +32,9 @@ public sealed record TaskPanelDto(
     DateTimeOffset? TargetAt, DateTimeOffset? DeadlineAt, DateTimeOffset? WindowEnd, CommitmentRefDto? Commitment,
     int? EffortSeconds, int? ManagerEffortSeconds, int? HintEffortSeconds, int EffectiveEffortSeconds, int RemainingMinutes,
     int MinBlockMinutes, bool Splittable, string? Context, IReadOnlyList<SpanDto> Planned, WhyDto? Why, IReadOnlyList<HistoryDto> History,
-    DateTimeOffset? StartedAt, bool Mine, bool CanEdit, bool RecapAvailable);
+    DateTimeOffset? StartedAt, bool Mine, bool CanEdit, bool RecapAvailable,
+    Kept.Api.Tasks.Details.TaskClientDto? Client = null, IReadOnlyList<Kept.Api.Tasks.Details.TaskLinkDto>? Links = null,
+    IReadOnlyList<Kept.Api.Tasks.Details.TaskPersonDto>? People = null, bool DetailsAvailable = false);
 
 public sealed record MoveRequest(DateTimeOffset Start, int? Minutes = null, string? ReasonCode = null, string? Note = null);
 
@@ -51,11 +53,22 @@ public sealed class TaskActionsModule : IEndpointModule
     {
         var tasks = app.MapGroup("/api/tasks/{id:guid}").RequireAuthorization();
 
-        tasks.MapGet("/panel", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
+        tasks.MapGet("/panel", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, Kept.Api.Tasks.Details.TaskDetailsService details,
+            TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
             var item = await me.FindVisibleTaskAsync(db, id);
-            return item is null ? Results.NotFound() : Results.Ok(await PanelAsync(me, item, db, clock.GetUtcNow(), ct));
+            if (item is null)
+            {
+                return Results.NotFound();
+            }
+
+            // Client, links and people come from what Kept keeps; the live "What" is GET .../details.
+            var extras = await details.ExtrasAsync(me, item, ct);
+            return Results.Ok(await PanelAsync(me, item, db, clock.GetUtcNow(), ct) with
+            {
+                Client = extras.Client, Links = extras.Links, People = extras.People, DetailsAvailable = extras.DetailsAvailable,
+            });
         });
 
         tasks.MapPost("/start", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>

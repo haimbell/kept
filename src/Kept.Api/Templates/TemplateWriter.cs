@@ -53,12 +53,15 @@ public static class TemplateWriter
         target.Note = note;
     }
 
-    /// <summary>Adds the recurring work the person doesn't have yet (same title, any case); what they have stays as they set it.</summary>
-    public static async Task RecurringAsync(KeptDbContext db, Guid orgId, Guid ownerId, IEnumerable<RecurringTemplate> recurring, string language, CancellationToken ct)
+    /// <summary>
+    /// Adds the recurring work the person doesn't have yet (same title, any case), with its note; what they have stays as
+    /// they set it. Work that needs the CRM (client check-ins) is left out without one: it would be an empty box.
+    /// </summary>
+    public static async Task RecurringAsync(KeptDbContext db, Guid orgId, Guid ownerId, IEnumerable<RecurringTemplate> recurring, string language, bool crm, CancellationToken ct)
     {
         var titles = (await db.RecurringWork.Where(r => r.OwnerId == ownerId && r.Active).Select(r => r.Title).ToListAsync(ct))
             .ToHashSet(StringComparer.CurrentCultureIgnoreCase);
-        foreach (var r in recurring)
+        foreach (var r in recurring.Where(r => crm || !r.NeedsCrm))
         {
             var title = r.Title.In(language);
             if (!titles.Add(title))
@@ -71,10 +74,14 @@ public static class TemplateWriter
             db.RecurringWork.Add(new RecurringWork
             {
                 OrgId = orgId, OwnerId = ownerId, Title = title, Cadence = Cadence.Weekly,
-                MinMinutes = min, TargetMinutes = (min + max) / 2, MaxMinutes = max,
+                MinMinutes = min, TargetMinutes = (min + max) / 2, MaxMinutes = max, Note = r.Note.In(language),
             });
         }
     }
+
+    /// <summary>A CRM is connected (Twenty now): client work can name real clients.</summary>
+    public static Task<bool> CrmConnectedAsync(KeptDbContext db, CancellationToken ct) =>
+        db.Connections.AsNoTracking().AnyAsync(c => c.Provider == Providers.Twenty && c.Status != Kept.Core.Integrations.ConnectionStatus.Disconnected, ct);
 
     /// <summary>
     /// The person's working days in the order their week runs: their saved hours, else the company week (which

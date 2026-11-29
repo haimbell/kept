@@ -31,7 +31,7 @@ public sealed class UiApiTests(KeptApiFactory factory) : IClassFixture<KeptApiFa
         var gmail = Provider(catalog, "gmail");
         Assert.Equal(("Gmail", "email", "user", true), (gmail.GetProperty("name").GetProperty("en").GetString(), gmail.GetProperty("icon").GetString(),
             gmail.GetProperty("scope").GetString(), gmail.GetProperty("needsConsent").GetBoolean()));
-        Assert.Equal(3, gmail.GetProperty("reads").GetArrayLength());
+        Assert.Equal(4, gmail.GetProperty("reads").GetArrayLength());
         Assert.False(string.IsNullOrEmpty(gmail.GetProperty("reads")[0].GetProperty("he").GetString()));
         Assert.Equal(3, gmail.GetProperty("never").GetArrayLength());
         Assert.Equal("/api/connections/google/start", gmail.GetProperty("connect").GetProperty("path").GetString());

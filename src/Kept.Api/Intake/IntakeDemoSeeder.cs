@@ -49,7 +49,7 @@ public sealed class IntakeDemoSeeder(TimeProvider clock) : IDemoSeeder
         var reply = await db.WorkItems.SingleAsync(i => i.Title == "Reply to Lina · Brightpath", ct);
         var report = await db.WorkItems.SingleAsync(i => i.Title == "Q1 partner report draft", ct);
 
-        IncomingSignal Gmail(string id, string title, string from, string email, int minutesAgo) => new()
+        IncomingSignal Gmail(string id, string title, string from, string email, int minutesAgo, string? snippet = null) => new()
         {
             OrgId = demo.Org.Id,
             UserId = maya.Id,
@@ -62,7 +62,7 @@ public sealed class IntakeDemoSeeder(TimeProvider clock) : IDemoSeeder
             Title = title,
             ActorName = from,
             ActorKey = email,
-            Snippet = $"{from} · {title}",
+            Snippet = snippet ?? $"{from} · {title}",
             OccurredAt = Ago(minutesAgo + 1),
             ReceivedAt = Ago(minutesAgo),
             DecidedAt = Ago(minutesAgo),
@@ -72,7 +72,8 @@ public sealed class IntakeDemoSeeder(TimeProvider clock) : IDemoSeeder
             db.WorkItemSources.Add(new WorkItemSource { OrgId = demo.Org.Id, WorkItemId = work.Id, SignalId = s.Id, Provider = s.Provider, ExternalId = s.ExternalId, ThreadId = s.ThreadId, Url = s.Url, Title = s.Title });
 
         // 1. Lina's question: the key-account policy owns it, and it was already on Maya's plan.
-        var lina = Gmail("demo-brightpath-pricing", "Question about the new pricing tiers", "Lina Park", "lina.park@brightpath.example", 95);
+        var lina = Gmail("demo-brightpath-pricing", "Question about the new pricing tiers", "Lina Park", "lina.park@brightpath.example", 95,
+            "Hi Maya, we saw the new pricing page. Does the Growth tier still include SSO, or would we need Enterprise for that? We're 42 seats today and planning for 60 by summer.");
         lina.ActionTitle = "Reply to Lina · Brightpath";
         lina.Outcome = IntakeOutcome.Linked;
         lina.DecidedBy = IntakeDecider.Policy;
@@ -83,7 +84,8 @@ public sealed class IntakeDemoSeeder(TimeProvider clock) : IDemoSeeder
         Source(reply, lina);
 
         // 2. Adèle asks for the seat count: new work, sized by the intake agent.
-        var adele = Gmail("demo-brightpath-seats", "Seat count before the renewal", "Adèle Martin", "adele.martin@brightpath.example", 50);
+        var adele = Gmail("demo-brightpath-seats", "Seat count before the renewal", "Adèle Martin", "adele.martin@brightpath.example", 50,
+            "Before we sign the renewal, can you confirm the final seat count on our side? Finance needs it by Friday to raise the PO.");
         adele.ActionTitle = "Confirm the seat count with Adèle · Brightpath";
         adele.DueAt = demo.At(4, "16:00");
         var seats = new WorkItem
@@ -114,7 +116,8 @@ public sealed class IntakeDemoSeeder(TimeProvider clock) : IDemoSeeder
         db.PlanEvents.Add(new PlanEvent { OrgId = demo.Org.Id, WorkItemId = seats.Id, UserId = maya.Id, Kind = PlanEventKind.Created, Reason = "Intake: " + adele.Reason, At = adele.ReceivedAt });
 
         // 3. Oren's numbers belong to the report she already has: linked, no second task.
-        var oren = Gmail("demo-partner-numbers", "Partner numbers for the Q1 report", "Oren Bar", "oren@halden.example", 30);
+        var oren = Gmail("demo-partner-numbers", "Partner numbers for the Q1 report", "Oren Bar", "oren@halden.example", 30,
+            "Attached the partner numbers for Q1: new logos, churn and the referral split. The EMEA line is still an estimate until Tuesday.");
         oren.Kind = SignalKind.ActionItem;
         oren.Outcome = IntakeOutcome.Linked;
         oren.DecidedBy = IntakeDecider.Ai;

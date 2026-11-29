@@ -2,13 +2,14 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../../api/http'
-import { memberApi, type HistoryEntry, type TaskPanel } from '../../api/member'
+import { memberApi, type HistoryEntry, type SourceContent, type TaskPanel } from '../../api/member'
 import { formatEffort } from '../../lib/effort'
 import { formatSlot } from '../../lib/moveSlots'
 import { speak } from '../../lib/readAloud'
 import { formatMinutes, formatTime, todayIn } from '../../lib/time'
 import Icon from '../Icon.vue'
 import SourceChip from '../SourceChip.vue'
+import TaskDetailSections from './TaskDetailSections.vue'
 
 /**
  * The block panel (design: Block): what the task is, where it came from, why it sits here and what happened to it,
@@ -31,7 +32,28 @@ async function load() {
   } catch {
     failed.value = true
   }
+  if (panel.value?.id === props.taskId) void loadDetails(props.taskId)
 }
+
+// What the sources say: read live for the owner on open (the server caches it briefly and keeps none of it).
+const details = ref<SourceContent[] | null>(null)
+const detailsLoading = ref(false)
+async function loadDetails(id: string) {
+  if (!panel.value?.mine || !panel.value.detailsAvailable) {
+    details.value = null
+    return
+  }
+  detailsLoading.value = true
+  try {
+    const read = await memberApi.details(id)
+    if (id === props.taskId) details.value = read.sources
+  } catch {
+    if (id === props.taskId) details.value = null
+  } finally {
+    detailsLoading.value = false
+  }
+}
+watch(() => props.taskId, () => (details.value = null))
 watch(() => props.taskId, load, { immediate: true })
 defineExpose({ reload: load })
 
@@ -208,6 +230,8 @@ function readRecap() {
         <a v-if="openSource" class="btn sm" :href="openSource.url!" target="_blank" rel="noopener noreferrer">{{ sourceButton }} ↗</a>
       </div>
       <p v-if="error" class="error s" role="alert">{{ error }}</p>
+
+      <TaskDetailSections :panel="panel" :sources="details" :loading="detailsLoading" :time-zone="timeZone" />
 
       <div class="kvs">
         <div v-if="panel.sources.length" class="kv"><span class="muted">{{ t('task.source') }}</span><span class="chips end"><SourceChip v-for="(src, i) in panel.sources" :key="i" :source="src" /></span></div>

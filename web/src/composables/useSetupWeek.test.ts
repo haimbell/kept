@@ -54,12 +54,15 @@ describe('Your team & week', () => {
     expect(w.teams.value.map((t) => t.key)).toEqual(['support', 'engineering'])
   })
 
-  it('picking a template pre-fills the recurring work and ticks its constants', async () => {
+  it('picking a template offers its recurring work to tick (adding none by itself) and ticks its constants', async () => {
     const w = useSetupWeek({ admin: true })
     await w.load()
     w.pick('support')
-    expect(w.form.recurring.map((r) => r.title)).toEqual(['Ticket queue', 'Payroll'])
+    expect(w.form.recurring.map((r) => r.title)).toEqual(['Payroll'])
     expect(w.kept.value).toEqual({ standup: true, lunch: true, handover: true })
+    w.toggleSuggestion(support.recurring[0]!)
+    expect(w.ticked('ticket queue')).toBe(true)
+    expect(w.form.recurring.map((r) => r.title)).toEqual(['Payroll', 'Ticket queue'])
 
     w.pick(null)
     expect(w.form.recurring.map((r) => r.title)).toEqual(['Payroll'])
@@ -70,11 +73,12 @@ describe('Your team & week', () => {
     const w = useSetupWeek({ admin: true })
     await w.load()
     w.pick('support')
+    w.toggleSuggestion(support.recurring[0]!)
     expect(w.teamName.value).toBe('Support')
     w.kept.value.handover = false
 
     expect(await w.save()).toBe(true)
-    expect(setupApi.saveWeek).toHaveBeenCalledWith(expect.objectContaining({ days: ['sunday', 'monday'], recurring: [support.recurring[0], week.recurring[0]] }))
+    expect(setupApi.saveWeek).toHaveBeenCalledWith(expect.objectContaining({ days: ['sunday', 'monday'], recurring: [week.recurring[0], { ...support.recurring[0], note: null }] }))
     expect(setupApi.saveTeam).toHaveBeenCalledWith({ template: 'support', name: 'Support', policies: true })
     // The organisation's own range is left alone.
     expect(templatesApi.applyTeam).not.toHaveBeenCalled()

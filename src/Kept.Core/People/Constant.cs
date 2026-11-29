@@ -41,6 +41,12 @@ public sealed class Constant : IOrgScoped
 
     public ConstantVisibility ManagerSees { get; set; } = ConstantVisibility.Unnamed;
 
+    /// <summary>What it is for, in the owner's words. Only the owner sees it (a team constant's, its team).</summary>
+    public string? Note { get; set; }
+
+    /// <summary>A link that goes with it (the gym's timetable, the team lunch doc). Optional, http(s) only.</summary>
+    public string? Link { get; set; }
+
     /// <summary>
     /// One day the owner skips it ("not today"): no room is kept that day. A single date, not a list, so skipping
     /// never builds up a history; skipping another day replaces it. Personal constants only: a team constant is

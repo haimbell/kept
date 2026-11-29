@@ -111,5 +111,64 @@
     "promised": "Promised:",
     "open": "Open:"
   },
-  "recapHint": "A short brief from the live sources, built when you ask and not kept."
+  "recapHint": "A short brief from the live sources, built when you ask and not kept.",
+  "details": {
+    "what": "What",
+    "whatLoading": "Reading it from {source}…",
+    "whatStored": "What Kept keeps. Open it in {source} for the rest.",
+    "whatFailed": "Couldn't load from {source}. Open it there.",
+    "openIn": "Open in {source}",
+    "from": "From {who}",
+    "replies": "no replies | 1 reply | {count} replies",
+    "labels": "Labels",
+    "assignees": "Assigned to",
+    "reviewers": "Review asked of",
+    "state": {
+      "open": "Open",
+      "closed": "Closed",
+      "merged": "Merged",
+      "replied": "Replied",
+      "resolved": "Done in the source",
+      "complete": "Complete",
+      "In progress": "In progress"
+    },
+    "review": {
+      "approved": "Approved",
+      "changesRequested": "Changes requested",
+      "commented": "Reviewed with comments",
+      "waiting": "Waiting for review"
+    },
+    "fields": {
+      "domain": "Website",
+      "employees": "Employees",
+      "city": "City",
+      "country": "Country",
+      "arr": "Annual revenue",
+      "linkedin": "LinkedIn",
+      "due": "Due"
+    },
+    "client": "Client",
+    "tier": "Tier",
+    "tierFrom": {
+      "crm": "from the CRM",
+      "kept": "chosen in Kept",
+      "rule": "from a domain rule",
+      "none": ""
+    },
+    "accountOwner": "Account owner",
+    "lastContact": "Last email from them",
+    "contact": "Contact",
+    "openInCrm": "Open in Twenty",
+    "links": "Links",
+    "people": "People",
+    "role": {
+      "from": "From",
+      "requester": "Asked by",
+      "assignee": "Assigned to",
+      "waiting": "Waiting on you",
+      "owner": "Account owner"
+    },
+    "notes": "Notes",
+    "nothingYet": "Kept has nothing more on this task than its title. Add notes, or open where it came from."
+  }
 }

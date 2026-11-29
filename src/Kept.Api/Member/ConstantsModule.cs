@@ -12,13 +12,15 @@ namespace Kept.Api.Member;
 /// One of your own constants. Deliberately no timestamps: nobody can tell when it was set or changed.
 /// <see cref="SkippedOn"/> is the one day you skip it, today or later (an earlier one is no longer reported).
 /// </summary>
-public sealed record ConstantDto(Guid Id, string Name, IReadOnlyList<DayOfWeek> Days, int DurationMinutes, TimeOnly? WindowStart, TimeOnly? WindowEnd, ConstantVisibility ManagerSees, DateOnly? SkippedOn);
+public sealed record ConstantDto(Guid Id, string Name, IReadOnlyList<DayOfWeek> Days, int DurationMinutes, TimeOnly? WindowStart, TimeOnly? WindowEnd, ConstantVisibility ManagerSees, DateOnly? SkippedOn,
+    string? Note = null, string? Link = null);
 
 /// <summary>The day to skip a constant on.</summary>
 public sealed record SkipRequest(DateOnly Date);
 
 /// <summary>A known constant a manager set for one of your teams.</summary>
-public sealed record TeamConstantDto(Guid Id, string Name, IReadOnlyList<DayOfWeek> Days, int DurationMinutes, TimeOnly? WindowStart, TimeOnly? WindowEnd, string Team, string? SetBy);
+public sealed record TeamConstantDto(Guid Id, string Name, IReadOnlyList<DayOfWeek> Days, int DurationMinutes, TimeOnly? WindowStart, TimeOnly? WindowEnd, string Team, string? SetBy,
+    string? Note = null, string? Link = null);
 
 public sealed record ConstantsDto(IReadOnlyList<ConstantDto> Mine, IReadOnlyList<TeamConstantDto> Team);
 
@@ -59,7 +61,7 @@ public sealed class ConstantsModule : IEndpointModule
                 {
                     var team = teams.First(t => t.Id == c.TeamId);
                     return new TeamConstantDto(c.Id, c.Name, c.Days, c.DurationMinutes, c.WindowStart, c.WindowEnd, team.Name,
-                        team.ManagerId is { } m ? managers.GetValueOrDefault(m) : null);
+                        team.ManagerId is { } m ? managers.GetValueOrDefault(m) : null, c.Note, c.Link);
                 })]));
         });
 
@@ -99,6 +101,26 @@ public sealed class ConstantsModule : IEndpointModule
             }
 
             Apply(constant, request);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(Dto(constant, me.Today(clock)));
+        });
+
+        // What it is for: a short note and a link. Its own call, so editing the time never clears them.
+        group.MapPut("/{id:guid}/details", async (Guid id, ItemDetailsRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
+        {
+            if (ItemDetails.Validate(request) is { Count: > 0 } errors)
+            {
+                return Results.ValidationProblem(errors);
+            }
+
+            var me = await Actor.LoadAsync(principal, users, db);
+            var constant = await db.Constants.SingleOrDefaultAsync(c => c.Id == id && c.OwnerId == me.Id, ct);
+            if (constant is null)
+            {
+                return Results.NotFound();
+            }
+
+            (constant.Note, constant.Link) = ItemDetails.Clean(request);
             await db.SaveChangesAsync(ct);
             return Results.Ok(Dto(constant, me.Today(clock)));
         });
@@ -147,7 +169,7 @@ public sealed class ConstantsModule : IEndpointModule
     }
 
     internal static ConstantDto Dto(Constant c, DateOnly today) =>
-        new(c.Id, c.Name, c.Days, c.DurationMinutes, c.WindowStart, c.WindowEnd, c.ManagerSees, c.SkippedOn >= today ? c.SkippedOn : null);
+        new(c.Id, c.Name, c.Days, c.DurationMinutes, c.WindowStart, c.WindowEnd, c.ManagerSees, c.SkippedOn >= today ? c.SkippedOn : null, c.Note, c.Link);
 
     private static void Apply(Constant c, ConstantFields f)
     {

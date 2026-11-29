@@ -46,12 +46,13 @@ public sealed class TemplatesModule : IEndpointModule
             var me = await Actor.LoadAsync(p, users, db);
             var language = await LanguageAsync(db, me, lang, ct);
             var week = await TemplateWriter.WorkDaysAsync(db, me.Id, ct);
+            var crm = await TemplateWriter.CrmConnectedAsync(db, ct);
             var applied = (await db.ResponsePolicies.AsNoTracking().Where(x => x.TemplateKey != null).Select(x => x.TemplateKey!).ToListAsync(ct)).ToHashSet();
             return Results.Ok(new TemplatesDto(
                 [.. TemplateCatalog.Policies.Select(t => new PolicyTemplateDto(t.Key, t.Name.In(language), t.Description.In(language), t.For(language), applied.Contains(t.Key)))],
                 [.. TemplateCatalog.Teams.Select(t => new TeamTemplateDto(
                     t.Key, t.Name.In(language), t.Description.In(language), t.TargetMin, t.TargetMax, t.TargetNote.In(language),
-                    [.. t.Recurring.Select(r => new RecurringRange(r.Title.In(language), r.MinHours, r.MaxHours))],
+                    [.. t.Recurring.Where(r => crm || !r.NeedsCrm).Select(r => new RecurringRange(r.Title.In(language), r.MinHours, r.MaxHours, r.Note.In(language)))],
                     [.. t.Constants.Select(k => ConstantDto(TemplateCatalog.Constant(k)!, language, week))],
                     t.Policies))],
                 [.. TemplateCatalog.GenericConstants.Select(k => ConstantDto(TemplateCatalog.Constant(k)!, language, week))]));
@@ -89,7 +90,7 @@ public sealed class TemplatesModule : IEndpointModule
             await TemplateWriter.RangeAsync(db, me.OrgId, request.TeamId, template.TargetMin, template.TargetMax, template.TargetNote.In(language), ct);
             if (request.Recurring)
             {
-                await TemplateWriter.RecurringAsync(db, me.OrgId, me.Id, template.Recurring, language, ct);
+                await TemplateWriter.RecurringAsync(db, me.OrgId, me.Id, template.Recurring, language, await TemplateWriter.CrmConnectedAsync(db, ct), ct);
             }
 
             if (request.Policies && me.IsAdmin)
