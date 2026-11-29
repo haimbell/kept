@@ -3,12 +3,16 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../../api/http'
 import ConstantEditor, { type ConstantForm } from '../../components/member/ConstantEditor.vue'
+import { templateForTeam, templatesApi, type ConstantTemplate, type TeamTemplate } from '../../api/templates'
+import ConstantSuggestions from '../../components/templates/ConstantSuggestions.vue'
+import { currentUser } from '../../session'
 import { memberApi, weekdays, type ConstantFields, type ConstantView, type ConstantVisibility, type TeamConstantView, type Weekday } from '../../api/member'
 
 /**
  * Constants (design: Constants): time you keep for yourself. Kept keeps room and plans around it, never says when
  * or how long to take it, and records nothing about when one was set or changed. You choose what your manager
- * sees; known constants set for your team are listed read-only.
+ * sees; known constants set for your team are listed read-only. Suggestions (everyone's, and the usual ones for your
+ * team's kind of work) add one in a tap; they only ever offer.
  */
 const { t, locale } = useI18n()
 const mine = ref<ConstantView[]>([])
@@ -30,6 +34,41 @@ async function load() {
   }
 }
 onMounted(load)
+
+// ---- Suggestions ----
+const suggestions = ref<ConstantTemplate[]>([])
+const teamTemplates = ref<TeamTemplate[]>([])
+const suggesting = ref<string | null>(null)
+onMounted(async () => {
+  try {
+    const catalog = await templatesApi.list(locale.value)
+    suggestions.value = catalog.constants
+    teamTemplates.value = catalog.teams
+  } catch {
+    // Suggestions are a convenience; the screen works without them.
+  }
+})
+/** For each of my teams that looks like a known kind of team: its suggestions not already in the everyone row. */
+const teamSuggestions = computed(() =>
+  (currentUser.value?.teams ?? []).flatMap((team) => {
+    const tpl = templateForTeam(team.name, teamTemplates.value)
+    const extra = tpl?.constants.filter((c) => !suggestions.value.some((s) => s.key === c.key)) ?? []
+    return tpl && extra.length ? [{ team: team.name, suggestions: extra }] : []
+  }),
+)
+const mineNames = computed(() => mine.value.map((c) => c.name))
+async function addSuggestion(key: string) {
+  suggesting.value = key
+  error.value = null
+  try {
+    await templatesApi.addConstant(key, locale.value)
+    await load()
+  } catch {
+    error.value = t('templates.constants.failed')
+  } finally {
+    suggesting.value = null
+  }
+}
 
 const workingWeek: Weekday[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday']
 const dayIndex: Record<Weekday, number> = { sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 }
@@ -125,6 +164,7 @@ async function remove(c: ConstantView) {
     <template v-else>
       <p class="sec">{{ t('constants.yours') }}</p>
       <div class="card list">
+        <p v-if="!mine.length && editing !== 'new'" class="cr empty">{{ t('templates.constants.empty') }}</p>
         <template v-for="c in mine" :key="c.id">
           <div v-if="editing !== c.id" class="cr">
             <span class="dot" aria-hidden="true"></span>
@@ -145,6 +185,15 @@ async function remove(c: ConstantView) {
           <span class="s">{{ t('constants.chatbotHint') }}</span>
         </div>
       </div>
+
+      <section v-if="suggestions.length || teamSuggestions.length" class="card suggest" :aria-label="t('templates.constants.title')">
+        <p class="ch">{{ t('templates.constants.title') }}</p>
+        <p class="s intro">{{ t('templates.constants.intro') }}</p>
+        <p v-if="error && !editing" class="error" role="alert">{{ error }}</p>
+        <ConstantSuggestions :suggestions="suggestions" :added="mineNames" :busy-key="suggesting" @add="addSuggestion" />
+        <ConstantSuggestions v-for="g in teamSuggestions" :key="g.team" :title="t('templates.constants.team', { team: g.team })" :suggestions="g.suggestions"
+          :added="mineNames" :busy-key="suggesting" @add="addSuggestion" />
+      </section>
 
       <template v-if="team.length">
         <p class="sec">{{ t('constants.setByManager') }}</p>
@@ -170,6 +219,9 @@ async function remove(c: ConstantView) {
 .priv ul { margin: 6px 0 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 4px; }
 .sec { font-size: 13px; font-weight: 600; color: var(--muted); margin: 24px 0 10px; text-transform: uppercase; letter-spacing: 0.04em; }
 .list { padding: 0; }
+.empty { margin: 0; color: var(--muted); font-size: 13px; }
+.suggest { margin-block-start: 16px; display: flex; flex-direction: column; gap: 12px; }
+.suggest .ch, .suggest .intro, .suggest .error { margin: 0; }
 .cr { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px 20px; border-block-start: 1px solid var(--line-soft); }
 .cr:first-child { border-block-start: 0; }
 .dot { inline-size: 10px; block-size: 10px; border-radius: 3px; background: var(--constant-bg); border: 1px dashed var(--constant-line); flex: none; }
