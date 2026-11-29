@@ -59,7 +59,7 @@ defineExpose({ close: () => (open.value = false) })
 <template>
   <div :id="`connector-app-${app.key}`" class="cn app" :data-app="app.key" :data-state="state">
     <div class="hd">
-      <ProviderIcon icon="key" />
+      <ProviderIcon :provider="app.key" icon="key" />
       <div class="hd-text">
         <div class="t">{{ loc(app.name, locale) }}</div>
         <div class="s">{{ t('connectorApps.for', { names: usedBy }) }}</div>

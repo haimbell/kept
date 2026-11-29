@@ -172,7 +172,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 20px; border-block-end: 1px solid var(--grid); }
 .tab { block-size: 28px; padding-inline: 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font: inherit; font-size: 13px; color: var(--ink-2); cursor: pointer; }
-.tab.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.tab.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .results { max-block-size: 56vh; overflow-y: auto; }
 .hint { padding: 16px 20px; margin: 0; }
 .grp { padding: 8px 8px 4px; }

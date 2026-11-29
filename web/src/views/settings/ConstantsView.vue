@@ -168,7 +168,7 @@ async function remove(c: ConstantView) {
 .wrap { max-inline-size: 900px; }
 .priv { display: flex; gap: 12px; padding: 16px; border-radius: var(--radius); background: var(--constant-bg); border: 1px solid #a7f3d0; color: #064e3b; font-size: 13px; }
 .priv ul { margin: 6px 0 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 4px; }
-.sec { font-size: 13px; font-weight: 600; color: var(--muted); margin: 24px 0 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+.sec { font-size: 13px; font-weight: 600; color: var(--accent-ink); margin: 24px 0 10px; text-transform: uppercase; letter-spacing: 0.04em; }
 .list { padding: 0; }
 .cr { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px 20px; border-block-start: 1px solid var(--line-soft); }
 .cr:first-child { border-block-start: 0; }

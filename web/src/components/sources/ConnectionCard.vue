@@ -36,7 +36,7 @@ const connected = computed(() => props.row.state !== 'notConnected')
 <template>
   <div class="cn" :data-state="row.state" :data-provider="info.provider">
     <div class="hd">
-      <ProviderIcon :icon="providerIcon(info.icon)" />
+      <ProviderIcon :provider="info.provider" :icon="providerIcon(info.icon)" />
       <div class="hd-text">
         <div class="t">{{ name }}</div>
         <div v-if="loc(info.summary, locale)" class="s">{{ loc(info.summary, locale) }}</div>
