@@ -54,3 +54,26 @@ internal sealed class VapidKeysConfiguration : IEntityTypeConfiguration<VapidKey
         v.Property(x => x.PublicKey).HasMaxLength(100);
     }
 }
+
+internal sealed class PlanSnapshotConfiguration : IEntityTypeConfiguration<PlanSnapshot>
+{
+    public void Configure(EntityTypeBuilder<PlanSnapshot> s)
+    {
+        s.OrgTable("plan_snapshots");
+        s.HasKey(x => x.UserId);
+        s.User(x => x.UserId);
+        s.OwnsMany(x => x.Entries, e => e.ToJson());
+    }
+}
+
+internal sealed class MorningMessageConfiguration : IEntityTypeConfiguration<MorningMessage>
+{
+    public void Configure(EntityTypeBuilder<MorningMessage> m)
+    {
+        m.OrgTable("morning_messages");
+        m.Property(x => x.Text).HasMaxLength(MorningMessage.MaxTextLength);
+        // One per person per local day: the morning job may run again (another replica, a retry) and finds it there.
+        m.HasIndex(x => new { x.UserId, x.Date }).IsUnique();
+        m.User(x => x.UserId);
+    }
+}

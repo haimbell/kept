@@ -7,7 +7,7 @@ import { currentUser } from '../../session'
 
 /**
  * Notifications (My settings): Web Push to this phone or computer. Turning it on asks the browser's permission only
- * on that click. Then: which kinds to send (Act now, Needs you), the devices that get them with Remove, and a test
+ * on that click. Then: which kinds to send (Act now, Needs you, the morning message), the devices that get them with Remove, and a test
  * push. Pushes wait outside the person's working hours. Where push can't work (no HTTPS, an iPhone outside the Home
  * Screen app, an old iOS) the page says what to do instead.
  */
@@ -126,9 +126,10 @@ async function save(key: keyof NotificationSettings, value: boolean) {
 }
 
 const when = (iso: string) => new Intl.DateTimeFormat(locale.value, { timeZone: zone.value, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso))
-const kinds: { key: 'actNow' | 'needsYou'; hint: string }[] = [
+const kinds: { key: keyof NotificationSettings; hint: string }[] = [
   { key: 'actNow', hint: 'notifications.actNowHint' },
   { key: 'needsYou', hint: 'notifications.needsYouHint' },
+  { key: 'morning', hint: 'notifications.morningHint' },
 ]
 </script>
 

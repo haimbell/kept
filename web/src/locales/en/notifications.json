@@ -17,10 +17,12 @@
   "quiet": "Pushes wait outside your working hours and while you're on leave, then arrive as one when your day starts. Set them in",
   "kinds": {
     "actNow": "Act now",
-    "needsYou": "Needs you"
+    "needsYou": "Needs you",
+    "morning": "Morning message"
   },
   "actNowHint": "A key client's item, an escalation or a deadline at risk. A policy may let these through outside working hours.",
   "needsYouHint": "A mission to claim, a task to accept or a missed commitment: what Today's “need you” strip lists.",
+  "morningHint": "When your working day starts: only what changed since you last looked, or when your first block is.",
   "devices": "Devices",
   "noDevices": "No device gets notifications yet.",
   "thisOne": "This device",

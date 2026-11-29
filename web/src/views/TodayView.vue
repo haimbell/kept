@@ -4,13 +4,15 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AttentionStrip from '../components/attention/AttentionStrip.vue'
 import DayPlan from '../components/today/DayPlan.vue'
+import MorningLine from '../components/today/MorningLine.vue'
 import WeekPlan from '../components/today/WeekPlan.vue'
 import { useAttention } from '../composables/useAttention'
 import { modeQuery, todayMode, type TodayMode } from '../lib/todayView'
 
 /**
  * Today (design: D · Today only), the one main page: the day's plan or, with ?view=week&start=, the week's, switched by
- * the Day/Week control; above either, the strip of what needs the person before it fits. The mode and dates live in
+ * the Day/Week control; above either, the morning message (once, until dismissed) and the strip of what needs the
+ * person before it fits. The mode and dates live in
  * the URL, so a link opens the same view. When the strip changes something the plan reloads, and the other way round.
  */
 const { t } = useI18n()
@@ -36,6 +38,7 @@ function switchTo(next: TodayMode) {
       </div>
     </template>
     <template #attention>
+      <MorningLine />
       <AttentionStrip :a="attention" />
     </template>
   </component>

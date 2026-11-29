@@ -15,7 +15,7 @@ public sealed record JobResult(bool Ran, string? Error);
 
 /// <summary>
 /// Runs background jobs under their lease: a connection's sync (credentials decrypted for the run only, the cursor
-/// kept), an org's policy clock tick or its notify pass (Web Push). Called by <see cref="SyncRunner"/> and by "sync now".
+/// kept), an org's policy clock tick, its notify pass (Web Push) or its morning messages. Called by <see cref="SyncRunner"/> and by "sync now".
 /// </summary>
 public sealed class SyncService(
     IServiceScopeFactory scopes,
@@ -75,6 +75,7 @@ public sealed class SyncService(
         string? provider = null;
         var policyJob = job.Key.StartsWith("policies:", StringComparison.Ordinal);
         var notifyJob = job.Key.StartsWith("notify:", StringComparison.Ordinal);
+        var morningJob = job.Key.StartsWith("morning:", StringComparison.Ordinal);
         await using (var scope = scopes.CreateAsyncScope())
         {
             var sp = scope.ServiceProvider;
@@ -88,6 +89,10 @@ public sealed class SyncService(
                 else if (notifyJob)
                 {
                     await sp.GetRequiredService<NotificationService>().TickAsync(ct);
+                }
+                else if (morningJob)
+                {
+                    await sp.GetRequiredService<MorningService>().TickAsync(ct);
                 }
                 else if (job.ConnectionId is { } id)
                 {
@@ -115,6 +120,7 @@ public sealed class SyncService(
                 ? now.AddMinutes(Math.Min(60, Math.Pow(2, failures)))
                 : policyJob ? now.AddSeconds(options.Value.PolicyTickSeconds)
                 : notifyJob ? now.AddSeconds(Math.Max(1, push.Value.TickSeconds))
+                : morningJob ? now.AddSeconds(60)
                 : provider == Providers.Twenty ? now.AddMinutes(options.Value.CrmSyncIntervalMinutes)
                 : now.AddMinutes(options.Value.SyncIntervalMinutes);
             await leases.CompleteAsync(job.Key, Owner, now, next, error, ct);
