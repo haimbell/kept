@@ -227,7 +227,8 @@ async function copy(text: string) {
     <p class="sec">{{ t('connections.yours') }}</p>
     <div class="cards">
       <ConnectionCard v-for="row in mine" :key="row.info.provider" :row="row" :now="now" :busy="busy === row.info.provider" :note="note(row)"
-        :app-name="appName(row.info)" @connect="connect(row)" @sync="sync(row)" @disconnect="disconnect(row)" />
+        :app-name="appName(row.info)" :can-set-up="admin && !!row.info.app" @connect="connect(row)" @sync="sync(row)" @disconnect="disconnect(row)"
+        @setup="showApp(row.info.app)" />
     </div>
     <p v-if="!loaded" class="s">{{ t('common.loading') }}</p>
 
