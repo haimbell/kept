@@ -60,7 +60,9 @@ public sealed partial class SetupProgressModule : IEndpointModule
             user.SetupTemplate = request.Template ?? user.SetupTemplate;
             if (request.Done)
             {
-                user.SetupCompletedAt ??= clock.GetUtcNow();
+                // Postgres keeps microseconds: round here so this reply says what /api/me will read back.
+                var now = clock.GetUtcNow();
+                user.SetupCompletedAt ??= now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
             }
 
             await db.SaveChangesAsync();
