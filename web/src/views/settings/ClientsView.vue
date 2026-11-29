@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { clientsApi, type ClientSuggestion, type ClientsPage, type Tier, type TierColour } from '../../api/clients'
+import { clientsApi, type ClientRow, type ClientSuggestion, type ClientsPage, type Tier, type TierColour } from '../../api/clients'
 import { toggleOne, togglePage, toneVars, tierTone } from '../../lib/clients'
 import ClientsTable from '../../components/clients/ClientsTable.vue'
 import CrmStatus from '../../components/clients/CrmStatus.vue'
@@ -11,9 +11,11 @@ import TierChip from '../../components/clients/TierChip.vue'
 import TierList from '../../components/clients/TierList.vue'
 
 /**
- * Settings → Clients (admins): the companies the background CRM sync keeps, each with a tier picked here or taken from
- * the CRM's field or a domain rule, and where it came from. Search, filter by tier, untiered first, set many at once,
- * and a suggestion to start from. Nobody fetches: the list fills itself once a CRM is connected, and tiers are optional.
+ * Settings → Clients (admins). Tiers are exceptions: most clients have none and are handled the same, which is normal.
+ * The page leads with the clients that do have a tier, from any source, and how each got it (set in Kept, the CRM's
+ * field, a domain rule), with a way to add one: find a client and set its tier in Kept. "All clients" shows the whole
+ * list the background CRM sync keeps, each row compact, the picker only on demand; many can be set at once. A tier
+ * set in Kept wins over the CRM's field, which wins over a domain rule; "Use the CRM's" or "Clear" hands it back.
  */
 const { t } = useI18n()
 
@@ -22,7 +24,8 @@ const data = ref<ClientsPage | null>(null)
 const suggestion = ref<ClientSuggestion | null>(null)
 const search = ref('')
 const tierFilter = ref('')
-const untieredFirst = ref(true)
+/** "tiered": the exceptions, clients with a tier from any source; "all": every client. */
+const view = ref<'tiered' | 'all'>('tiered')
 const page = ref(1)
 const selected = ref<string[]>([])
 const busy = ref(false)
@@ -35,11 +38,15 @@ const pages = computed(() => (data.value ? Math.max(1, Math.ceil(data.value.tota
 const now = ref(new Date())
 const provider = computed(() => (data.value?.crm.provider === 'twenty' || !data.value?.crm.provider ? 'Twenty' : data.value.crm.provider))
 
+const listQuery = () => ({ search: search.value.trim(), tier: tierFilter.value || (view.value === 'tiered' ? 'any' : ''), page: page.value })
+const tiered = computed(() => Object.values(data.value?.tierCounts ?? {}).reduce((a, b) => a + b, 0))
+const everyone = computed(() => tiered.value + (data.value?.untiered ?? 0))
+
 async function loadList() {
-  data.value = await clientsApi.list({ search: search.value.trim(), tier: tierFilter.value, page: page.value, untieredFirst: untieredFirst.value })
+  data.value = await clientsApi.list(listQuery())
 }
 async function loadAll() {
-  const [tr, list] = await Promise.all([clientsApi.tiers(), clientsApi.list({ search: search.value.trim(), tier: tierFilter.value, page: page.value, untieredFirst: untieredFirst.value })])
+  const [tr, list] = await Promise.all([clientsApi.tiers(), clientsApi.list(listQuery())])
   tiers.value = tr
   data.value = list
   now.value = new Date()
@@ -70,7 +77,20 @@ watch(search, () => {
   clearTimeout(timer)
   timer = setTimeout(firstPage, 250)
 })
-watch([tierFilter, untieredFirst], firstPage)
+watch([tierFilter, view], firstPage)
+
+// Adding an exception: find any client, then set its tier right there.
+const find = ref('')
+const found = ref<ClientRow[]>([])
+let findTimer: ReturnType<typeof setTimeout> | undefined
+async function lookUp() {
+  const q = find.value.trim()
+  found.value = q ? (await clientsApi.list({ search: q, page: 1 }).catch(() => null))?.items.slice(0, 5) ?? [] : []
+}
+watch(find, () => {
+  clearTimeout(findTimer)
+  findTimer = setTimeout(() => void lookUp(), 250)
+})
 watch(page, () => void loadList())
 
 async function act(work: () => Promise<unknown>, done?: string) {
@@ -89,6 +109,15 @@ async function act(work: () => Promise<unknown>, done?: string) {
 
 const pick = (id: string, tier: string) => act(() => clientsApi.setTier(id, tier))
 const clear = (id: string) => act(() => clientsApi.setTier(id, null))
+async function pickFound(id: string, tier: string) {
+  const name = found.value.find((r) => r.id === id)?.name ?? ''
+  await act(() => clientsApi.setTier(id, tier), t('clients.add.done', { name, tier }))
+  if (!message.value?.bad) find.value = ''
+}
+const clearFound = async (id: string) => {
+  await clear(id)
+  await lookUp()
+}
 async function bulk(tier: string | null) {
   const ids = [...selected.value]
   await act(() => clientsApi.setTiers(ids, tier), tier ? t('clients.bulkDone', { n: ids.length, tier }, ids.length) : t('clients.bulkCleared', { n: ids.length }, ids.length))
@@ -119,8 +148,13 @@ async function refresh() {
 const filters = computed(() => [
   { value: '', label: t('clients.filter.all'), count: null as number | null, tone: null as TierColour | null },
   ...tiers.value.map((x) => ({ value: x.name, label: x.name, count: data.value?.tierCounts[x.name] ?? 0, tone: x.colour })),
-  { value: 'none', label: t('clients.filter.untiered'), count: data.value?.untiered ?? 0, tone: null },
 ])
+const views = computed(() => [
+  { value: 'tiered' as const, label: t('clients.view.tiered'), count: tiered.value },
+  { value: 'all' as const, label: t('clients.view.all'), count: everyone.value },
+])
+/** No client has a tier yet, and nothing narrows the list: say that's fine rather than show an empty table. */
+const noExceptions = computed(() => view.value === 'tiered' && !search.value.trim() && !tierFilter.value && tiered.value === 0)
 </script>
 
 <template>
@@ -136,7 +170,16 @@ const filters = computed(() => [
     <div class="head">
       <h2 class="h2">{{ t('clients.title') }}</h2>
       <CrmStatus :crm="data.crm" :provider="provider" :syncing="refreshing" :now="now" @sync="refresh" />
+      <p class="s lead">{{ t('clients.lead') }}</p>
     </div>
+
+    <section class="card add" :aria-label="t('clients.add.title')">
+      <p class="add-title">{{ t('clients.add.title') }}</p>
+      <p class="s">{{ t('clients.add.lead') }}</p>
+      <input v-model="find" class="search" type="search" :placeholder="t('clients.add.search')" :aria-label="t('clients.add.search')" data-find />
+      <p v-if="find.trim() && !found.length" class="s">{{ t('clients.noMatch') }}</p>
+      <ClientsTable v-else-if="found.length" :rows="found" :tiers="tiers" :busy="busy" :selectable="false" @pick="pickFound" @clear="clearFound" />
+    </section>
 
     <section v-if="suggestion?.tier && suggestion.items.length" class="card suggest" :style="toneVars(tierTone(tiers, suggestion.tier))">
       <p class="sg-title">
@@ -154,8 +197,13 @@ const filters = computed(() => [
     </section>
 
     <div class="tools">
+      <div class="filters" role="radiogroup" :aria-label="t('clients.view.label')">
+        <button v-for="v in views" :key="v.value" type="button" role="radio" class="flt" :class="{ on: view === v.value }" :aria-checked="view === v.value" data-tone="plain" :data-view="v.value" @click="view = v.value">
+          {{ v.label }}<span class="n">{{ v.count }}</span>
+        </button>
+      </div>
       <input v-model="search" class="search" type="search" :placeholder="t('clients.search')" :aria-label="t('clients.search')" />
-      <div class="filters" role="radiogroup" :aria-label="t('clients.filter.label')">
+      <div v-if="tiers.length" class="filters" role="radiogroup" :aria-label="t('clients.filter.label')">
         <button
           v-for="f in filters" :key="f.value" type="button" role="radio" class="flt" :class="{ on: tierFilter === f.value }"
           :aria-checked="tierFilter === f.value" :style="f.tone ? toneVars(f.tone) : undefined" :data-tone="f.tone ?? 'plain'" @click="tierFilter = f.value"
@@ -163,10 +211,10 @@ const filters = computed(() => [
           <span v-if="f.tone" class="dot" aria-hidden="true"></span>{{ f.label }}<span v-if="f.count !== null" class="n">{{ f.count }}</span>
         </button>
       </div>
-      <label class="tog"><input v-model="untieredFirst" type="checkbox" />{{ t('clients.untieredFirst') }}</label>
     </div>
 
-    <p v-if="!data.items.length && (data.crm.companies || data.crm.lastSyncedAt)" class="card none s">{{ data.crm.companies ? t('clients.noMatch') : t('clients.noCompanies') }}</p>
+    <p v-if="noExceptions && data.crm.companies" class="card none s" data-no-exceptions>{{ t('clients.noExceptions') }}</p>
+    <p v-else-if="!data.items.length && (data.crm.companies || data.crm.lastSyncedAt)" class="card none s">{{ data.crm.companies ? t('clients.noMatch') : t('clients.noCompanies') }}</p>
     <ClientsTable
       v-else-if="data.items.length"
       :rows="data.items" :tiers="tiers" :selected="selected" :busy="busy"
@@ -205,8 +253,12 @@ const filters = computed(() => [
 .flt.on .dot { background: currentColor; }
 .flt.on .n { color: inherit; }
 .flt[data-tone='plain'].on { background: var(--ink); color: #fff; border-color: var(--ink); }
-.tog { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
-.tog input { inline-size: 16px; block-size: 16px; margin: 0; }
+.lead { margin: 4px 0 0; max-inline-size: 70ch; }
+.add { margin-block-end: 14px; display: flex; flex-direction: column; gap: 8px; }
+.add-title { margin: 0; font-weight: 600; }
+.add .s { margin: 0; }
+.add .search { flex: none; }
+.add :deep(.rows) { box-shadow: none; }
 .none { padding: 24px; margin: 0; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-block: 12px 4px; }
 :deep(.tier-list), :deep(.rules) { margin-block-start: 16px; }

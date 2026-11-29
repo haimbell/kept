@@ -1,4 +1,5 @@
 using Kept.Api.Sources;
+using Kept.Core.People;
 using Kept.Core.Policies;
 
 namespace Kept.Api.Templates;
@@ -20,10 +21,41 @@ public sealed record PolicyTemplate(string Key, Localized Name, Localized Descri
 public sealed record RecurringTemplate(Localized Title, decimal MinHours, decimal MaxHours);
 
 /// <summary>
-/// A personal constant to offer as a one-tap suggestion. Kept never sets these for anyone: the person adds it, and
-/// it is theirs like any constant they make, with the same choice of what their manager sees.
+/// Which of a person's working days a suggestion falls on, counted in their own week so Sunday-to-Thursday and
+/// Monday-to-Friday people both get the days they work. <see cref="Picks"/> are positions in the week (0 is its
+/// first day, -1 its last); null means every working day. <see cref="ExceptLast"/>: every working day but the last.
 /// </summary>
-public sealed record ConstantTemplate(string Key, Localized Name, int DurationMinutes, DayOfWeek[] Days, TimeOnly? WindowStart, TimeOnly? WindowEnd);
+public sealed record DayPattern(int[]? Picks, bool ExceptLast = false)
+{
+    public static readonly DayPattern EveryDay = new(Picks: null);
+    public static readonly DayPattern AllButLast = new(Picks: null, ExceptLast: true);
+
+    public static DayPattern Nth(params int[] picks) => new(picks);
+
+    /// <summary>The days in <paramref name="week"/>, ordered as the week runs (<see cref="WorkingPeriod.OrderedDays(IEnumerable{DayOfWeek})"/>).</summary>
+    public DayOfWeek[] In(IReadOnlyList<DayOfWeek> week)
+    {
+        if (week.Count == 0)
+        {
+            week = WorkingPeriod.OrderedDays(WorkingPeriod.DefaultWeek());
+        }
+
+        if (Picks is null)
+        {
+            return ExceptLast && week.Count > 1 ? [.. week.Take(week.Count - 1)] : [.. week];
+        }
+
+        var days = Picks.Select(i => i < 0 ? week.Count + i : i).Where(i => i >= 0 && i < week.Count).Distinct().Order().Select(i => week[i]).ToArray();
+        return days.Length > 0 ? days : [week[0]];
+    }
+}
+
+/// <summary>
+/// A personal constant to offer as a one-tap suggestion. Kept never sets these for anyone: the person adds it, and
+/// it is theirs like any constant they make, with the same choice of what their manager sees. Its days follow the
+/// person's own working days (<see cref="DayPattern"/>), never a fixed Monday-to-Friday.
+/// </summary>
+public sealed record ConstantTemplate(string Key, Localized Name, int DurationMinutes, DayPattern Days, TimeOnly? WindowStart, TimeOnly? WindowEnd);
 
 /// <summary>
 /// A department's starting point: its healthy load range and why, its usual recurring work, the personal constants
@@ -63,8 +95,6 @@ public static class TemplateCatalog
     public static readonly string[] DefaultPolicies = ["key-client-email", "any-client-email", "slack-waiting"];
 
     private const int BusinessDay = 8 * 60;
-
-    private static readonly DayOfWeek[] WorkWeek = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday];
 
     private static PolicyInput Fields(
         TriggerSource source, AssignmentStrategy assignment, int target, int deadline, PolicyClock clock,
@@ -119,7 +149,7 @@ public static class TemplateCatalog
             new("Slack message waiting", "הודעת Slack שמחכה"),
             new("A direct message or mention waiting on you gets an answer the same working day.",
                 "הודעה ישירה או אזכור שמחכים לך נענים באותו יום עבודה."),
-            Fields(TriggerSource.Slack, AssignmentStrategy.CrmOwner, 120, 360, PolicyClock.OwnerWorkingHours, null, 10)),
+            Fields(TriggerSource.Slack, AssignmentStrategy.Recipient, 120, 360, PolicyClock.OwnerWorkingHours, null, 10)),
     ];
 
     private static readonly TimeOnly Noon = new(12, 0);
@@ -127,14 +157,16 @@ public static class TemplateCatalog
     /// <summary>Every constant suggestion, the generic ones and those only a team template offers.</summary>
     public static readonly ConstantTemplate[] AllConstants =
     [
-        new("lunch", new("Lunch", "ארוחת צהריים"), 45, WorkWeek, Noon, new TimeOnly(14, 0)),
-        new("school-pickup", new("School pickup", "איסוף מבית הספר"), 30, WorkWeek, new TimeOnly(15, 30), new TimeOnly(16, 30)),
-        new("focus-block", new("Focus block", "זמן ריכוז"), 90, WorkWeek, new TimeOnly(9, 0), Noon),
-        new("gym", new("Gym", "חדר כושר"), 60, [DayOfWeek.Monday, DayOfWeek.Wednesday], null, null),
-        new("learning-time", new("Learning time", "זמן למידה"), 60, [DayOfWeek.Thursday], null, null),
-        new("deep-work", new("Deep work", "עבודה עמוקה"), 120, [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday], new TimeOnly(9, 0), new TimeOnly(13, 0)),
-        new("shift-break", new("Break between shifts", "הפסקה בין משמרות"), 15, WorkWeek, new TimeOnly(10, 0), new TimeOnly(16, 0)),
-        new("short-break", new("Short break", "הפסקה קצרה"), 15, WorkWeek, new TimeOnly(14, 0), new TimeOnly(17, 0)),
+        new("lunch", new("Lunch", "ארוחת צהריים"), 45, DayPattern.EveryDay, Noon, new TimeOnly(14, 0)),
+        new("school-pickup", new("School pickup", "איסוף מבית הספר"), 30, DayPattern.EveryDay, new TimeOnly(15, 30), new TimeOnly(16, 30)),
+        new("focus-block", new("Focus block", "זמן ריכוז"), 90, DayPattern.EveryDay, new TimeOnly(9, 0), Noon),
+        // The week's first and third days: Monday and Wednesday for Monday to Friday, Sunday and Tuesday for Sunday to Thursday.
+        new("gym", new("Gym", "חדר כושר"), 60, DayPattern.Nth(0, 2), null, null),
+        // The second-to-last day: Thursday for Monday to Friday, Wednesday for Sunday to Thursday.
+        new("learning-time", new("Learning time", "זמן למידה"), 60, DayPattern.Nth(-2), null, null),
+        new("deep-work", new("Deep work", "עבודה עמוקה"), 120, DayPattern.AllButLast, new TimeOnly(9, 0), new TimeOnly(13, 0)),
+        new("shift-break", new("Break between shifts", "הפסקה בין משמרות"), 15, DayPattern.EveryDay, new TimeOnly(10, 0), new TimeOnly(16, 0)),
+        new("short-break", new("Short break", "הפסקה קצרה"), 15, DayPattern.EveryDay, new TimeOnly(14, 0), new TimeOnly(17, 0)),
     ];
 
     /// <summary>The suggestions the Constants screen offers everyone.</summary>

@@ -88,6 +88,9 @@ public sealed class ClientsTests(KeptApiFactory factory) : IClassFixture<KeptApi
         Assert.Equal((2, 1, "none"), (lumen.GetProperty("contacts").GetInt32(), lumen.GetProperty("threads").GetInt32(), lumen.GetProperty("source").GetString()));
         Assert.Equal("rule", Row(await admin.GetFromJsonAsync<JsonElement>("/api/clients?tier=standard", Ct), "c-north").GetProperty("source").GetString());
         Assert.Equal(28, (await admin.GetFromJsonAsync<JsonElement>("/api/clients?tier=none&pageSize=100", Ct)).GetProperty("items").GetArrayLength());
+        // The exceptions: every client with a tier, from any source.
+        var tiered = await admin.GetFromJsonAsync<JsonElement>("/api/clients?tier=any&pageSize=100", Ct);
+        Assert.Equal(["Brightpath", "Northwind"], tiered.GetProperty("items").EnumerateArray().Select(r => r.GetProperty("name").GetString()));
         var untieredFirst = await admin.GetFromJsonAsync<JsonElement>("/api/clients?untieredFirst=true&pageSize=100", Ct);
         Assert.Equal(["Brightpath", "Northwind"], untieredFirst.GetProperty("items").EnumerateArray().Skip(28).Select(r => r.GetProperty("name").GetString()));
 

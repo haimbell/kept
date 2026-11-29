@@ -23,7 +23,7 @@ public sealed class PolicyPeople(KeptDbContext db)
     public async Task<PolicyClockSpec> ClockAsync(ResponsePolicy policy, Guid? ownerId, CancellationToken ct)
     {
         var org = await db.Organisations.AsNoTracking().SingleAsync(o => o.Id == db.CurrentOrgId, ct);
-        var business = org.BusinessHours.Count > 0 ? org.BusinessHours : WorkingPeriod.DefaultWeek();
+        var business = org.Week();
         if (ownerId is not { } id || policy.Clock == PolicyClock.BusinessDays)
         {
             return new PolicyClockSpec(business, Zone(org.TimeZone));

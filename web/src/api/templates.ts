@@ -11,12 +11,22 @@ export interface PolicyTemplate {
   applied: boolean
 }
 
-/** A personal constant Kept offers as a one-tap suggestion. Times are "HH:mm". */
+/**
+ * Which of a person's working days a suggestion falls on, counted in their own week: picks are positions in it (0 its
+ * first day, -1 its last), null every working day; exceptLast every working day but the last.
+ */
+export interface DayPattern {
+  picks: number[] | null
+  exceptLast: boolean
+}
+
+/** A personal constant Kept offers as a one-tap suggestion. Times are "HH:mm". days: on the caller's own working week. */
 export interface ConstantTemplate {
   key: string
   name: string
   durationMinutes: number
   days: Weekday[]
+  dayPattern?: DayPattern
   windowStart: string | null
   windowEnd: string | null
 }

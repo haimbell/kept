@@ -82,7 +82,7 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
         var window = new Interval(days[0].Start, days[^1].End);
 
         var periods = (await db.WorkingHours.AsNoTracking().Where(h => h.UserId == userId).Select(h => h.Periods).SingleOrDefaultAsync(ct))
-                      ?? (org.BusinessHours.Count > 0 ? org.BusinessHours : WorkingPeriod.DefaultWeek());
+                      ?? org.Week();
         var working = PlanningCalendar.Working(periods, days, zone);
 
         var events = await db.CalendarEvents.AsNoTracking()

@@ -15,8 +15,10 @@ namespace Kept.Api.Templates;
 
 public sealed record PolicyTemplateDto(string Key, string Name, string Description, PolicyInput Fields, bool Applied);
 
+/// <param name="Days">The days it falls on in the caller's own working week.</param>
+/// <param name="DayPattern">How those days follow a working week, for a screen that is still choosing it (the setup wizard).</param>
 /// <param name="WindowStart">"12:00", or null for no window.</param>
-public sealed record ConstantTemplateDto(string Key, string Name, int DurationMinutes, IReadOnlyList<DayOfWeek> Days, string? WindowStart, string? WindowEnd);
+public sealed record ConstantTemplateDto(string Key, string Name, int DurationMinutes, IReadOnlyList<DayOfWeek> Days, DayPattern DayPattern, string? WindowStart, string? WindowEnd);
 
 public sealed record TeamTemplateDto(
     string Key, string Name, string Description, int TargetMin, int TargetMax, string TargetNote,
@@ -43,15 +45,16 @@ public sealed class TemplatesModule : IEndpointModule
         {
             var me = await Actor.LoadAsync(p, users, db);
             var language = await LanguageAsync(db, me, lang, ct);
+            var week = await TemplateWriter.WorkDaysAsync(db, me.Id, ct);
             var applied = (await db.ResponsePolicies.AsNoTracking().Where(x => x.TemplateKey != null).Select(x => x.TemplateKey!).ToListAsync(ct)).ToHashSet();
             return Results.Ok(new TemplatesDto(
                 [.. TemplateCatalog.Policies.Select(t => new PolicyTemplateDto(t.Key, t.Name.In(language), t.Description.In(language), t.For(language), applied.Contains(t.Key)))],
                 [.. TemplateCatalog.Teams.Select(t => new TeamTemplateDto(
                     t.Key, t.Name.In(language), t.Description.In(language), t.TargetMin, t.TargetMax, t.TargetNote.In(language),
                     [.. t.Recurring.Select(r => new RecurringRange(r.Title.In(language), r.MinHours, r.MaxHours))],
-                    [.. t.Constants.Select(k => ConstantDto(TemplateCatalog.Constant(k)!, language))],
+                    [.. t.Constants.Select(k => ConstantDto(TemplateCatalog.Constant(k)!, language, week))],
                     t.Policies))],
-                [.. TemplateCatalog.GenericConstants.Select(k => ConstantDto(TemplateCatalog.Constant(k)!, language))]));
+                [.. TemplateCatalog.GenericConstants.Select(k => ConstantDto(TemplateCatalog.Constant(k)!, language, week))]));
         });
 
         group.MapPost("/policies/{key}", async (string key, string? lang, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
@@ -117,8 +120,8 @@ public sealed class TemplatesModule : IEndpointModule
         });
     }
 
-    private static ConstantTemplateDto ConstantDto(ConstantTemplate c, string language) => new(
-        c.Key, c.Name.In(language), c.DurationMinutes, c.Days,
+    private static ConstantTemplateDto ConstantDto(ConstantTemplate c, string language, IReadOnlyList<DayOfWeek> week) => new(
+        c.Key, c.Name.In(language), c.DurationMinutes, c.Days.In(week), c.Days,
         c.WindowStart?.ToString("HH:mm", CultureInfo.InvariantCulture), c.WindowEnd?.ToString("HH:mm", CultureInfo.InvariantCulture));
 
     /// <summary>The asked language when Kept has it, else the person's own.</summary>

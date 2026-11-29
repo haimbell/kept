@@ -27,7 +27,7 @@ public sealed record TriggerInput
     public string? Url { get; init; }
     public string? SenderEmail { get; init; }
 
-    /// <summary>The mailbox owner ("else the recipient").</summary>
+    /// <summary>Who it was sent to: the mailbox owner ("else the recipient"), the person DMed or mentioned in Slack.</summary>
     public Guid? RecipientUserId { get; init; }
 
     /// <summary>The webhook's policy; mail triggers find theirs by sender and tier.</summary>
@@ -199,6 +199,8 @@ public sealed class TriggerService(KeptDbContext db, PlanningService planning, C
             if (input.RecipientUserId is { } recipient) preferred.Add(recipient);
         }
 
+        if (policy.Assignment == AssignmentStrategy.Recipient && input.RecipientUserId is { } addressee) preferred.Add(addressee);
+
         preferred = [.. preferred.Distinct()];
         if (strategy == AssignmentStrategy.Unassigned)
         {
@@ -208,8 +210,8 @@ public sealed class TriggerService(KeptDbContext db, PlanningService planning, C
         var pool = strategy is AssignmentStrategy.RoundRobin or AssignmentStrategy.LeastLoaded or AssignmentStrategy.ByRole
             ? (await people.EligibleAsync(policy, ct)).Select(u => u.Id).ToList()
             : [];
-        // CRM owner with no owner and no recipient (a shared inbox): fall to the eligible pool, least loaded.
-        if (strategy is (AssignmentStrategy.CrmOwner or AssignmentStrategy.NamedPerson) && preferred.Count == 0)
+        // CRM owner or recipient with nobody to name (a shared inbox, a webhook): fall to the eligible pool, least loaded.
+        if (strategy is (AssignmentStrategy.CrmOwner or AssignmentStrategy.NamedPerson or AssignmentStrategy.Recipient) && preferred.Count == 0)
         {
             pool = (await people.EligibleAsync(policy, ct)).Select(u => u.Id).ToList();
             strategy = AssignmentStrategy.LeastLoaded;
