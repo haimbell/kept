@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129101748_SlackWaitingRecipient";
+    public override string LastMigrationId => "20261129102143_PushNotifications";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1517,6 +1517,226 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("slack_settings");
             });
 
+        modelBuilder.Entity("Kept.Core.Notifications.Notification", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("At")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("at");
+
+                b.Property<string>("Body")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("body");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)")
+                    .HasColumnName("key");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<string>("Outcome")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("outcome");
+
+                b.Property<bool>("OutsideHours")
+                    .HasColumnType("boolean")
+                    .HasColumnName("outside_hours");
+
+                b.Property<DateTimeOffset?>("SentAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("sent_at");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("title");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("type");
+
+                b.Property<string>("Url")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("url");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_notifications");
+
+                b.HasIndex("CreatedAt")
+                    .HasDatabaseName("ix_notifications_created_at")
+                    .HasFilter("sent_at IS NULL");
+
+                b.HasIndex("OrgId")
+                    .HasDatabaseName("ix_notifications_org_id");
+
+                b.HasIndex("UserId", "Key")
+                    .IsUnique()
+                    .HasDatabaseName("ix_notifications_user_id_key");
+
+                b.ToTable("notifications");
+            });
+
+        modelBuilder.Entity("Kept.Core.Notifications.NotificationSettings", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<bool>("ActNow")
+                    .HasColumnType("boolean")
+                    .HasColumnName("act_now");
+
+                b.Property<bool>("Morning")
+                    .HasColumnType("boolean")
+                    .HasColumnName("morning");
+
+                b.Property<bool>("NeedsYou")
+                    .HasColumnType("boolean")
+                    .HasColumnName("needs_you");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("UserId")
+                    .HasName("pk_notification_settings");
+
+                b.HasIndex("OrgId")
+                    .HasDatabaseName("ix_notification_settings_org_id");
+
+                b.ToTable("notification_settings");
+            });
+
+        modelBuilder.Entity("Kept.Core.Notifications.PushDevice", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Auth")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("auth");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Endpoint")
+                    .IsRequired()
+                    .HasMaxLength(2048)
+                    .HasColumnType("character varying(2048)")
+                    .HasColumnName("endpoint");
+
+                b.Property<int>("Failures")
+                    .HasColumnType("integer")
+                    .HasColumnName("failures");
+
+                b.Property<string>("Label")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)")
+                    .HasColumnName("label");
+
+                b.Property<DateTimeOffset?>("LastFailureAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_failure_at");
+
+                b.Property<DateTimeOffset?>("LastSuccessAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_success_at");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<string>("P256dh")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("p256dh");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_push_devices");
+
+                b.HasIndex("Endpoint")
+                    .IsUnique()
+                    .HasDatabaseName("ix_push_devices_endpoint");
+
+                b.HasIndex("OrgId")
+                    .HasDatabaseName("ix_push_devices_org_id");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_push_devices_user_id");
+
+                b.ToTable("push_devices");
+            });
+
+        modelBuilder.Entity("Kept.Core.Notifications.VapidKeys", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("PrivateKeyCiphertext")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("private_key_ciphertext");
+
+                b.Property<string>("PublicKey")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("public_key");
+
+                b.HasKey("Id")
+                    .HasName("pk_vapid_keys");
+
+                b.ToTable("vapid_keys", t =>
+                    {
+                        t.HasCheckConstraint("ck_vapid_keys_singleton", "id = 1");
+                    });
+            });
+
         modelBuilder.Entity("Kept.Core.Organisations.Organisation", b =>
             {
                 b.Property<Guid>("Id")
@@ -2741,6 +2961,10 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("named_user_id");
 
+                b.Property<bool>("NotifyOutsideHours")
+                    .HasColumnType("boolean")
+                    .HasColumnName("notify_outside_hours");
+
                 b.Property<Guid>("OrgId")
                     .HasColumnType("uuid")
                     .HasColumnName("org_id");
@@ -3844,6 +4068,57 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("UpdatedById")
                     .OnDelete(DeleteBehavior.SetNull)
                     .HasConstraintName("fk_slack_settings_asp_net_users_updated_by_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Notifications.Notification", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_notifications_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_notifications_asp_net_users_user_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Notifications.NotificationSettings", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_notification_settings_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_notification_settings_asp_net_users_user_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Notifications.PushDevice", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_push_devices_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_push_devices_asp_net_users_user_id");
             });
 
         modelBuilder.Entity("Kept.Core.Organisations.Organisation", b =>

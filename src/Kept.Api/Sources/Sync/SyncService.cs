@@ -1,4 +1,5 @@
 using Kept.Api.Intake;
+using Kept.Api.Notifications;
 using Kept.Api.Sources.Google;
 using Kept.Api.Sources.Policies;
 using Kept.Core.Integrations;
@@ -14,12 +15,13 @@ public sealed record JobResult(bool Ran, string? Error);
 
 /// <summary>
 /// Runs background jobs under their lease: a connection's sync (credentials decrypted for the run only, the cursor
-/// kept) or an org's policy clock tick. Called by <see cref="SyncRunner"/> and by "sync now".
+/// kept), an org's policy clock tick or its notify pass (Web Push). Called by <see cref="SyncRunner"/> and by "sync now".
 /// </summary>
 public sealed class SyncService(
     IServiceScopeFactory scopes,
     TimeProvider clock,
     IOptions<SourcesOptions> options,
+    IOptions<PushOptions> push,
     ILogger<SyncService> log)
 {
     public static readonly string Owner = $"{Environment.MachineName}:{Guid.NewGuid():N}";
@@ -29,7 +31,7 @@ public sealed class SyncService(
     {
         await using (var scope = scopes.CreateAsyncScope())
         {
-            await scope.ServiceProvider.GetRequiredService<JobLeases>().EnsurePolicyJobsAsync(clock.GetUtcNow(), ct);
+            await scope.ServiceProvider.GetRequiredService<JobLeases>().EnsureOrgJobsAsync(clock.GetUtcNow(), ct);
         }
 
         var ran = 0;
@@ -72,6 +74,7 @@ public sealed class SyncService(
         string? error = null;
         string? provider = null;
         var policyJob = job.Key.StartsWith("policies:", StringComparison.Ordinal);
+        var notifyJob = job.Key.StartsWith("notify:", StringComparison.Ordinal);
         await using (var scope = scopes.CreateAsyncScope())
         {
             var sp = scope.ServiceProvider;
@@ -81,6 +84,10 @@ public sealed class SyncService(
                 if (policyJob)
                 {
                     await sp.GetRequiredService<EscalationService>().TickAsync(ct);
+                }
+                else if (notifyJob)
+                {
+                    await sp.GetRequiredService<NotificationService>().TickAsync(ct);
                 }
                 else if (job.ConnectionId is { } id)
                 {
@@ -107,6 +114,7 @@ public sealed class SyncService(
             var next = error is not null
                 ? now.AddMinutes(Math.Min(60, Math.Pow(2, failures)))
                 : policyJob ? now.AddSeconds(options.Value.PolicyTickSeconds)
+                : notifyJob ? now.AddSeconds(Math.Max(1, push.Value.TickSeconds))
                 : provider == Providers.Twenty ? now.AddMinutes(options.Value.CrmSyncIntervalMinutes)
                 : now.AddMinutes(options.Value.SyncIntervalMinutes);
             await leases.CompleteAsync(job.Key, Owner, now, next, error, ct);

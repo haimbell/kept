@@ -28,10 +28,10 @@ describe('ProfileMenu', () => {
     const html = await render(ProfileMenu, {})
     const t = text(html)
     expect(t).toContain('Haim Bell Support engineer · Support')
-    expect(t).toMatch(/My settings Hours and working days Constants My connections My chatbot Language Sign out/)
+    expect(t).toMatch(/My settings Hours and working days Constants My connections My chatbot Notifications Language Sign out/)
     expect(t).not.toContain('Policies')
     expect(html).not.toContain('href="/settings-policies"')
-    expect(html.match(/role="menuitem"/g)).toHaveLength(6)
+    expect(html.match(/role="menuitem"/g)).toHaveLength(7)
     expect(html).toContain('href="/settings-hours"')
   })
 

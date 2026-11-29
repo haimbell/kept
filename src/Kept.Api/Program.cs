@@ -68,7 +68,18 @@ if (args.Contains("seed-demo"))
 
 // Behind a TLS-terminating proxy, set ASPNETCORE_FORWARDEDHEADERS_ENABLED=true so redirect URIs use https.
 app.UseExceptionHandler();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    // The service worker and the manifest are checked on every visit, so a new build reaches installed apps at once.
+    // sw.js sits at the root, so its default scope is the whole app.
+    OnPrepareResponse = context =>
+    {
+        if (context.File.Name is "sw.js" or "manifest.webmanifest")
+        {
+            context.Context.Response.Headers.CacheControl = "no-cache";
+        }
+    },
+});
 app.UseAuthentication();
 app.UseMiddleware<CurrentOrgMiddleware>();
 app.UseAuthorization();

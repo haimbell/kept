@@ -111,10 +111,17 @@ public sealed class SlackPolicyTests(KeptApiFactory factory) : IClassFixture<Kep
         {
             // Back to before the fix: the template's policy is on the old CRM-owner assignment again. Then forward.
             var migrator = scope.ServiceProvider.GetRequiredService<KeptDbContext>().GetService<IMigrator>();
+            // Later migrations roll back too, so this reads only the columns it needs, and always migrates forward again.
             await migrator.MigrateAsync("20261129093906_AiKeyStatus", cancellationToken: Ct);
-            var before = await AssignmentsAsync();
-            Assert.Equal(AssignmentStrategy.CrmOwner, before.Single(r => r.Key != "Slack, edited").Value);
-            await migrator.MigrateAsync(cancellationToken: Ct);
+            try
+            {
+                var before = await AssignmentsAsync();
+                Assert.Equal(AssignmentStrategy.CrmOwner, before.Single(r => r.Key != "Slack, edited").Value);
+            }
+            finally
+            {
+                await migrator.MigrateAsync(cancellationToken: Ct);
+            }
         }
 
         var rows = await AssignmentsAsync();
@@ -123,5 +130,6 @@ public sealed class SlackPolicyTests(KeptApiFactory factory) : IClassFixture<Kep
     }
 
     private Task<Dictionary<string, AssignmentStrategy>> AssignmentsAsync() => _host.AsOrgAsync(async (_, db) =>
-        await db.ResponsePolicies.AsNoTracking().Where(p => p.TemplateKey == "slack-waiting").ToDictionaryAsync(p => p.Name, p => p.Assignment, Ct));
+        await db.ResponsePolicies.AsNoTracking().Where(p => p.TemplateKey == "slack-waiting").Select(p => new { p.Name, p.Assignment })
+            .ToDictionaryAsync(p => p.Name, p => p.Assignment, Ct));
 }

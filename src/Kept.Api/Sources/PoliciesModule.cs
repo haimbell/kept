@@ -34,6 +34,7 @@ public sealed record PolicyDto(
     int TaskMinBlockMinutes,
     Guid? TaskContextId,
     IReadOnlyList<EscalationStep> Escalation,
+    bool NotifyOutsideHours,
     bool HasWebhookSecret,
     string? WebhookPath,
     PolicyStatsDto Stats);
@@ -57,7 +58,8 @@ public sealed record PolicyInput(
     int? TaskEffortSeconds,
     int? TaskMinBlockMinutes,
     Guid? TaskContextId,
-    List<EscalationStep>? Escalation);
+    List<EscalationStep>? Escalation,
+    bool NotifyOutsideHours = false);
 
 /// <summary>A created webhook policy or a rotated secret: the only time the secret is shown.</summary>
 public sealed record PolicySecretDto(PolicyDto Policy, string? WebhookSecret);
@@ -187,7 +189,7 @@ public sealed class PoliciesModule : IEndpointModule
     public static PolicyDto ToDto(ResponsePolicy x, PolicyStatsDto? stats) => new(
         x.Id, x.Name, x.Key, x.Status, x.Source, x.ClientTier, x.CheckWording, x.SenderFilters, x.SharedInboxConnectionId,
         x.Assignment, x.NamedUserId, x.EligibleRole, x.EligibleUserIds, x.BackupUserId, x.TargetMinutes, x.DeadlineMinutes, x.Clock,
-        x.TaskEffortSeconds, x.TaskMinBlockMinutes, x.TaskContextId, x.Escalation, x.WebhookSecretCiphertext is not null,
+        x.TaskEffortSeconds, x.TaskMinBlockMinutes, x.TaskContextId, x.Escalation, x.NotifyOutsideHours, x.WebhookSecretCiphertext is not null,
         x.Source == TriggerSource.Webhook && x.Key is not null ? $"/api/hooks/signup/{x.Key}" : null,
         stats ?? new PolicyStatsDto(0, null, null));
 
@@ -233,6 +235,7 @@ public sealed class PoliciesModule : IEndpointModule
         policy.TaskMinBlockMinutes = input.TaskMinBlockMinutes ?? 15;
         policy.TaskContextId = input.TaskContextId;
         policy.Escalation = [.. (input.Escalation ?? []).OrderBy(s => s.AtPercent)];
+        policy.NotifyOutsideHours = input.NotifyOutsideHours;
     }
 
     private static async Task<Dictionary<string, string[]>> ValidateAsync(PolicyInput input, Guid? id, KeptDbContext db, Guid orgId, CancellationToken ct)

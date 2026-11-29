@@ -43,6 +43,7 @@ export const routes: RouteRecordRaw[] = [
       { path: 'connections', name: 'settings-connections', component: () => import('./views/settings/ConnectionsView.vue'), props: { scope: 'mine' }, meta: { group: 'mine' } },
       { path: 'connections/consent', name: 'settings-consent', component: () => import('./views/settings/ConsentView.vue'), meta: { group: 'mine' } },
       { path: 'chatbot', name: 'settings-chatbot', component: () => import('./views/settings/ChatbotView.vue'), meta: { group: 'mine' } },
+      { path: 'notifications', name: 'settings-notifications', component: () => import('./views/settings/NotificationsView.vue'), meta: { group: 'mine' } },
       { path: 'language', name: 'settings-language', component: () => import('./views/settings/LanguageView.vue'), meta: { group: 'mine' } },
       // Admin.
       { path: 'policies', name: 'settings-policies', component: () => import('./views/settings/PoliciesView.vue'), meta: { role: 'admin', group: 'admin' } },

@@ -60,6 +60,9 @@ public sealed class ResponsePolicy : IOrgScoped
 
     public List<EscalationStep> Escalation { get; set; } = [];
 
+    /// <summary>Its Act now pushes may reach people outside their working hours (quiet hours otherwise hold them).</summary>
+    public bool NotifyOutsideHours { get; set; }
+
     /// <summary>For webhook triggers: the shared secret, encrypted with Data Protection.</summary>
     public string? WebhookSecretCiphertext { get; set; }
 

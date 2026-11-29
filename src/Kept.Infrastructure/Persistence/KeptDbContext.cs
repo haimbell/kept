@@ -82,6 +82,11 @@ public sealed class KeptDbContext(DbContextOptions<KeptDbContext> options, ICurr
     public DbSet<McpCall> McpCalls => Set<McpCall>();
     public DbSet<Kept.Core.Search.SearchDocument> SearchDocuments => Set<Kept.Core.Search.SearchDocument>();
 
+    public DbSet<Kept.Core.Notifications.PushDevice> PushDevices => Set<Kept.Core.Notifications.PushDevice>();
+    public DbSet<Kept.Core.Notifications.NotificationSettings> NotificationSettings => Set<Kept.Core.Notifications.NotificationSettings>();
+    public DbSet<Kept.Core.Notifications.Notification> Notifications => Set<Kept.Core.Notifications.Notification>();
+    public DbSet<Kept.Core.Notifications.VapidKeys> VapidKeys => Set<Kept.Core.Notifications.VapidKeys>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configuration)

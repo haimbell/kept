@@ -184,6 +184,16 @@ Each person connects their own GitHub identity (read-only). Kept picks up issues
 - Optional env var overrides (they win over the app created here): `GitHub__AppId`, `GitHub__Slug`, `GitHub__ClientId`, `GitHub__ClientSecret`, `GitHub__WebhookSecret`, `GitHub__PrivateKey`, plus `GitHub__RedirectUri` and `GitHub__MaxSearchPages` (4).
 - Not yet: team review requests (only requests to the person themselves) and GitHub Enterprise Server.
 
+## Notifications
+
+Kept sends Web Push to phones and computers: **My settings → Notifications** turns it on for a device (the browser asks for permission on that click), picks what to send and lists the devices, with **Send a test**. Kept can be installed as an app (it is a PWA: the browser's Install, or Add to Home Screen on a phone).
+
+- **Act now**: a key client's task with a short target, an escalation step, a target passed or at risk, a mission nobody claimed. **Needs you**: what Today's "need you" strip lists, a mission to claim, a task to accept, a missed commitment. A burst becomes one push, and a click opens Today on the item.
+- **Quiet hours**: outside each person's working hours (their time zone and working days) and while on leave, pushes wait and arrive together when the day starts. A policy can let its Act now through (**Act now may notify outside working hours** in the policy editor).
+- **HTTPS is required.** Browsers only allow push in a secure context: `https://`, or `http://localhost` for development. On iPhone and iPad it works only for Kept added to the Home Screen, from iOS/iPadOS 16.4.
+- **Self-hosted, no account anywhere.** The install generates its VAPID key pair on first use and keeps it in the database, the private key encrypted with the Data Protection keys. Messages go straight to each browser's own push service (Google, Mozilla, Apple…), encrypted end to end; they see only ciphertext. Optional: `Push__Subject` (Compose `PUSH_SUBJECT`, Helm `push.subject`), the contact push services may use about the install, `mailto:` or an https URL; the default is the first admin's email. Restoring a database restores the keys; losing them means every device turns notifications on again.
+- Tuning: `Push__TickSeconds` (15), `Push__DebounceSeconds` (20, how long a burst settles), `Push__MaxWaitSeconds` (120), `Push__LookbackHours` (24). The notify job runs on the same `job_leases` runner as sync.
+
 ## Connect your chatbot
 
 Kept is an MCP server at `https://<your Kept host>/mcp` (Streamable HTTP, stateless). **Settings → Connect your chatbot** shows the exact URL, lets each person create and revoke personal access tokens, and lists the chatbots they approved.
