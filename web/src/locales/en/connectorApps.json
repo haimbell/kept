@@ -50,5 +50,8 @@
   "saved": "{name} saved. People can connect now.",
   "removed": "{name} keys removed.",
   "locked": "Some of these are set on the server's environment and can't be changed here.",
-  "failed": "Saving didn't work. Try again."
+  "failed": "Saving didn't work. Try again.",
+  "check": "Check",
+  "checkReady": "{name} is ready. People can connect now.",
+  "checkMissing": "{name} isn't ready yet: paste the client ID and secret, then save."
 }
