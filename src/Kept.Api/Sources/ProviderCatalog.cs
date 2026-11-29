@@ -58,7 +58,8 @@ public sealed record ProviderDto(
     string? App,
     bool? AppConfigured);
 
-public sealed record ConnectorAppDto(string Key, Localized Name, bool Configured, string Docs, IReadOnlyList<string> Providers);
+/// <param name="Assist">The fastest way to register the app with the provider, with the values to paste; null when none is known.</param>
+public sealed record ConnectorAppDto(string Key, Localized Name, bool Configured, string Docs, IReadOnlyList<string> Providers, ConnectorAppAssist? Assist = null);
 
 /// <param name="Apps">For admins only: which OAuth apps are set up.</param>
 public sealed record ProvidersDto(IReadOnlyList<ProviderDto> Providers, IReadOnlyList<ConnectorAppDto> Apps);
@@ -72,7 +73,8 @@ public sealed class ProviderCatalogModule : IEndpointModule
 {
     public void Map(IEndpointRouteBuilder app) =>
         app.MapGet("/api/sources/providers", async (ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, IEnumerable<SourceDescriptor> descriptors,
-            IEnumerable<ProviderInfo> infos, IEnumerable<ConnectorApp> apps, IConfiguration configuration, ConnectorAppStore store, CancellationToken ct) =>
+            IEnumerable<ProviderInfo> infos, IEnumerable<ConnectorApp> apps, IConfiguration configuration, ConnectorAppStore store,
+            IEnumerable<ConnectorAppAssistSource> assists, HttpContext http, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(p, users, db);
             var byProvider = infos.GroupBy(i => i.Provider).ToDictionary(g => g.Key, g => g.Last());
@@ -99,7 +101,7 @@ public sealed class ProviderCatalogModule : IEndpointModule
 
             var used = providers.Where(x => x.App != null).GroupBy(x => x.App!).ToDictionary(g => g.Key, g => g.Select(x => x.Provider).ToList());
             var appDtos = me.IsAdmin
-                ? appList.Where(a => used.ContainsKey(a.Key)).Select(a => new ConnectorAppDto(a.Key, a.Name, Configured(a), a.Docs, used[a.Key])).ToList()
+                ? appList.Where(a => used.ContainsKey(a.Key)).Select(a => new ConnectorAppDto(a.Key, a.Name, Configured(a), a.Docs, used[a.Key], ConnectorAppAssistSource.For(a.Key, http, assists))).ToList()
                 : [];
             return Results.Ok(new ProvidersDto(providers, appDtos));
         }).RequireAuthorization();

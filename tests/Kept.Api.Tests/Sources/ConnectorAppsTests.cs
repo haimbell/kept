@@ -213,4 +213,93 @@ public sealed class ConnectorAppsTests(KeptApiFactory factory) : IClassFixture<K
         Assert.Equal(HttpStatusCode.Forbidden, (await member.DeleteAsync("/api/connector-apps/slack", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().GetAsync("/api/connector-apps", Ct)).StatusCode);
     }
+
+    private static async Task<HttpClient> AdminAtAsync(WebApplicationFactory<Program> app, KeptApiFactory factory, string baseUrl)
+    {
+        await factory.ManagerAsync();
+        var client = app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri(baseUrl) });
+        (await client.PostAsJsonAsync("/api/auth/login", new { email = "dana@example.com", password = TestPeople.Password }, Ct)).EnsureSuccessStatusCode();
+        return client;
+    }
+
+    private static string ValueOf(JsonElement assist, string label) =>
+        assist.GetProperty("values").EnumerateArray().Single(v => v.GetProperty("label").GetProperty("en").GetString() == label).GetProperty("value").GetString()!;
+
+    [Fact]
+    public async Task The_slack_assist_is_a_manifest_link_with_the_exact_user_scopes_and_the_install_s_redirect()
+    {
+        var admin = await AdminAtAsync(factory, factory, "https://kept.example.com");
+        var assist = (await AppAsync(admin, "slack")).GetProperty("assist");
+        Assert.Equal("manifestLink", assist.GetProperty("kind").GetString());
+
+        var url = assist.GetProperty("url").GetString()!;
+        Assert.StartsWith("https://api.slack.com/apps?new_app=1&manifest_json=", url, StringComparison.Ordinal);
+        var manifest = JsonDocument.Parse(Query(url, "manifest_json")!).RootElement;
+
+        Assert.Equal("Kept", manifest.GetProperty("display_information").GetProperty("name").GetString());
+        Assert.Equal(["https://kept.example.com/api/connections/slack/callback"],
+            manifest.GetProperty("oauth_config").GetProperty("redirect_urls").EnumerateArray().Select(u => u.GetString()).ToArray());
+        var scopes = manifest.GetProperty("oauth_config").GetProperty("scopes");
+        Assert.Equal(SlackScopes.All, scopes.GetProperty("user").EnumerateArray().Select(x => x.GetString()!).ToArray());
+        // Kept acts only as the person: no bot scopes, so no bot user.
+        Assert.False(scopes.TryGetProperty("bot", out _));
+        Assert.False(manifest.TryGetProperty("features", out _));
+        var settings = manifest.GetProperty("settings");
+        Assert.False(settings.GetProperty("socket_mode_enabled").GetBoolean());
+        // Slack checks the events URL while it creates the app, before Kept has the signing secret: a later step adds it.
+        Assert.False(settings.TryGetProperty("event_subscriptions", out _));
+
+        Assert.Equal("https://kept.example.com/api/connections/slack/callback", ValueOf(assist, "Redirect URL"));
+        Assert.Equal("https://kept.example.com/api/hooks/slack/events", ValueOf(assist, "Events request URL"));
+        Assert.Equal(string.Join(", ", SlackScopes.All), ValueOf(assist, "User token scopes"));
+        Assert.Equal("message.im, message.mpim, message.channels, message.groups", ValueOf(assist, "User events"));
+        Assert.Equal("Kept", ValueOf(assist, "App name"));
+        Assert.All(assist.GetProperty("steps").EnumerateArray(), s => Assert.False(string.IsNullOrWhiteSpace(s.GetProperty("he").GetString())));
+    }
+
+    [Fact]
+    public async Task The_google_and_atlassian_assists_are_guided_with_deep_links_and_the_install_s_urls()
+    {
+        var admin = await AdminAtAsync(factory, factory, "https://kept.example.com");
+
+        var google = (await AppAsync(admin, "google")).GetProperty("assist");
+        Assert.Equal("guided", google.GetProperty("kind").GetString());
+        Assert.Equal(JsonValueKind.Null, google.GetProperty("startPath").ValueKind);
+        var steps = string.Join("\n", google.GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("en").GetString()));
+        Assert.Contains("https://console.cloud.google.com/projectcreate", steps, StringComparison.Ordinal);
+        Assert.Contains("https://console.cloud.google.com/apis/library/calendar-json.googleapis.com", steps, StringComparison.Ordinal);
+        Assert.Contains("https://console.cloud.google.com/apis/library/gmail.googleapis.com", steps, StringComparison.Ordinal);
+        Assert.Contains("https://console.cloud.google.com/apis/credentials/oauthclient", steps, StringComparison.Ordinal);
+        Assert.Contains("Internal", steps, StringComparison.Ordinal);
+        Assert.Equal("https://kept.example.com/api/connections/google/callback", ValueOf(google, "Authorized redirect URI"));
+        Assert.Contains("https://www.googleapis.com/auth/gmail.readonly", ValueOf(google, "Scopes"), StringComparison.Ordinal);
+
+        var atlassian = (await AppAsync(admin, "atlassian")).GetProperty("assist");
+        Assert.Equal("guided", atlassian.GetProperty("kind").GetString());
+        Assert.Equal("https://developer.atlassian.com/console/myapps/", atlassian.GetProperty("url").GetString());
+        Assert.Equal("https://kept.example.com/api/connections/confluence/callback", ValueOf(atlassian, "Callback URL"));
+        Assert.Equal("read:me", ValueOf(atlassian, "User identity scope"));
+        var confluence = ValueOf(atlassian, "Confluence scopes").Split(' ');
+        Assert.Contains("read:task:confluence", confluence);
+        Assert.Contains("search:confluence", confluence);
+        Assert.DoesNotContain("offline_access", confluence);
+        Assert.DoesNotContain("read:me", confluence);
+
+        // The admin's provider catalog carries the same assist.
+        var catalog = await admin.GetFromJsonAsync<JsonElement>("/api/sources/providers", Ct);
+        var slack = catalog.GetProperty("apps").EnumerateArray().Single(a => a.GetProperty("key").GetString() == "slack");
+        Assert.Equal("manifestLink", slack.GetProperty("assist").GetProperty("kind").GetString());
+    }
+
+    [Fact]
+    public async Task A_redirect_override_wins_in_the_assist_and_the_manifest()
+    {
+        const string redirect = "https://public.example.org/api/connections/slack/callback";
+        var withEnv = factory.WithWebHostBuilder(b => b.UseSetting("Slack:RedirectUri", redirect));
+        var admin = await AdminAtAsync(withEnv, factory, "http://localhost");
+        var assist = (await AppAsync(admin, "slack")).GetProperty("assist");
+        Assert.Equal(redirect, ValueOf(assist, "Redirect URL"));
+        var manifest = JsonDocument.Parse(Query(assist.GetProperty("url").GetString()!, "manifest_json")!).RootElement;
+        Assert.Equal(redirect, manifest.GetProperty("oauth_config").GetProperty("redirect_urls")[0].GetString());
+    }
 }

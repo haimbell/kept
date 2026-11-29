@@ -23,6 +23,7 @@ public sealed class ConnectorAppsServicesModule : IServiceModule
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
         services.AddScoped<ConnectorAppStore>();
+        foreach (var assist in ConnectorAppAssists.BuiltIn) services.AddSingleton(assist);
         // A closed registration wins over the open-generic singleton IOptions<> whatever the module order.
         services.AddScoped<IOptions<SlackOptions>>(sp => new ResolvedAppOptions<SlackOptions>(sp.GetRequiredService<IOptionsMonitor<SlackOptions>>(),
             sp.GetRequiredService<ConnectorAppStore>(), ConnectorAppDefinition.Slack.Key, (o, app) => new SlackOptions

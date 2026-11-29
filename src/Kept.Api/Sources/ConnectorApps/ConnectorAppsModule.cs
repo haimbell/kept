@@ -22,6 +22,7 @@ public sealed record ConnectorAppSources(string? ClientId, string? ClientSecret,
 /// <param name="RedirectUri">The redirect (callback) URL to register with the provider, as Kept will send it.</param>
 /// <param name="EventsUrl">Slack only: the Events API request URL.</param>
 /// <param name="HasSigningSecret">Slack only; null for apps without one.</param>
+/// <param name="Assist">The fastest way to register it with the provider, with the values to paste.</param>
 public sealed record ConnectorAppView(
     string Key,
     Localized Name,
@@ -36,7 +37,8 @@ public sealed record ConnectorAppView(
     IReadOnlyList<string> Scopes,
     string Docs,
     string ConsoleUrl,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt,
+    ConnectorAppAssist? Assist);
 
 /// <summary>Empty or missing clientSecret / signingSecret keeps the saved one; clientId likewise.</summary>
 public sealed record ConnectorAppInput(string? ClientId, string? ClientSecret, string? SigningSecret);
@@ -147,7 +149,7 @@ public sealed class ConnectorAppsModule : IEndpointModule
     {
         var meta = apps.LastOrDefault(a => a.Key == def.Key);
         var services = http.RequestServices;
-        var baseUrl = $"{http.Request.Scheme}://{http.Request.Host}{http.Request.PathBase}";
+        var baseUrl = ConnectorAppAssists.BaseUrl(http);
         var redirect = def.Key switch
         {
             "slack" => SlackOAuthModule.RedirectUri(http, services.GetRequiredService<IOptions<SlackOptions>>().Value),
@@ -169,6 +171,7 @@ public sealed class ConnectorAppsModule : IEndpointModule
             def.Scopes,
             meta?.Docs ?? "README.md",
             def.ConsoleUrl,
-            app.UpdatedAt);
+            app.UpdatedAt,
+            ConnectorAppAssistSource.For(def.Key, http, services.GetServices<ConnectorAppAssistSource>()));
     }
 }
