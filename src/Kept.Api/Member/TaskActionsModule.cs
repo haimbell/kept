@@ -299,7 +299,7 @@ public sealed class TaskActionsModule : IEndpointModule
         var actorIds = events.Where(e => e.ActorId != null).Select(e => e.ActorId!.Value).Append(item.CreatedById).Distinct().ToList();
         var actors = await db.Users.AsNoTracking().Where(u => actorIds.Contains(u.Id) && u.OrgId == me.OrgId).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
         var external = item.ExternalItemId is { } x ? await db.ExternalItems.AsNoTracking().SingleOrDefaultAsync(e => e.Id == x, ct) : null;
-        var recap = await db.AiProviders.AsNoTracking().AnyAsync(p => p.Enabled, ct);
+        var recap = await db.AiProviders.AsNoTracking().AnyAsync(p => p.Enabled && p.KeyStatus != Kept.Core.Ai.AiKeyStatus.Rejected, ct);
 
         var sources = new List<SourceDto>();
         if (external is not null)

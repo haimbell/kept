@@ -14,7 +14,14 @@ public sealed record AiStatusDto(bool Available, bool Recap, bool EstimateHints,
 
 public sealed record AiProviderDto(
     Guid Id, AiProviderKind Kind, string Name, string? Endpoint, IReadOnlyList<string> Models, string? KeyHint,
-    IReadOnlyList<string> EnabledFeatures, IReadOnlyList<ModelPrice> Prices, bool Enabled, DateTimeOffset CreatedAt);
+    IReadOnlyList<string> EnabledFeatures, IReadOnlyList<ModelPrice> Prices, bool Enabled, DateTimeOffset CreatedAt,
+    AiKeyStatus KeyStatus, DateTimeOffset? KeyCheckedAt);
+
+/// <param name="ApiKey">Write-only; replaces the stored key, which is then untested until the next check.</param>
+public sealed record AiKeyRequest(string ApiKey);
+
+/// <summary>A model this org uses (or has set as a provider's model) that neither Kept's table nor the provider prices.</summary>
+public sealed record UnpricedModelDto(Guid ProviderId, string ProviderName, string Model, int Calls, long Tokens);
 
 /// <param name="ApiKey">Write-only. Null keeps the stored key on update; an empty string removes it.</param>
 public sealed record AiProviderRequest(
@@ -25,9 +32,13 @@ public sealed record AiSettingsDto(
     decimal? MonthlyBudget, decimal? PerUserMonthlyBudget, int AlertPercent, BudgetAction AtLimit, bool KeepTextOutOfPrompts,
     IReadOnlyList<FeatureModel> FeatureModels);
 
-/// <param name="Problem">rejected, unreachable or failed; null when the key works. Never carries the key.</param>
+/// <param name="Problem">
+/// rejected (401/403: the key is wrong, revoked or for another vendor), unreachable (network, timeout, 429, 5xx: try
+/// again) or failed (anything else); null when the key works. Never carries the key.
+/// </param>
 /// <param name="Models">The vendor's chat models, for picking the default; empty when they couldn't be listed.</param>
-public sealed record AiKeyCheckDto(bool Ok, string? Problem, IReadOnlyList<string> Models);
+/// <param name="Provider">The provider with the result saved as its key status.</param>
+public sealed record AiKeyCheckDto(bool Ok, string? Problem, IReadOnlyList<string> Models, AiProviderDto? Provider = null);
 
 public sealed record SpendRowDto(string Key, string Label, decimal Cost, int Calls);
 
@@ -39,7 +50,7 @@ public sealed record AiSpendDto(
     DateTimeOffset From, DateTimeOffset To, decimal Total, int Calls, decimal MonthSpent, decimal? MonthlyBudget, int ActivePeople,
     decimal PerActivePerson, long ChatbotTokens, int ChatbotCalls, IReadOnlyList<SpendWeekDto> ByWeek, IReadOnlyList<SpendRowDto> ByFeature,
     IReadOnlyList<SpendRowDto> ByUser, IReadOnlyList<SpendRowDto> ByModel, IReadOnlyList<SpendRowDto> ByProvider, IReadOnlyList<SpendRowDto> ByGoal,
-    IReadOnlyList<AiAlertDto> Alerts);
+    IReadOnlyList<AiAlertDto> Alerts, IReadOnlyList<UnpricedModelDto> Unpriced);
 
 /// <summary>
 /// AI providers (bring your own key: Anthropic, OpenAI, any OpenAI-compatible endpoint), budgets and the spend report.
@@ -101,9 +112,9 @@ public sealed class AiModule : IEndpointModule
 
         // A free check (lists models, no tokens) that the stored key works, with the vendor's chat models so the admin
         // can pick the default (saved as the provider's first model). The key never leaves the server.
-        admin.MapPost("/providers/{id:guid}/test", async (Guid id, KeptDbContext db, ISecretProtector secrets, IAiClient client, CancellationToken ct) =>
+        admin.MapPost("/providers/{id:guid}/test", async (Guid id, KeptDbContext db, ISecretProtector secrets, IAiClient client, TimeProvider clock, CancellationToken ct) =>
         {
-            var provider = await db.AiProviders.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
+            var provider = await db.AiProviders.FirstOrDefaultAsync(p => p.Id == id, ct);
             if (provider is null)
             {
                 return Results.NotFound();
@@ -116,16 +127,88 @@ public sealed class AiModule : IEndpointModule
             }
             catch (System.Security.Cryptography.CryptographicException)
             {
-                return Results.Ok(new AiKeyCheckDto(false, "rejected", []));
+                key = null;
             }
 
-            if (key is null && provider.Kind != AiProviderKind.OpenAiCompatible)
+            AiKeyCheck check = key is null && provider.Kind != AiProviderKind.OpenAiCompatible
+                ? new AiKeyCheck(AiKeyProblem.Rejected, [])
+                : await client.CheckKeyAsync(new AiTarget(provider.Kind, provider.Endpoint, key, provider.Models.FirstOrDefault() ?? AiPrices.DefaultClaudeModel), ct);
+            provider.KeyStatus = check.Problem switch
             {
-                return Results.Ok(new AiKeyCheckDto(false, "rejected", []));
+                null => AiKeyStatus.Ok,
+                AiKeyProblem.Rejected => AiKeyStatus.Rejected,
+                AiKeyProblem.Unreachable => AiKeyStatus.Unreachable,
+                _ => AiKeyStatus.Failed,
+            };
+            provider.KeyCheckedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new AiKeyCheckDto(check.Problem is null, check.Problem?.ToString().ToLowerInvariant(), check.Models, Dto(provider, secrets)));
+        });
+
+        // Replace a provider's key without resending the rest. The key is encrypted at rest and never returned.
+        admin.MapPut("/providers/{id:guid}/key", async (Guid id, AiKeyRequest request, KeptDbContext db, ISecretProtector secrets, CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.ApiKey) || request.ApiKey.Length > 2000)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["apiKey"] = ["Paste the new key (up to 2000 characters)."] });
             }
 
-            var check = await client.CheckKeyAsync(new AiTarget(provider.Kind, provider.Endpoint, key, provider.Models.FirstOrDefault() ?? AiPrices.DefaultClaudeModel), ct);
-            return Results.Ok(new AiKeyCheckDto(check.Problem is null, check.Problem?.ToString().ToLowerInvariant(), check.Models));
+            var provider = await db.AiProviders.FirstOrDefaultAsync(p => p.Id == id, ct);
+            if (provider is null)
+            {
+                return Results.NotFound();
+            }
+
+            provider.ApiKeyCiphertext = secrets.Protect(request.ApiKey.Trim());
+            provider.KeyStatus = AiKeyStatus.Untested;
+            provider.KeyCheckedAt = null;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(Dto(provider, secrets));
+        });
+
+        // An admin's price for one model on one provider (replaces any earlier one for that model); counts from now on.
+        admin.MapPut("/providers/{id:guid}/prices", async (Guid id, ModelPrice request, KeptDbContext db, ISecretProtector secrets, CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.Model) || request.Model.Length > 200 || request.InputPerMillion is < 0 or > 100_000
+                || request.OutputPerMillion is < 0 or > 100_000 || request.CachedPerMillion is < 0 or > 100_000 || request.SpeechPerMillionCharacters is < 0 or > 100_000)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["prices"] = ["Prices are USD per million tokens, 0 or more."] });
+            }
+
+            var provider = await db.AiProviders.FirstOrDefaultAsync(p => p.Id == id, ct);
+            if (provider is null)
+            {
+                return Results.NotFound();
+            }
+
+            var model = request.Model.Trim();
+            var others = provider.Prices.Where(p => !string.Equals(p.Model, model, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (others.Count >= 50)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["prices"] = ["Up to 50 prices per provider."] });
+            }
+
+            provider.Prices = [.. others.Select(Copy), new ModelPrice
+            {
+                Model = model, InputPerMillion = request.InputPerMillion, OutputPerMillion = request.OutputPerMillion,
+                CachedPerMillion = request.CachedPerMillion, SpeechPerMillionCharacters = request.SpeechPerMillionCharacters,
+            }];
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(Dto(provider, secrets));
+        });
+
+        // Drop the admin's price for a model; Kept's own table applies again (or none).
+        admin.MapDelete("/providers/{id:guid}/prices", async (Guid id, string model, KeptDbContext db, ISecretProtector secrets, CancellationToken ct) =>
+        {
+            var provider = await db.AiProviders.FirstOrDefaultAsync(p => p.Id == id, ct);
+            if (provider is null)
+            {
+                return Results.NotFound();
+            }
+
+            provider.Prices = [.. provider.Prices.Where(p => !string.Equals(p.Model, model.Trim(), StringComparison.OrdinalIgnoreCase)).Select(Copy)];
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(Dto(provider, secrets));
         });
 
         admin.MapGet("/prices", () => AiPrices.Defaults);
@@ -215,6 +298,25 @@ public sealed class AiModule : IEndpointModule
             static List<SpendRowDto> Rows<T>(IEnumerable<T> rows, Func<T, string> key, Func<T, string> label, Func<T, decimal> cost, Func<T, int> count) =>
                 [.. rows.Select(r => new SpendRowDto(key(r), label(r), cost(r), count(r))).OrderByDescending(r => r.Cost).ThenBy(r => r.Label, StringComparer.Ordinal)];
 
+            // Models with no price anywhere count 0 toward the budget, so they are called out to be priced. That's each
+            // provider's configured models and any it was actually called with in the window.
+            var usedModels = await usage.Where(u => u.ProviderId != null)
+                .GroupBy(u => new { u.ProviderId, u.Model })
+                .Select(g => new { g.Key.ProviderId, g.Key.Model, Calls = g.Count(), Tokens = g.Sum(x => (long)x.InputTokens + x.OutputTokens + x.CachedTokens) })
+                .ToListAsync(ct);
+            var allProviders = await db.AiProviders.AsNoTracking().OrderBy(p => p.CreatedAt).ToListAsync(ct);
+            var unpriced = allProviders
+                .SelectMany(p => p.Models.Select(m => (Provider: p, Model: m))
+                    .Concat(usedModels.Where(u => u.ProviderId == p.Id).Select(u => (Provider: p, u.Model))))
+                .DistinctBy(x => (x.Provider.Id, x.Model.ToLowerInvariant()))
+                .Where(x => AiPrices.Find(x.Provider, x.Model) is null)
+                .Select(x =>
+                {
+                    var used = usedModels.Where(u => u.ProviderId == x.Provider.Id && string.Equals(u.Model, x.Model, StringComparison.OrdinalIgnoreCase)).ToList();
+                    return new UnpricedModelDto(x.Provider.Id, x.Provider.Name, x.Model, used.Sum(u => u.Calls), used.Sum(u => u.Tokens));
+                })
+                .ToList();
+
             var monthKey = DateOnly.FromDateTime(monthStart.UtcDateTime);
             var alerts = await db.AiBudgetAlerts.AsNoTracking().Where(a => a.Month == monthKey && a.DismissedAt == null).OrderByDescending(a => a.At).ToListAsync(ct);
             var alertUserIds = alerts.Where(a => a.UserId != null).Select(a => a.UserId!.Value).ToList();
@@ -227,7 +329,8 @@ public sealed class AiModule : IEndpointModule
                 Rows(byModel, x => x.Key, x => x.Key, x => x.Cost, x => x.Calls),
                 Rows(byProvider, x => x.Key?.ToString() ?? "", x => x.Key is { } p ? providers.GetValueOrDefault(p, "?") : "", x => x.Cost, x => x.Calls),
                 Rows(byGoal, x => x.Key!.Value.ToString(), x => goals.GetValueOrDefault(x.Key!.Value, "?"), x => x.Cost, x => x.Calls),
-                [.. alerts.Select(a => new AiAlertDto(a.Id, a.UserId, a.UserId is { } u ? alertNames.GetValueOrDefault(u) : null, a.Month, a.Percent, a.Spent, a.Budget, a.At))]));
+                [.. alerts.Select(a => new AiAlertDto(a.Id, a.UserId, a.UserId is { } u ? alertNames.GetValueOrDefault(u) : null, a.Month, a.Percent, a.Spent, a.Budget, a.At))],
+                unpriced));
         });
     }
 
@@ -254,8 +357,14 @@ public sealed class AiModule : IEndpointModule
             }
         }
 
-        return new AiProviderDto(p.Id, p.Kind, p.Name, p.Endpoint, p.Models, hint, p.EnabledFeatures, p.Prices, p.Enabled, p.CreatedAt);
+        return new AiProviderDto(p.Id, p.Kind, p.Name, p.Endpoint, p.Models, hint, p.EnabledFeatures, p.Prices, p.Enabled, p.CreatedAt, p.KeyStatus, p.KeyCheckedAt);
     }
+
+    private static ModelPrice Copy(ModelPrice x) => new()
+    {
+        Model = x.Model, InputPerMillion = x.InputPerMillion, OutputPerMillion = x.OutputPerMillion,
+        CachedPerMillion = x.CachedPerMillion, SpeechPerMillionCharacters = x.SpeechPerMillionCharacters,
+    };
 
     private static Dictionary<string, string[]> Validate(AiProviderRequest r)
     {
@@ -306,18 +415,22 @@ public sealed class AiModule : IEndpointModule
 
     private static void Apply(AiProvider p, AiProviderRequest r, ISecretProtector secrets)
     {
+        var endpoint = string.IsNullOrWhiteSpace(r.Endpoint) ? null : r.Endpoint.Trim();
+        // A new key, kind or endpoint means the last check no longer says anything.
+        if (r.ApiKey is not null || p.Kind != r.Kind || p.Endpoint != endpoint)
+        {
+            p.KeyStatus = AiKeyStatus.Untested;
+            p.KeyCheckedAt = null;
+        }
+
         p.Kind = r.Kind;
         p.Name = r.Name.Trim();
-        p.Endpoint = string.IsNullOrWhiteSpace(r.Endpoint) ? null : r.Endpoint.Trim();
+        p.Endpoint = endpoint;
         p.Models = r.Models is { Length: > 0 } models
             ? [.. models.Select(m => m.Trim()).Distinct(StringComparer.Ordinal)]
             : r.Kind == AiProviderKind.Anthropic ? [.. AiPrices.ClaudeModels] : [];
         p.EnabledFeatures = [.. (r.EnabledFeatures ?? []).Distinct(StringComparer.Ordinal)];
-        p.Prices = [.. (r.Prices ?? []).Select(x => new ModelPrice
-        {
-            Model = x.Model.Trim(), InputPerMillion = x.InputPerMillion, OutputPerMillion = x.OutputPerMillion,
-            CachedPerMillion = x.CachedPerMillion, SpeechPerMillionCharacters = x.SpeechPerMillionCharacters,
-        })];
+        p.Prices = [.. (r.Prices ?? []).Select(x => { var c = Copy(x); c.Model = c.Model.Trim(); return c; })];
         p.Enabled = r.Enabled;
         if (r.ApiKey is not null)
         {

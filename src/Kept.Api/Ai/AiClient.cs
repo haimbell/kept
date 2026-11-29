@@ -55,8 +55,7 @@ public sealed class AiClient(IHttpClientFactory http) : IAiClient
                 using var response = await http.CreateClient("ai").SendAsync(request, timeout.Token);
                 if (!response.IsSuccessStatusCode)
                 {
-                    return new AiKeyCheck(
-                        response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden ? AiKeyProblem.Rejected : AiKeyProblem.Failed, []);
+                    return new AiKeyCheck(ProblemOf(response.StatusCode), []);
                 }
 
                 // The key works even when the list can't be read; the web app then asks for the model by name.
@@ -76,6 +75,17 @@ public sealed class AiClient(IHttpClientFactory http) : IAiClient
             return new AiKeyCheck(AiKeyProblem.Unreachable, []);
         }
     }
+
+    /// <summary>
+    /// 401/403 mean the key itself was refused. Rate limits, timeouts and server errors say nothing about the key, so
+    /// they are "couldn't reach, try again"; anything else (e.g. 404 from a wrong endpoint) is a failed check.
+    /// </summary>
+    public static AiKeyProblem ProblemOf(System.Net.HttpStatusCode status) => (int)status switch
+    {
+        401 or 403 => AiKeyProblem.Rejected,
+        408 or 429 or >= 500 => AiKeyProblem.Unreachable,
+        _ => AiKeyProblem.Failed,
+    };
 
     /// <summary>Names in a model listing that do something other than chat (embeddings, speech, images, video).</summary>
     private static readonly string[] NotChat = ["embed", "tts", "whisper", "transcribe", "dall-e", "image", "imagen", "veo", "moderation", "realtime", "audio"];

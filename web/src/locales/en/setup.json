@@ -94,10 +94,9 @@
       "endpoint": "Endpoint",
       "budget": "Monthly budget (USD)",
       "budgetHint": "Empty: no cap.",
-      "existing": "{name} is set up · key ending {hint}",
-      "existingNoKey": "{name} is set up",
       "needKey": "Add a key, or skip for now.",
-      "more": "Models per feature, prices and spend are in Settings → AI spend."
+      "more": "Models per feature, prices and spend are in Settings → AI spend.",
+      "confirmSwitch": "Remove {name} and its key so you can choose another provider?"
     },
     "chatbot": {
       "title": "Connect your chatbot",

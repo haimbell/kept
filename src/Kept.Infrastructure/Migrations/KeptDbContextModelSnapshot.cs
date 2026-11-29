@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129044141_M3Templates";
+    public override string LastMigrationId => "20261129093906_AiKeyStatus";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -319,6 +319,16 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(2000)
                     .HasColumnType("character varying(2000)")
                     .HasColumnName("endpoint");
+
+                b.Property<DateTimeOffset?>("KeyCheckedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("key_checked_at");
+
+                b.Property<string>("KeyStatus")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("key_status");
 
                 b.Property<string>("Kind")
                     .IsRequired()

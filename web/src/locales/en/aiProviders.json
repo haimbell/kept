@@ -21,12 +21,6 @@
   },
   "test": "Test key",
   "testing": "Testing…",
-  "ok": "The key works.",
-  "problem": {
-    "rejected": "The provider refused this key.",
-    "unreachable": "Couldn't reach the provider.",
-    "failed": "The check failed. Try again in a moment."
-  },
   "testFailed": "Couldn't test the key. Try again in a moment.",
   "model": "Default model",
   "modelHint": "Every AI feature uses this model unless Settings → AI spend picks another for it.",
@@ -36,5 +30,32 @@
   "saveModels": "Save models",
   "saveFailed": "Couldn't save the model.",
   "needModel": "Test the key and pick a model, or skip for now.",
-  "noPrices": "Kept has no built-in prices for this provider's models, so their spend counts as 0 toward the budget."
+  "testAgain": "Test again",
+  "replaceKey": "Replace key",
+  "newKey": "New API key",
+  "saveAndTest": "Save & test",
+  "cancel": "Cancel",
+  "switch": "Use a different provider",
+  "state": {
+    "ok": "{name} is connected · key ending {hint}",
+    "okNoKey": "{name} is connected",
+    "untested": "{name} is saved · key ending {hint} · not tested yet",
+    "untestedNoKey": "{name} is saved · not tested yet",
+    "rejected": "{name} refused this key (ending {hint})",
+    "rejectedNoKey": "{name} needs a key",
+    "rejectedDetail": "The key is wrong or was revoked, or it's a key for another provider than {name}. Copy a working key from the provider and use Replace key.",
+    "unreachable": "Couldn't reach {name}",
+    "unreachableDetail": "That says nothing about the key: the network, a timeout or {name} itself got in the way. Try again in a moment.",
+    "failed": "The check with {name} didn't go through",
+    "failedDetail": "{name} answered with an error. If you typed an endpoint, check it; otherwise try again.",
+    "offSetup": "You can continue: AI features stay off until a working key is added, here or later in Settings → AI and spend.",
+    "offSettings": "AI features stay off on this provider until a working key is added."
+  },
+  "status": {
+    "ok": "Connected",
+    "untested": "Not tested",
+    "rejected": "Key refused",
+    "unreachable": "Couldn't reach",
+    "failed": "Check failed"
+  }
 }
