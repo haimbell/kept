@@ -67,6 +67,26 @@ describe('changing the plan by hand', () => {
     expect(e.toast.value?.message).toBe('Write the report now takes 1 hr 30 min; its estimate is updated.')
   })
 
+  it('a task dropped onto a meeting stays, and the toast names what it overlaps', async () => {
+    const sync = { kind: 'meeting' as const, id: 'e1', title: 'Leadership sync', start: dayAt('14:00'), end: dayAt('14:30') }
+    const edit = vi.spyOn(planApi, 'editBlock').mockResolvedValue({ id: 'b1', start: '', end: '', pinned: true, effortSeconds: null, overlaps: [sync] })
+    const { e } = await edits()
+
+    await e.drop(blockItem(), 'move', { dayStart: monday, start: dayAt('14:00'), end: dayAt('15:00') })
+    expect(e.toast.value?.message).toBe('Overlaps Leadership sync')
+    expect(e.toast.value?.actions.map((a) => a.label)).toEqual(['Keep anyway', 'Undo'])
+    e.toast.value!.actions[0]!.run!()
+    expect(e.toast.value).toBeNull()
+    expect(edit).toHaveBeenCalledTimes(1)
+
+    edit.mockResolvedValue({ id: 'b1', start: '', end: '', pinned: true, effortSeconds: null, overlaps: [sync, { ...sync, id: 'e2', title: 'Client call' }] })
+    await e.drop(blockItem(), 'move', { dayStart: monday, start: dayAt('14:00'), end: dayAt('15:00') })
+    expect(e.toast.value?.message).toBe('Overlaps 2 meetings')
+    e.toast.value!.actions[1]!.run!()
+    await flush()
+    expect(edit).toHaveBeenLastCalledWith('b1', { start: dayAt('10:00'), end: dayAt('11:00'), pinned: false })
+  })
+
   it('meetings stay in the calendar they came from', async () => {
     const { e } = await edits()
     expect(e.check(meetingItem())).toEqual({ blocked: 'meeting' })

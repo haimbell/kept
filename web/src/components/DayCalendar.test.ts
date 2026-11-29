@@ -81,3 +81,20 @@ describe('DayCalendar: everything on the day can be clicked', () => {
     expect(html).toContain('<div role="listitem" class="blk constant')
   })
 })
+
+describe('DayCalendar overlaps', () => {
+  it('marks a pinned block that sits on a meeting, and says what in the tooltip and for screen readers', async () => {
+    const item = block('Lina', '10:00', '11:30')
+    if (item.source.type === 'block') {
+      item.source.block.pinned = true
+      item.source.block.overlaps = [{ kind: 'meeting', id: 'e1', title: 'Leadership sync', start: at('10:30'), end: at('11:00') }]
+    }
+    const html = await render(DayCalendar, props([item, block('Noa', '12:00', '13:00')]))
+    const [marked, plain] = blocks(html)
+    expect(marked).toContain('overlapping')
+    expect(marked).toContain('title="10:00–11:30 · Overlaps Leadership sync"')
+    expect(html).toContain('<span class="sr-only">, Overlaps Leadership sync</span>')
+    expect(html.match(/class="ov"/g)).toHaveLength(1)
+    expect(plain).not.toContain('overlapping')
+  })
+})

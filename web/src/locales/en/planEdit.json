@@ -29,5 +29,19 @@
   "started": "This has already started, so it stays; move what comes next.",
   "past": "That has passed.",
   "notPast": "Pick a time from now on.",
-  "failed": "Couldn't change the plan. Try again."
+  "failed": "Couldn't change the plan. Try again.",
+  "overlaps": "Overlaps {what}",
+  "keepAnyway": "Keep anyway",
+  "overlapMarker": "Overlaps {what}",
+  "overlapKind": {
+    "leave": "time off",
+    "holiday": "a holiday"
+  },
+  "overlapCount": {
+    "meeting": "{n} meeting | {n} meetings",
+    "leave": "{n} stretch of time off | {n} stretches of time off",
+    "holiday": "{n} holiday | {n} holidays",
+    "block": "{n} pinned block | {n} pinned blocks",
+    "mixed": "{n} thing | {n} things"
+  }
 }

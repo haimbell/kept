@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Kept.Api.Planning;
 using Kept.Api.Platform;
 using Kept.Core.Planning;
 using Kept.Infrastructure.Identity;
@@ -66,6 +67,11 @@ public sealed record TaskFields(
     string[]? Tags = null,
     string? SourceUrl = null);
 
+/// <summary>
+/// PinAt: put the new task on your own calendar at that start, pinned, for its whole effort (Add's "Pin to this time");
+/// the rest of the week is planned around it. If that stretch overlaps a meeting, time off or another pinned block the
+/// answer is 409 with what it overlaps, unless PinAnyway.
+/// </summary>
 public sealed record CreateTaskRequest(
     string Title,
     string? Notes = null,
@@ -87,7 +93,9 @@ public sealed record CreateTaskRequest(
     string[]? Tags = null,
     string? SourceUrl = null,
     bool Unassigned = false,
-    Guid? OwnerId = null)
+    Guid? OwnerId = null,
+    DateTimeOffset? PinAt = null,
+    bool PinAnyway = false)
 {
     public TaskFields Fields => new(Title, Notes, TimeClass, Horizon, Rank, RankPinned, EffortSeconds, ManagerEffortSeconds, MinBlockMinutes,
         Splittable, ContextId, TargetAt, DeadlineAt, NotBefore, DependsOn, GoalId, ExternalItemId, Tags, SourceUrl);
@@ -146,7 +154,8 @@ public static class TaskEndpoints
             return item is null ? Results.NotFound() : Results.Ok(TaskDto.From(item));
         });
 
-        tasks.MapPost("/", async (CreateTaskRequest request, ClaimsPrincipal principal, KeptDbContext db, UserManager<KeptUser> users) =>
+        tasks.MapPost("/", async (CreateTaskRequest request, ClaimsPrincipal principal, KeptDbContext db, UserManager<KeptUser> users,
+            PlanningService planning, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
             var errors = await ValidateAsync(request.Fields, db);
@@ -171,9 +180,60 @@ public static class TaskEndpoints
 
             var item = new WorkItem { OrgId = me.OrgId, OwnerId = owner, CreatedById = me.Id, Title = "" };
             Apply(item, request.Fields);
+
+            ScheduledBlock? pin = null;
+            DateOnly pinWeek = default;
+            if (request.PinAt is { } pinAt)
+            {
+                var start = pinAt.ToUniversalTime();
+                var minutes = (int)Math.Ceiling(item.EffectiveEffortSeconds / 60.0);
+                if (owner != me.Id)
+                {
+                    errors["pinAt"] = ["Only your own work goes on your calendar."];
+                }
+                else if (minutes is < 5 or > BlockModule.MaxBlockMinutes)
+                {
+                    errors["pinAt"] = ["Pin work between 5 minutes and 12 hours long; let Kept place longer work."];
+                }
+                else if (start < clock.GetUtcNow().AddMinutes(-1))
+                {
+                    errors["pinAt"] = ["Pick a time from now on."];
+                }
+
+                if (errors.Count > 0)
+                {
+                    return Results.ValidationProblem(errors);
+                }
+
+                pinWeek = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(start, me.TimeZone).DateTime);
+                var end = start.AddMinutes(minutes);
+                if (!request.PinAnyway)
+                {
+                    var inputs = await planning.LoadAsync(me.Id, pinWeek, ReplanMode.Week, ct);
+                    var overlaps = Overlaps.Find(start, end, inputs, Overlaps.Of(inputs));
+                    if (overlaps.Count > 0)
+                    {
+                        return Results.Conflict(new { overlaps });
+                    }
+                }
+
+                pin = new ScheduledBlock { OrgId = me.OrgId, UserId = me.Id, WorkItemId = item.Id, Start = start, End = end, Pinned = true };
+            }
+
             db.WorkItems.Add(item);
             db.PlanEvents.Add(new PlanEvent { OrgId = me.OrgId, WorkItemId = item.Id, ActorId = me.Id, Kind = PlanEventKind.Created });
-            await db.SaveChangesAsync();
+            if (pin is not null)
+            {
+                db.ScheduledBlocks.Add(pin);
+                db.PlanEvents.Add(new PlanEvent { OrgId = me.OrgId, WorkItemId = item.Id, ActorId = me.Id, Kind = PlanEventKind.Scheduled, Reason = "Placed here by hand." });
+            }
+
+            await db.SaveChangesAsync(ct);
+            if (pin is not null)
+            {
+                await planning.PlanAsync(me.Id, pinWeek, ReplanMode.Week, ct);
+            }
+
             return Results.Created($"/api/tasks/{item.Id}", TaskDto.From(item));
         });
 

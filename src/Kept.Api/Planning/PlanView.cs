@@ -23,10 +23,10 @@ public sealed record BlockTaskDto(
 
 public sealed record BlockRecurringDto(Guid Id, string Title, int MinMinutes, int TargetMinutes, int MaxMinutes, int PlannedMinutes, IReadOnlyList<string> Tags);
 
-/// <summary>blockType: deadline, focus or recurring (the design's chip and colour).</summary>
+/// <summary>blockType: deadline, focus or recurring (the design's chip and colour). Overlaps: what a pinned block sits on.</summary>
 public sealed record BlockDto(
     Guid? Id, DateTimeOffset Start, DateTimeOffset End, string BlockType, bool Pinned, int Part, int PartCount,
-    BlockTaskDto? Task, BlockRecurringDto? Recurring);
+    BlockTaskDto? Task, BlockRecurringDto? Recurring, IReadOnlyList<OverlapDto>? Overlaps = null);
 
 public sealed record ShoulderDto(ShoulderKind Kind, DateTimeOffset Start, DateTimeOffset End, int Minutes, string? Context);
 
@@ -159,7 +159,12 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
             : null;
     }
 
-    private BlockDto Block(PlannedBlock b, PlanInputs inputs, SchedulePlan plan)
+    private BlockDto Block(PlannedBlock b, PlanInputs inputs, SchedulePlan plan) =>
+        b.Pinned && b.End > inputs.Request.Now
+            ? Plain(b, inputs, plan) with { Overlaps = Overlaps.Find(b.Start, b.End, inputs, Overlaps.Of(plan), b.ExistingId) }
+            : Plain(b, inputs, plan) with { Overlaps = [] };
+
+    private BlockDto Plain(PlannedBlock b, PlanInputs inputs, SchedulePlan plan)
     {
         if (b.TaskId is { } taskId && inputs.Tasks.TryGetValue(taskId, out var t))
         {
