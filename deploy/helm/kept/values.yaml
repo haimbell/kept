@@ -94,8 +94,15 @@ atlassian:
 push:
   subject: ""
 
+# Logs go to stdout, the migrate init container's too. format: json (compact JSON, one event per line, for a log
+# shipper) or text (readable). level: Verbose, Debug, Information, Warning, Error or Fatal.
+logging:
+  format: json
+  level: Information
+
+# Extra environment for the app. Any Serilog setting works here, e.g. a per-category level:
 env: []
-#  - name: Logging__LogLevel__Default
+#  - name: Serilog__MinimumLevel__Override__Microsoft.EntityFrameworkCore.Database.Command
 #    value: Information
 
 resources: {}

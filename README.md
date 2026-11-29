@@ -39,6 +39,17 @@ The bundled Postgres is for trying Kept out. In production, set `postgres.enable
 
 Images are published to `ghcr.io/haimbell/kept`: `:main` follows main, and release tags `v1.2.3` publish `:1.2.3` and `:latest`.
 
+### Logs
+
+Kept logs to stdout with [Serilog](https://serilog.net): one line per request (method, path without the query string, status, time, org and user) plus what the app and its background jobs report (with the job key, org and source connection). Request bodies, headers, query strings and tokens are never logged. JSON lines carry the trace and span ids (`@tr`, `@sp`).
+
+| | Compose (`.env`) | Helm | Any install (env) |
+|---|---|---|---|
+| Format: `json` (compact JSON, one event per line, for a log shipper) or `text` | `KEPT_LOG_FORMAT` (default `text`) | `logging.format` (default `json`) | `Logging__Format` |
+| Minimum level: `Verbose`, `Debug`, `Information`, `Warning`, `Error`, `Fatal` | `KEPT_LOG_LEVEL` | `logging.level` | `Serilog__MinimumLevel__Default` |
+
+Everything else is plain [Serilog configuration](https://github.com/serilog/serilog-settings-configuration) under `Serilog`, set by env or a mounted `appsettings.Production.json`: a per-category level (`Serilog__MinimumLevel__Override__Microsoft.EntityFrameworkCore.Database.Command=Information` logs every SQL command) or another sink from the image (such as `File`), with no code change. The defaults are in [appsettings.json](src/Kept.Api/appsettings.json).
+
 ## Connect your tools
 
 Work comes into Kept from the tools people already use. Each person connects their own accounts (calendar, mailbox, chat, docs) under **Settings → Connections**, after a consent screen that says exactly what Kept reads. Managers see who connected, never what Kept read. An admin sets up each OAuth app once and connects the org-level sources (CRM, shared inboxes, webhooks).

@@ -81,6 +81,8 @@ public sealed class SyncService(
         var policyJob = job.Key.StartsWith("policies:", StringComparison.Ordinal);
         var notifyJob = job.Key.StartsWith("notify:", StringComparison.Ordinal);
         var morningJob = job.Key.StartsWith("morning:", StringComparison.Ordinal);
+        // Everything the job logs, here or in the services it calls, carries which job, org and connection it was.
+        using var logScope = log.BeginScope(new Dictionary<string, object?> { ["JobKey"] = job.Key, ["OrgId"] = job.OrgId, ["SourceConnectionId"] = job.ConnectionId });
         await using (var scope = scopes.CreateAsyncScope())
         {
             var sp = scope.ServiceProvider;
