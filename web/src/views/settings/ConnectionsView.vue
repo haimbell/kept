@@ -156,6 +156,11 @@ const appErrors = ref<Record<string, Record<string, string[]>>>({})
 // Plain object, not a ref: function refs run on every render, and writing reactive state there re-renders forever.
 const appCards: Record<string, InstanceType<typeof ConnectorAppCard> | null> = {}
 const usedBy = (app: ConnectorAppView) => app.providers.map((p) => catalog.name(p)).join(', ')
+// While an app is missing, the admin's next step is to set it up, so that section comes first.
+const appsFirst = computed(() => apps.value.some((a) => !a.configured))
+function showApp(key: string | null) {
+  if (key) document.getElementById(`connector-app-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 async function refreshApps() {
   const [a] = await Promise.all([connectorAppsApi.list(), catalog.reload()])
   apps.value = a
@@ -248,7 +253,7 @@ async function copy(text: string) {
       </div>
     </template>
 
-    <template v-if="admin && apps.length">
+    <section v-if="admin && apps.length" class="apps-sec" :class="{ first: appsFirst }">
       <p class="sec">{{ t('connectorApps.title') }}</p>
       <p class="s intro">{{ t('connectorApps.intro') }}</p>
       <div class="cards">
@@ -256,7 +261,7 @@ async function copy(text: string) {
           :app="app" :used-by="usedBy(app)" :busy="busy === `app:${app.key}`" :errors="appErrors[app.key]"
           @save="(input) => saveApp(app, input)" @remove="removeApp(app)" @copy="copy" />
       </div>
-    </template>
+    </section>
 
     <template v-if="admin">
       <p class="sec">{{ t('connections.company') }}</p>
@@ -311,7 +316,7 @@ async function copy(text: string) {
           </div>
           <div class="acts">
             <button v-if="sharedRow.info.appConfigured !== false" class="btn" type="button" :disabled="busy === 'gmail-shared'" @click="connect(sharedRow)">{{ t('connections.connect') }}</button>
-            <span v-else class="s">{{ t('connections.appMissing', { app: appName(sharedRow.info) ?? '' }) }}</span>
+            <button v-else class="btn pri" type="button" @click="showApp(sharedRow.info.app)">{{ t('connections.setUpApp', { app: appName(sharedRow.info) ?? '' }) }}</button>
           </div>
         </div>
 
@@ -347,6 +352,11 @@ async function copy(text: string) {
 .code-row .code { flex: 1 1 auto; min-inline-size: 0; }
 .team-note { margin: 0 0 8px; }
 .intro { margin-block: -4px 10px; }
+/* The page is a column so the connector apps can move to the top (order) without repeating their markup. */
+.conn { display: flex; flex-direction: column; }
+.apps-sec.first { order: -1; }
+.apps-sec.first .sec { margin-block-start: 0; }
+.conn:has(.apps-sec.first) > .sec:first-child { margin-block-start: 24px; }
 .team-scroll { overflow-x: auto; }
 table { border-collapse: collapse; inline-size: 100%; font-size: 13px; }
 th, td { text-align: start; padding: 8px 10px; border-block-start: 1px solid var(--grid); white-space: nowrap; }

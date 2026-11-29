@@ -57,5 +57,6 @@
   "webhook": "Webhook נכנס · {name}",
   "webhookSigned": "חתום בסוד משותף",
   "copy": "העתקה",
-  "webhookSecret": "הסוד וההגדרות במדיניות תגובה"
+  "webhookSecret": "הסוד וההגדרות במדיניות תגובה",
+  "setUpApp": "להגדרת {app}"
 }

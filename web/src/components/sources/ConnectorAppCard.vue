@@ -57,7 +57,7 @@ defineExpose({ close: () => (open.value = false) })
 </script>
 
 <template>
-  <div class="cn app" :data-app="app.key" :data-state="state">
+  <div :id="`connector-app-${app.key}`" class="cn app" :data-app="app.key" :data-state="state">
     <div class="hd">
       <ProviderIcon icon="key" />
       <div class="hd-text">
@@ -127,7 +127,11 @@ defineExpose({ close: () => (open.value = false) })
 </template>
 
 <style scoped>
-.cn { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 10px; min-inline-size: 0; }
+.cn { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 10px; min-inline-size: 0; scroll-margin-block-start: 16px; }
+/* Without the cap, the rows grow to the longest URL or scope and run under the next card. */
+.cn > * { min-inline-size: 0; max-inline-size: 100%; }
+.hd .chip { flex: none; }
+.field input { inline-size: 100%; box-sizing: border-box; min-inline-size: 0; }
 .hd { display: flex; align-items: center; gap: 12px; }
 .hd-text { min-inline-size: 0; flex: 1 1 auto; }
 .hd .chip { margin-inline-start: auto; }
@@ -137,7 +141,7 @@ defineExpose({ close: () => (open.value = false) })
 .how summary { cursor: pointer; font-size: 13px; font-weight: 500; }
 .steps { margin-block: 8px; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .scopes { list-style: none; margin-block: 4px 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
-.scopes .code { padding-block: 2px; padding-inline: 6px; }
+.scopes .code { padding-block: 2px; padding-inline: 6px; white-space: normal; overflow-wrap: anywhere; }
 .env { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; margin: 0; font-size: 13px; align-items: center; }
 .env dt { color: var(--muted); }
 .env dd { margin: 0; min-inline-size: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

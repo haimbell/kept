@@ -57,5 +57,6 @@
   "webhook": "Inbound webhook · {name}",
   "webhookSigned": "Signed with a shared secret",
   "copy": "Copy",
-  "webhookSecret": "Secret and settings in Response policies"
+  "webhookSecret": "Secret and settings in Response policies",
+  "setUpApp": "Set up the {app}"
 }

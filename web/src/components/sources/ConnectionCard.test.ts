@@ -53,6 +53,9 @@ describe('ConnectionCard', () => {
     expect(text(await render(ConnectionCard, { row: row(calendar, null), now }))).toMatch(/Connect$/)
     const slack = provider({ provider: 'slack', name: { en: 'Slack', he: 'Slack' }, icon: 'chat', appConfigured: false })
     expect(text(await render(ConnectionCard, { row: row(slack, null), now, appName: 'Slack app' }))).toContain('your admin hasn\'t set up the Slack app')
+    const asAdmin = text(await render(ConnectionCard, { row: row(slack, null), now, appName: 'Slack app', canSetUp: true }))
+    expect(asAdmin).toContain('Set up the Slack app')
+    expect(asAdmin).not.toContain('your admin')
   })
 
   it('renders in Hebrew from the catalog’s Hebrew text', async () => {
