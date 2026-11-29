@@ -52,6 +52,8 @@ oidc:
   autoProvision: false
   allowedDomains: []
 
+# Connector apps (google, slack, atlassian) are normally set up in the web app (Settings → Connections →
+# Connector apps), no restart. These values are optional overrides: a value set here wins and is read-only there.
 # Google Calendar and Gmail, connected by each person. Redirect URI to register: https://<host>/api/connections/google/callback
 google:
   clientId: ""

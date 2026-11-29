@@ -43,6 +43,10 @@ Images are published to `ghcr.io/haimbell/kept`: `:main` follows main, and relea
 
 Work comes into Kept from the tools people already use. Each person connects their own accounts (calendar, mailbox, chat, docs) under **Settings → Connections**, after a consent screen that says exactly what Kept reads. Managers see who connected, never what Kept read. An admin sets up each OAuth app once and connects the org-level sources (CRM, shared inboxes, webhooks).
 
+**Connector apps** (the Google Cloud OAuth client, the Slack app and the Atlassian app) are set up in the web app: **Settings → Connections → Connector apps**. Each card shows the redirect URL (and, for Slack, the Events request URL) to copy into the provider's console, the scopes to add and short steps; paste the client ID and secret(s) and save. People can connect straight away, with no restart. Secrets are encrypted at rest with the server's Data Protection keys and never shown again; leave a secret empty to keep the saved one.
+
+The env vars below (`GOOGLE_*`, `SLACK_*`, `ATLASSIAN_*`, or the Helm `google.*`, `slack.*`, `atlassian.*` values) are **optional overrides**. A field set in the environment wins over the saved one and shows as "Set by environment", read-only, in the web app. Redirect URIs are derived from the address Kept is reached at unless you set `*_REDIRECT_URI`.
+
 The background runner syncs every connection: `Sources__RunnerEnabled` (default `true`), `Sources__PollSeconds` (30), `Sources__SyncIntervalMinutes` (5), `Sources__PolicyTickSeconds` (60) and `Sources__MailLookbackDays` (14). Its lease lives in the `job_leases` table and is taken with `FOR UPDATE SKIP LOCKED`, so it is safe across replicas.
 
 ### Google
@@ -56,7 +60,7 @@ Google Calendar and Gmail; each person connects their own.
    - Add the scopes `openid`, `email`, `https://www.googleapis.com/auth/calendar.events.readonly` and `https://www.googleapis.com/auth/gmail.readonly`.
    - `gmail.readonly` is a *restricted* scope: an External app in production needs Google's verification. Internal apps don't.
 4. Under **Credentials → Create credentials → OAuth client ID**, choose **Web application** and add the authorised redirect URI `https://<your Kept host>/api/connections/google/callback` (for local use, also `http://localhost:8080/api/connections/google/callback`).
-5. Set the client on the server:
+5. In Kept, open **Settings → Connections → Connector apps → Google Cloud OAuth client** and paste the client ID and secret. Or, as an override, set them on the server:
    - Compose: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and, when the public URL differs from what Kept sees, `GOOGLE_REDIRECT_URI` in `.env`.
    - Helm: `google.clientId`, either `google.clientSecret` or `google.existingSecret` plus `google.key`, and `google.redirectUri`.
    - Anything else: `Google__ClientId`, `Google__ClientSecret`, `Google__RedirectUri`.
@@ -120,9 +124,9 @@ settings:
    - Without the Events API (Kept not reachable from the internet), delete the `event_subscriptions` block; polling alone works.
    - Slack verifies the request URL when you save it, so Kept must already be running with the signing secret.
    - Token rotation may be turned on; Kept refreshes with the refresh token (not tested against real Slack).
-2. **Basic Information** → copy Client ID, Client Secret, Signing Secret.
+2. **Basic Information** → copy Client ID, Client Secret, Signing Secret into **Settings → Connections → Connector apps → Slack app** in Kept and save (before Slack verifies the Events request URL).
 3. **Install App**: no bot token is needed. People connect from Kept; a workspace that requires admin approval for apps must approve "Kept" once.
-4. Env vars:
+4. Optional env var overrides (they win over the saved app):
    - `Slack__ClientId`, `Slack__ClientSecret`, `Slack__SigningSecret` (Events only), optional `Slack__RedirectUri`, `Slack__MaxWaitSeconds` (30), `Slack__LookbackDays` (7, first sync).
    - Compose: `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`, `SLACK_REDIRECT_URI` in `.env`.
    - Helm: `slack.clientId`, `slack.clientSecret`, `slack.signingSecret` (or `slack.existingSecret` + `clientSecretKey`/`signingSecretKey`), `slack.redirectUri`.
@@ -150,9 +154,9 @@ Each person connects their own Atlassian account (Confluence Cloud, read-only). 
 4. **Authorization**, then OAuth 2.0 (3LO), then **Configure**. Set the **Callback URL** to:
    - `https://<your-kept-host>/api/connections/confluence/callback`
    - For local use, add a second app or swap in `http://localhost:8080/api/connections/confluence/callback` (the console allows one callback URL per app; register the public one in production).
-5. **Settings**: copy the **Client ID** and **Secret**.
+5. **Settings**: copy the **Client ID** and **Secret** into **Settings → Connections → Connector apps → Atlassian app** in Kept and save.
 6. **Distribution**: while the app is "Not sharing", only the app owner's account can consent. For a team, open Distribution, then **Edit**. Choose **Sharing**, fill in the vendor and privacy fields, and answer "Does your app store personal data?" with **Yes** (Kept stores account id, name, email, titles and snippets). Save.
-7. Set the env vars:
+7. Optional env var overrides (they win over the saved app):
    - `Atlassian__ClientId`, `Atlassian__ClientSecret`, and optionally `Atlassian__RedirectUri` when the public URL differs from what Kept sees. `Atlassian__MaxRetryWaitSeconds` (default 30) is the longest one 429 is waited out inside a sync.
    - Compose: `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET` and `ATLASSIAN_REDIRECT_URI` in `.env`.
    - Helm: `atlassian.clientId`, then either `atlassian.clientSecret` or `atlassian.existingSecret` plus `atlassian.key` (default `atlassian-client-secret`), then `atlassian.redirectUri`.
