@@ -125,6 +125,14 @@ public sealed class TemplateApplyTests(KeptApiFactory factory) : IClassFixture<K
         Assert.Equal(created.GetProperty("id").GetGuid(), again.GetProperty("id").GetGuid());
 
         // A webhook template has its URL; the secret is made when asked for, and until then the hook refuses every call.
+        // The team-template test in this class may have added it already (Sales includes it), so start from none.
+        var earlier = (await admin.GetFromJsonAsync<JsonElement>("/api/policies", Ct)).EnumerateArray()
+            .Where(p => p.TryGetProperty("webhookPath", out var path) && path.ValueKind == JsonValueKind.String && path.GetString()!.EndsWith("/new-signup-outreach", StringComparison.Ordinal));
+        foreach (var p in earlier)
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/policies/{p.GetProperty("id").GetGuid()}", Ct)).StatusCode);
+        }
+
         var hook = await PostAsync(admin, "/api/templates/policies/signup-outreach", null, HttpStatusCode.Created);
         Assert.Equal("/api/hooks/signup/new-signup-outreach", hook.GetProperty("webhookPath").GetString());
         Assert.False(hook.GetProperty("hasWebhookSecret").GetBoolean());
