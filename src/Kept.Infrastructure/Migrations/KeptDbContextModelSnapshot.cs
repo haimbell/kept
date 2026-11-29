@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129035831_ConnectorApps";
+    public override string LastMigrationId => "20261129043939_M3GitHub";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1126,6 +1126,11 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(32)")
                     .HasColumnName("key");
 
+                b.Property<string>("AppId")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("app_id");
+
                 b.Property<string>("ClientId")
                     .HasMaxLength(512)
                     .HasColumnType("character varying(512)")
@@ -1135,9 +1140,18 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("client_secret_ciphertext");
 
+                b.Property<string>("PrivateKeyCiphertext")
+                    .HasColumnType("text")
+                    .HasColumnName("private_key_ciphertext");
+
                 b.Property<string>("SigningSecretCiphertext")
                     .HasColumnType("text")
                     .HasColumnName("signing_secret_ciphertext");
+
+                b.Property<string>("Slug")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("slug");
 
                 b.Property<DateTimeOffset>("UpdatedAt")
                     .HasColumnType("timestamp with time zone")
@@ -1345,6 +1359,58 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_external_items_org_id_provider_external_id");
 
                 b.ToTable("external_items");
+            });
+
+        modelBuilder.Entity("Kept.Core.Integrations.GitHubInstallation", b =>
+            {
+                b.Property<long>("InstallationId")
+                    .HasColumnType("bigint")
+                    .HasColumnName("installation_id");
+
+                b.Property<string>("AccountLogin")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("account_login");
+
+                b.Property<string>("AccountType")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("account_type");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<List<string>>("Repositories")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("text[]")
+                    .HasColumnName("repositories")
+                    .HasDefaultValueSql("'{}'");
+
+                b.Property<string>("RepositorySelection")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("repository_selection");
+
+                b.Property<bool>("Suspended")
+                    .HasColumnType("boolean")
+                    .HasColumnName("suspended");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("InstallationId")
+                    .HasName("pk_github_installations");
+
+                b.HasIndex("OrgId")
+                    .HasDatabaseName("ix_github_installations_org_id");
+
+                b.ToTable("github_installations");
             });
 
         modelBuilder.Entity("Kept.Core.Integrations.JobLease", b =>
@@ -3619,6 +3685,16 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_external_items_organisations_org_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Integrations.GitHubInstallation", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_github_installations_organisations_org_id");
             });
 
         modelBuilder.Entity("Kept.Core.Integrations.JobLease", b =>
