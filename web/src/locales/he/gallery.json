@@ -1,0 +1,56 @@
+{
+  "groups": {
+    "apps": "אפליקציות להגדרה (מנהל)",
+    "chatbots": "צ'אטבוטים",
+    "yours": "שלך",
+    "company": "החברה (מנהל)"
+  },
+  "appsIntro": "רושמים כל אפליקציה פעם אחת אצל הספק; Kept מדריך אתכם וממלא מה שאפשר. הטוקנים נשארים ב-Kept הזה.",
+  "state": {
+    "connected": "מחובר",
+    "needsSetup": "דרושה הגדרה",
+    "notConnected": "לא מחובר",
+    "error": "שגיאה"
+  },
+  "count": {
+    "inboxes": "תיבה אחת | {n} תיבות",
+    "workspaces": "סביבת עבודה אחת | {n} סביבות עבודה",
+    "repos": "מאגר אחד | {n} מאגרים",
+    "accounts": "חשבון אחד | {n} חשבונות",
+    "mailboxes": "תיבת דואר אחת | {n} תיבות דואר",
+    "calendars": "יומן אחד | {n} יומנים",
+    "webhooks": "webhook אחד | {n} webhooks",
+    "chatbots": "צ'אטבוט אחד | {n} צ'אטבוטים",
+    "connections": "חיבור אחד | {n} חיבורים"
+  },
+  "open": "פתיחת {name}: {state}",
+  "close": "סגירה",
+  "chatbotsTile": "צ'אטבוטים ב-MCP",
+  "chatbotsSummary": "Claude,‏ ChatGPT וכל לקוח MCP",
+  "instances": "מחובר",
+  "noInstances": "עדיין לא חובר כלום.",
+  "addAnother": "הוספת עוד אחד",
+  "reads": "מה Kept קורא",
+  "never": "מה Kept אף פעם לא עושה",
+  "appSetup": "הגדרת האפליקציה (מנהל)",
+  "webhooksTile": "Webhooks נכנסים",
+  "noWebhooks": "עדיין אין webhook. מדיניות תגובה עם טריגר webhook מקבלת כאן כתובת משלה.",
+  "twentyKeyStep": "ב-Twenty, פתחו את Settings → APIs & Webhooks (בגרסאות חדשות Developers → API) ולחצו + Create key. העתיקו אותו מיד: Twenty מציג אותו פעם אחת בלבד.",
+  "twentyKeyLink": "פתיחת הגדרות ה-API של Twenty",
+  "assist": {
+    "time": {
+      "manifestLink": "בערך 2 דקות",
+      "manifestPost": "בערך דקה",
+      "guided": "בערך 5 דקות"
+    },
+    "primary": {
+      "manifestLink": "פתיחת {provider} עם ההגדרות של Kept כבר ממולאות",
+      "manifestPost": "יצירת אפליקציית {provider}",
+      "guided": "להתחיל ב-{provider}"
+    },
+    "steps": "שלבים",
+    "values": "ערכים להדבקה",
+    "copyValue": "העתקת {label}",
+    "then": "ואז מדביקים כאן את המפתחות"
+  }
+}

@@ -45,7 +45,7 @@ async function proceed() {
     <div v-if="!info" class="card"><p class="muted">{{ catalog.providers.value.length ? t('consent.unknown') : t('common.loading') }}</p></div>
     <form v-else class="card consent" @submit.prevent="proceed">
       <div class="head">
-        <ProviderIcon :icon="providerIcon(info.icon)" />
+        <ProviderIcon :icon="providerIcon(info.icon)" :provider="info.provider" />
         <div>
           <h1 class="title">{{ t('consent.heading', { name }) }}</h1>
           <div class="s">{{ t('consent.intro', { org: currentUser?.org.name ?? '', name }) }}</div>

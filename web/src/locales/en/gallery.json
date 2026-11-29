@@ -1,0 +1,56 @@
+{
+  "groups": {
+    "apps": "Apps to set up (admin)",
+    "chatbots": "Chatbots",
+    "yours": "Yours",
+    "company": "Company (admin)"
+  },
+  "appsIntro": "Register each app once with the provider; Kept walks you through it and fills in what it can. Tokens stay on this Kept.",
+  "state": {
+    "connected": "Connected",
+    "needsSetup": "Needs setup",
+    "notConnected": "Not connected",
+    "error": "Error"
+  },
+  "count": {
+    "inboxes": "{n} inbox | {n} inboxes",
+    "workspaces": "{n} workspace | {n} workspaces",
+    "repos": "{n} repo | {n} repos",
+    "accounts": "{n} account | {n} accounts",
+    "mailboxes": "{n} mailbox | {n} mailboxes",
+    "calendars": "{n} calendar | {n} calendars",
+    "webhooks": "{n} webhook | {n} webhooks",
+    "chatbots": "{n} chatbot | {n} chatbots",
+    "connections": "{n} connection | {n} connections"
+  },
+  "open": "Open {name}: {state}",
+  "close": "Close",
+  "chatbotsTile": "MCP chatbots",
+  "chatbotsSummary": "Claude, ChatGPT and any MCP client",
+  "instances": "Connected",
+  "noInstances": "Nothing connected yet.",
+  "addAnother": "Add another",
+  "reads": "What Kept reads",
+  "never": "What Kept never does",
+  "appSetup": "App setup (admin)",
+  "webhooksTile": "Inbound webhooks",
+  "noWebhooks": "No webhook yet. A response policy with a webhook trigger gets its own address here.",
+  "twentyKeyStep": "In Twenty, open Settings → APIs & Webhooks (Developers → API on newer versions) and click + Create key. Copy it at once: Twenty shows it only once.",
+  "twentyKeyLink": "Open Twenty's API settings",
+  "assist": {
+    "time": {
+      "manifestLink": "About 2 minutes",
+      "manifestPost": "About 1 minute",
+      "guided": "About 5 minutes"
+    },
+    "primary": {
+      "manifestLink": "Open {provider} with Kept's settings filled in",
+      "manifestPost": "Create the {provider} app",
+      "guided": "Start in {provider}"
+    },
+    "steps": "Steps",
+    "values": "Values to paste",
+    "copyValue": "Copy {label}",
+    "then": "Then paste the keys here"
+  }
+}

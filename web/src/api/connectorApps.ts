@@ -1,6 +1,6 @@
 import { request } from './http'
 import type { Provider } from './incoming'
-import type { Localized } from './sources'
+import type { AppAssist, Localized } from './sources'
 
 /** Where a credential comes from: the server's environment (wins, read-only here), the app saved here, or unset. */
 export type AppSource = 'environment' | 'database' | null
@@ -24,6 +24,8 @@ export interface ConnectorAppView {
   docs: string
   consoleUrl: string
   updatedAt: string | null
+  /** The fastest way to register it with the provider; null when none is known. */
+  assist?: AppAssist | null
 }
 
 /** Empty or missing fields keep what is saved. */
