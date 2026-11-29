@@ -2,8 +2,6 @@
   "title": "היום",
   "previousDay": "היום הקודם",
   "nextDay": "היום הבא",
-  "view": "תצוגה",
-  "planned": "מתוכנן",
   "actual": "זמן בפועל",
   "failed": "לא הצלחנו לטעון את היום שלך.",
   "nowCard": "עכשיו",
@@ -62,5 +60,9 @@
     "missedWhat": "פוספס: {title}",
     "teamWhat": "{name}: {title}",
     "more": "עוד {n}"
-  }
+  },
+  "more": "עוד",
+  "moreLabel": "עוד אפשרויות ליום",
+  "actualOff": "כיבוי זמן בפועל",
+  "goToday": "מעבר להיום"
 }

@@ -1,32 +1,45 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import DayCalendar from '../components/DayCalendar.vue'
+import Icon from '../components/Icon.vue'
+import TodayMore from '../components/today/TodayMore.vue'
+import { canSpeak, daySpeech, speak } from '../lib/readAloud'
 import { useDay } from '../composables/useDay'
 import { dayItems } from '../lib/planCalendar'
 import { directionOf } from '../i18n'
 import { addDays, formatDay, formatMinutes } from '../lib/time'
 
-/** Today · actual time (design: MainActual): the same day with its shoulders drawn, the summary and "Shoulders today". */
+/**
+ * Today · actual time (design: MainActual): the same day with its shoulders drawn, the summary and "Shoulders today".
+ * Turned on from the day's More menu; the "Actual time ×" chip by the date (or the same menu item) turns it off.
+ */
 const { t, locale } = useI18n()
-const { date, day, failed, load, now } = useDay()
+const { date, day, failed, load, now, isToday } = useDay()
 const items = computed(() => (day.value ? dayItems(day.value, { shoulders: true }) : []))
 const fmt = (m: number) => formatMinutes(m, locale.value)
 const rtl = computed(() => directionOf(locale.value) === 'rtl')
+const route = useRoute()
+const dateQuery = computed(() => (typeof route.query.date === 'string' ? { date: route.query.date } : {}) as { date?: string })
+function readAloud() {
+  if (day.value) speak(daySpeech(day.value, t, locale.value, now.value), locale.value)
+}
 </script>
 
 <template>
   <div class="top">
-    <h1 class="h1">{{ t('today.title') }}</h1>
-    <span class="muted">{{ formatDay(date, locale) }}</span>
-    <div class="chips">
+    <h1 class="h1">{{ isToday ? t('today.heading', { date: formatDay(date, locale) }) : formatDay(date, locale) }}</h1>
+    <div class="chips day-nav">
       <RouterLink class="btn sm" :to="{ query: { date: addDays(date, -1) } }" :aria-label="t('today.previousDay')">{{ rtl ? '›' : '‹' }}</RouterLink>
       <RouterLink class="btn sm" :to="{ query: { date: addDays(date, 1) } }" :aria-label="t('today.nextDay')">{{ rtl ? '‹' : '›' }}</RouterLink>
+      <RouterLink v-if="!isToday" class="btn sm" :to="{ query: {} }" :aria-label="t('today.goToday')">{{ t('today.title') }}</RouterLink>
     </div>
-    <div class="seg" role="group" :aria-label="t('today.view')">
-      <RouterLink :to="{ name: 'today', query: { date: $route.query.date } }">{{ t('today.planned') }}</RouterLink>
-      <RouterLink :to="{ name: 'today-actual', query: { date: $route.query.date } }" class="on" aria-current="page">{{ t('today.actual') }}</RouterLink>
-    </div>
+    <RouterLink class="chip accent actual-chip" :to="{ name: 'today', query: dateQuery }" :aria-label="t('today.actualOff')" :title="t('today.actualOff')">
+      <Icon name="clock" />{{ t('today.actual') }}<Icon name="close" :stroke="2.2" />
+    </RouterLink>
+    <div class="spacer"></div>
+    <TodayMore actual :date="dateQuery.date" :can-read="canSpeak()" @read="readAloud" />
   </div>
 
   <p v-if="failed" class="card error" role="alert">{{ t('today.failed') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
@@ -56,3 +69,13 @@ const rtl = computed(() => directionOf(locale.value) === 'rtl')
   </div>
   <p v-else class="muted">{{ t('common.loading') }}</p>
 </template>
+
+<style scoped>
+.actual-chip { gap: 6px; block-size: 28px; padding-inline: 10px 8px; }
+.actual-chip:hover { background: var(--accent-line); color: var(--accent-ink); }
+.actual-chip svg { inline-size: 14px; block-size: 14px; flex: none; }
+@media (max-width: 720px) {
+  .top .h1 { flex: 1 1 100%; font-size: 22px; }
+  .day-nav .btn { min-inline-size: 44px; block-size: 44px; justify-content: center; }
+}
+</style>

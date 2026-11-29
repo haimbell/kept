@@ -23,6 +23,9 @@ public sealed class KeptUser : IdentityUser<Guid>
     /// <summary>The team template picked in setup ("support"), so later steps can suggest the right sources.</summary>
     public string? SetupTemplate { get; set; }
 
+    /// <summary>The team setup made for an admin's own team, so picking again updates it instead of adding another.</summary>
+    public Guid? SetupTeamId { get; set; }
+
     /// <summary>When the person finished or skipped the setup wizard. Null: the app sends them into it.</summary>
     public DateTimeOffset? SetupCompletedAt { get; set; }
 

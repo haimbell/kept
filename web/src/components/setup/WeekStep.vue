@@ -12,14 +12,16 @@ import { currentUser } from '../../session'
 /**
  * Wizard step "Your team & week" (design: Setup, "Your week"). Admins first pick what their own team does: a colourful
  * card per team template, which fills in the recurring work and shows the healthy load range and constants to
- * keep. Other teams get their own template later, in Settings → Targets. Then the person's own working days (each
- * person sets theirs), hours, time zone, language and main recurring work.
+ * keep. In an organisation the pick becomes a real team the admin manages, named in a small field (the template's
+ * team name to start); other teams get their own template later, in Settings → Teams and targets. Solo, the pick
+ * sets the organisation's range. Then the person's own working days (each person sets theirs), hours, time zone,
+ * language and main recurring work.
  */
 const props = defineProps<{ admin: boolean; template: string | null }>()
 const { t, locale } = useI18n()
-const week = useSetupWeek({ admin: props.admin })
-const { form, teams, team, kept, addPolicies, errors } = week
 const solo = computed(() => currentUser.value?.org.mode === 'solo')
+const week = useSetupWeek({ admin: props.admin, solo: solo.value })
+const { form, teams, team, kept, addPolicies, teamName, errors } = week
 const where = computed(() => t('setup.wizard.week.where', { settings: t('nav.settings'), tab: t('settings.targets') }))
 
 onMounted(() => week.load(props.template))
@@ -60,6 +62,10 @@ defineExpose({ save: week.save, template: () => team.value?.key ?? null })
       </div>
 
       <div v-if="team" class="chosen" :class="`tone-${teamLook(team.key, teams.indexOf(team)).tone}`" data-chosen>
+        <label v-if="!solo" class="field tname">{{ t('setup.wizard.week.teamName') }}
+          <input v-model="teamName" name="teamName" maxlength="200" :placeholder="team.name" data-team-name />
+          <small v-if="errors.teamName" class="error">{{ errors.teamName[0] }}</small>
+        </label>
         <div class="target">
           <span class="chip">{{ t('setup.wizard.week.target', { min: team.targetMin, max: team.targetMax }) }}</span>
           <span v-if="team.targetNote" class="s">{{ team.targetNote }}</span>
@@ -152,6 +158,7 @@ defineExpose({ save: week.save, template: () => team.value?.key ?? null })
 .tone-due { --tone-bg: var(--due-bg); --tone-fg: var(--due-ink); }
 .chosen { margin-block-start: 12px; padding: 14px; border-radius: var(--radius); background: var(--tone-bg, var(--line-soft)); display: flex; flex-direction: column; gap: 10px; border-inline-start: 4px solid var(--tone-fg, var(--line-2)); }
 .chosen .chip { background: var(--surface); color: var(--tone-fg); font-weight: 600; }
+.tname { max-inline-size: 320px; }
 .target { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .consts { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .consts legend { margin-block-end: 6px; }

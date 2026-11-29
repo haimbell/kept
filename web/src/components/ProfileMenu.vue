@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, useId } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { authApi, isAdmin, isManager } from '../api/auth'
-import { nextMenuIndex, settingsSections } from '../lib/settingsMenu'
+import { useMenuButton } from '../composables/useMenuButton'
+import { settingsSections } from '../lib/settingsMenu'
 import { currentUser, signedOut } from '../session'
 
 /**
@@ -13,9 +14,7 @@ import { currentUser, signedOut } from '../session'
  */
 const { t } = useI18n()
 const router = useRouter()
-const open = ref(false)
-const button = ref<HTMLButtonElement | null>(null)
-const menu = ref<HTMLElement | null>(null)
+const { open, button, menu, hide, toggle, onButtonKey, onMenuKey } = useMenuButton()
 const id = `profile-${useId()}`
 
 const sections = computed(() => settingsSections(currentUser.value))
@@ -35,54 +34,6 @@ const initials = computed(() =>
     .map((w) => w.charAt(0).toUpperCase())
     .join(''),
 )
-
-const items = () => Array.from(menu.value?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
-async function show(focus: 'first' | 'last' = 'first') {
-  open.value = true
-  await nextTick()
-  const list = items()
-  list[focus === 'first' ? 0 : list.length - 1]?.focus()
-}
-function hide(returnFocus = false) {
-  open.value = false
-  if (returnFocus) button.value?.focus()
-}
-const toggle = () => (open.value ? hide() : void show())
-
-function onButtonKey(e: KeyboardEvent) {
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    e.preventDefault()
-    void show(e.key === 'ArrowDown' ? 'first' : 'last')
-  }
-}
-function onMenuKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    e.preventDefault()
-    hide(true)
-    return
-  }
-  if (e.key === 'Tab') {
-    hide()
-    return
-  }
-  const list = items()
-  const next = nextMenuIndex(e.key, list.indexOf(document.activeElement as HTMLElement), list.length)
-  if (next !== null) {
-    e.preventDefault()
-    list[next]?.focus()
-  }
-}
-
-// A click anywhere outside the button and the menu closes it.
-function onPointer(e: PointerEvent) {
-  const target = e.target as Node
-  if (!menu.value?.contains(target) && !button.value?.contains(target)) hide()
-}
-watch(open, (now) => {
-  if (now) document.addEventListener('pointerdown', onPointer)
-  else document.removeEventListener('pointerdown', onPointer)
-})
-onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointer))
 
 async function signOut() {
   hide()

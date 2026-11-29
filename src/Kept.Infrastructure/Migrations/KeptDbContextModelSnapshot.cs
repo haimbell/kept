@@ -3154,6 +3154,10 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(32)")
                     .HasColumnName("setup_step");
 
+                b.Property<Guid?>("SetupTeamId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("setup_team_id");
+
                 b.Property<string>("SetupTemplate")
                     .HasMaxLength(64)
                     .HasColumnType("character varying(64)")
@@ -3189,6 +3193,9 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("OrgId")
                     .HasDatabaseName("ix_asp_net_users_org_id");
+
+                b.HasIndex("SetupTeamId")
+                    .HasDatabaseName("ix_asp_net_users_setup_team_id");
 
                 b.ToTable("AspNetUsers");
             });
@@ -4473,6 +4480,12 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_asp_net_users_organisations_org_id");
+
+                b.HasOne("Kept.Core.Organisations.Team", null)
+                    .WithMany()
+                    .HasForeignKey("SetupTeamId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_asp_net_users_teams_setup_team_id");
             });
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>

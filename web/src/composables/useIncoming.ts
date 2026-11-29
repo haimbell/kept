@@ -3,7 +3,7 @@ import { incomingApi, type FeedbackResult, type IncomingItem, type SourcesStatus
 import type { FeedbackKind } from '../lib/incoming'
 
 /**
- * Today's Incoming feed and Sources strip: what came in today, and one-tap feedback on each item. An action replaces
+ * Today's Incoming feed and sources status: what came in today, and one-tap feedback on each item. An action replaces
  * the item with the server's copy, so the line underneath ("Planned at 11:30") always says what is true now.
  */
 export function useIncoming() {

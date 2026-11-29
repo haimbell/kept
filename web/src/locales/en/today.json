@@ -2,8 +2,6 @@
   "title": "Today",
   "previousDay": "Previous day",
   "nextDay": "Next day",
-  "view": "View",
-  "planned": "Planned",
   "actual": "Actual time",
   "failed": "Couldn't load your day.",
   "nowCard": "Now",
@@ -62,5 +60,9 @@
     "missedWhat": "Missed: {title}",
     "teamWhat": "{name}: {title}",
     "more": "{n} more"
-  }
+  },
+  "more": "More",
+  "moreLabel": "More for this day",
+  "actualOff": "Turn off actual time",
+  "goToday": "Go to today"
 }
