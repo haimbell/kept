@@ -83,7 +83,7 @@ public sealed class TeamLoadService(KeptDbContext db, PlanningService planning, 
         foreach (var p in people.OrderBy(p => p.DisplayName))
         {
             var zone = Zone(p.TimeZone);
-            var periods = hours.GetValueOrDefault(p.Id) ?? (org.BusinessHours.Count > 0 ? org.BusinessHours : WorkingPeriod.DefaultWeek());
+            var periods = hours.GetValueOrDefault(p.Id) ?? org.Week();
             var myTeams = membership.Where(m => m.UserId == p.Id).Select(m => m.TeamId).ToList();
             var days = PlanningCalendar.Days(first, 7 * weeks, zone);
             var working = PlanningCalendar.Working(periods, days, zone);

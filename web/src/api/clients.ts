@@ -77,7 +77,7 @@ export interface TierRule {
 
 export interface ClientsQuery {
   search?: string
-  /** A tier name, or 'none' for untiered. */
+  /** A tier name, 'any' for every client with a tier (the exceptions), or 'none' for those without. */
   tier?: string
   page?: number
   untieredFirst?: boolean

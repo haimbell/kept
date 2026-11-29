@@ -2,7 +2,7 @@ import { isAdmin, type CurrentUser } from '../api/auth'
 import type { Weekday } from '../api/member'
 import type { RecurringRange, SetupStep } from '../api/setup'
 import type { ProviderInfo } from '../api/sources'
-import type { TeamTemplate } from '../api/templates'
+import type { DayPattern, TeamTemplate } from '../api/templates'
 import type { IconName } from '../components/Icon.vue'
 
 /**
@@ -101,6 +101,34 @@ export function defaultWorkingDays(timeZone: string, languages: readonly string[
   const weekend = zoneWeekends[timeZone] ?? languages.map(localeWeekend).find((w) => w) ?? [6, 7]
   const days = isoWeek.filter((_, i) => !weekend.includes(i + 1))
   return [...days.filter((d) => d === 'sunday'), ...days.filter((d) => d !== 'sunday')]
+}
+
+const weekOrder: Weekday[] = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+
+/**
+ * Working days in the order the week runs: from the day after the longest break (Sunday to Thursday starts on Sunday,
+ * Tuesday to Saturday on Tuesday). The same order the server counts template days in.
+ */
+export function orderedWeek(days: readonly Weekday[]): Weekday[] {
+  const set = weekOrder.filter((d) => days.includes(d))
+  if (set.length === 0 || set.length === 7) return set.length === 7 ? [...weekOrder.slice(1), 'sunday'] : []
+  const gap = (d: Weekday) => {
+    const i = weekOrder.indexOf(d)
+    let n = 0
+    while (n < 7 && !set.includes(weekOrder[(i - n - 1 + 7) % 7]!)) n++
+    return n
+  }
+  const start = [...set].sort((a, b) => gap(b) - gap(a) || ((weekOrder.indexOf(a) + 6) % 7) - ((weekOrder.indexOf(b) + 6) % 7))[0]!
+  const s = weekOrder.indexOf(start)
+  return [...set].sort((a, b) => ((weekOrder.indexOf(a) - s + 7) % 7) - ((weekOrder.indexOf(b) - s + 7) % 7))
+}
+
+/** A template constant's days on a working week the person is still choosing (the wizard), as the server will add it. */
+export function patternDays(pattern: DayPattern, workingDays: readonly Weekday[]): Weekday[] {
+  const week = orderedWeek(workingDays.length ? workingDays : ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'])
+  if (!pattern.picks) return pattern.exceptLast && week.length > 1 ? week.slice(0, -1) : week
+  const at = [...new Set(pattern.picks.map((i) => (i < 0 ? week.length + i : i)).filter((i) => i >= 0 && i < week.length))].sort((a, b) => a - b)
+  return at.length ? at.map((i) => week[i]!) : [week[0]!]
 }
 
 // ---- Team templates ----

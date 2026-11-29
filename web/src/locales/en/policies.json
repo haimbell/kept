@@ -5,6 +5,7 @@
   "summaryDeadline": "deadline {d}",
   "assignments": {
     "crmOwner": "Account owner from CRM, else the recipient",
+    "recipient": "The person messaged or mentioned",
     "roundRobin": "Round robin",
     "leastLoaded": "Least loaded",
     "byRole": "By role",

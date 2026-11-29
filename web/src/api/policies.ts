@@ -2,12 +2,12 @@ import { request } from './http'
 
 export type PolicyStatus = 'draft' | 'on' | 'off'
 export type TriggerSource = 'mailbox' | 'webhook' | 'sharedInbox' | 'slack'
-export type AssignmentStrategy = 'namedPerson' | 'crmOwner' | 'roundRobin' | 'leastLoaded' | 'byRole' | 'unassigned'
+export type AssignmentStrategy = 'namedPerson' | 'crmOwner' | 'recipient' | 'roundRobin' | 'leastLoaded' | 'byRole' | 'unassigned'
 export type PolicyClock = 'ownerWorkingHours' | 'businessDays'
 export type EscalationAudience = 'owner' | 'ownerAndManager' | 'manager'
 
 export const triggerSources: TriggerSource[] = ['mailbox', 'sharedInbox', 'slack', 'webhook']
-export const assignmentStrategies: AssignmentStrategy[] = ['crmOwner', 'roundRobin', 'leastLoaded', 'byRole', 'namedPerson', 'unassigned']
+export const assignmentStrategies: AssignmentStrategy[] = ['crmOwner', 'recipient', 'roundRobin', 'leastLoaded', 'byRole', 'namedPerson', 'unassigned']
 export const policyClocks: PolicyClock[] = ['ownerWorkingHours', 'businessDays']
 export const escalationAudiences: EscalationAudience[] = ['owner', 'ownerAndManager', 'manager']
 

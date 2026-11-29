@@ -107,6 +107,12 @@ public enum AssignmentStrategy
 
     /// <summary>Always an unassigned mission: every eligible member and the manager are alerted; first claim wins.</summary>
     Unassigned = 5,
+
+    /// <summary>
+    /// The person the message was sent to or who was mentioned (a Slack DM or mention, the mailbox owner). Only they can
+    /// answer it, so it stays theirs even when their day is full: capacity picks the slot, not the person.
+    /// </summary>
+    Recipient = 6,
 }
 
 public enum PolicyClock
