@@ -25,7 +25,11 @@ public static class ClientTiers
     /// The tier and where it came from: a pick in Kept for the sender's company, else the CRM's tier field, else the
     /// most specific rule. An explicit choice beats a synced field, and a synced field beats a pattern.
     /// </summary>
-    public static (string? Tier, TierSource Source) Resolve(string email, IEnumerable<ClientTierRule> rules, string? crmTier, string? keptTier)
+    public static (string? Tier, TierSource Source) Resolve(string email, IEnumerable<ClientTierRule> rules, string? crmTier, string? keptTier) =>
+        Pick(keptTier, crmTier, string.IsNullOrWhiteSpace(keptTier) && string.IsNullOrWhiteSpace(crmTier) ? RuleTier(email, rules) : null);
+
+    /// <summary>The precedence on its own: a pick in Kept, else the CRM's field, else the rule's tier.</summary>
+    public static (string? Tier, TierSource Source) Pick(string? keptTier, string? crmTier, string? ruleTier)
     {
         if (!string.IsNullOrWhiteSpace(keptTier))
         {
@@ -37,8 +41,7 @@ public static class ClientTiers
             return (crmTier, TierSource.Crm);
         }
 
-        var rule = RuleTier(email, rules);
-        return (rule, rule is null ? TierSource.None : TierSource.Rule);
+        return string.IsNullOrWhiteSpace(ruleTier) ? (null, TierSource.None) : (ruleTier, TierSource.Rule);
     }
 
     /// <summary>The most specific rule's tier for a sender, or null.</summary>

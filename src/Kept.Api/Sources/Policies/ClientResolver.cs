@@ -6,11 +6,12 @@ using Microsoft.EntityFrameworkCore;
 namespace Kept.Api.Sources.Policies;
 
 /// <summary>Who a sender is: a client (and which tier, which account owner) or one of us.</summary>
-public sealed record ClientMatch(bool IsClient, string? Tier, Guid? CrmOwnerId, string? Company, bool Internal);
+public sealed record ClientMatch(bool IsClient, string? Tier, Guid? CrmOwnerId, string? Company, bool Internal, TierSource TierSource = TierSource.None);
 
 /// <summary>
 /// Classifies senders and attendees for the current org: our own domains, the CRM (a known contact or company
-/// domain, whose tier field overrides the rules) and the admin's domain and email tier rules. Loaded once per scope.
+/// domain) and the tiers. A tier chosen in Kept for the company wins, then the CRM's tier field, then the admin's
+/// domain and email rules. Loaded once per scope.
 /// </summary>
 public sealed class ClientResolver(KeptDbContext db)
 {
@@ -21,6 +22,7 @@ public sealed class ClientResolver(KeptDbContext db)
     private Dictionary<string, CrmRecord> _people = [];
     private Dictionary<string, CrmRecord> _companies = [];
     private Dictionary<string, CrmRecord> _companiesById = [];
+    private Dictionary<string, string> _picks = [];
     private HashSet<string> _orgDomains = [];
     private HashSet<string> _orgEmails = [];
     private bool _loaded;
@@ -35,6 +37,7 @@ public sealed class ClientResolver(KeptDbContext db)
         }
 
         _rules = await db.ClientTierRules.AsNoTracking().ToListAsync(ct);
+        _picks = await db.ClientTierAssignments.AsNoTracking().ToDictionaryAsync(a => a.CompanyExternalId, a => a.Tier, ct);
         var crm = await db.CrmRecords.AsNoTracking().ToListAsync(ct);
         _people = crm.Where(r => r.Kind == CrmRecordKind.Person).SelectMany(r => r.Emails.Select(e => (e, r))).DistinctBy(x => x.e).ToDictionary(x => x.e, x => x.r);
         _companies = crm.Where(r => r.Kind == CrmRecordKind.Company && r.Domain is not null).DistinctBy(r => r.Domain).ToDictionary(r => r.Domain!, r => r);
@@ -66,9 +69,19 @@ public sealed class ClientResolver(KeptDbContext db)
         company ??= CompanyByDomain(address[(address.LastIndexOf('@') + 1)..]);
 
         var crmTier = person?.Tier ?? company?.Tier;
-        var tier = ClientTiers.Resolve(address, _rules, crmTier);
+        var picked = company is not null ? _picks.GetValueOrDefault(company.ExternalId) : null;
+        var (tier, source) = ClientTiers.Resolve(address, _rules, crmTier, picked);
         var known = person is not null || company is not null;
-        return new ClientMatch(known || tier is not null, tier, person?.OwnerUserId ?? company?.OwnerUserId, company?.Name, Internal: false);
+        return new ClientMatch(known || tier is not null, tier, person?.OwnerUserId ?? company?.OwnerUserId, company?.Name, Internal: false, source);
+    }
+
+    /// <summary>The CRM company a sender belongs to: their contact's company, else the company with their domain.</summary>
+    public CrmRecord? CompanyOf(string email)
+    {
+        var address = email.Trim().ToLowerInvariant();
+        var person = _people.GetValueOrDefault(address);
+        return (person?.CompanyExternalId is { } cid ? _companiesById.GetValueOrDefault(cid) : null)
+            ?? CompanyByDomain(address[(address.LastIndexOf('@') + 1)..]);
     }
 
     /// <summary>Who to search the mailbox for: every rule pattern, CRM company domain and CRM contact, plus policy filters.</summary>

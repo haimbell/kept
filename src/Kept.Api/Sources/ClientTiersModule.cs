@@ -17,8 +17,9 @@ public sealed record CrmTierSourceDto(bool Connected, string? Provider, string? 
 public sealed record ClientTiersDto(IReadOnlyList<ClientTierRuleDto> Rules, CrmTierSourceDto Crm);
 
 /// <summary>
-/// Client tiers: <c>/api/client-tiers</c>. Admin rules map a domain or an email to a tier; a CRM tier field, when
-/// connected, overrides them for the senders it knows.
+/// Client tier rules: <c>/api/client-tiers</c>, the fallback under Settings → Clients. Admin rules map a domain or an
+/// email to a tier; the CRM's tier field, and above it a tier chosen in Kept for the company, override them. A rule
+/// naming a tier that isn't in the list adds it.
 /// </summary>
 public sealed class ClientTiersModule : IEndpointModule
 {
@@ -50,6 +51,7 @@ public sealed class ClientTiersModule : IEndpointModule
             if (!me.IsAdmin) return Results.Forbid();
             var (pattern, tier, errors) = await ValidateAsync(input, null, db, ct);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
+            tier = (await Clients.ClientTierCatalog.FindOrAddAsync(db, tier, ct)).Name;
             var rule = new ClientTierRule { Pattern = pattern, Tier = tier };
             db.ClientTierRules.Add(rule);
             await db.SaveChangesAsync(ct);
@@ -65,7 +67,7 @@ public sealed class ClientTiersModule : IEndpointModule
             var (pattern, tier, errors) = await ValidateAsync(input, id, db, ct);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
             rule.Pattern = pattern;
-            rule.Tier = tier;
+            rule.Tier = (await Clients.ClientTierCatalog.FindOrAddAsync(db, tier, ct)).Name;
             await db.SaveChangesAsync(ct);
             return Results.Ok(new ClientTierRuleDto(rule.Id, rule.Pattern, rule.Tier));
         });
