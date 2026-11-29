@@ -37,7 +37,7 @@ public sealed class ClientTiersModule : IEndpointModule
             string? field = null;
             if (crm?.CredentialsCiphertext is { } cipher)
             {
-                field = Twenty.TwentySettings.FromJson(protector.Unprotect(cipher)).TierField;
+                field = Twenty.TwentySettings.FromJson(protector.Unprotect(cipher)).EffectiveTierField;
             }
 
             var companies = await db.CrmRecords.CountAsync(r => r.Kind == Kept.Core.Integrations.CrmRecordKind.Company, ct);

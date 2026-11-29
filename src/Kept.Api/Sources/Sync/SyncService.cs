@@ -70,6 +70,7 @@ public sealed class SyncService(
     private async Task<string?> RunClaimedAsync(ClaimedJob job, CancellationToken ct)
     {
         string? error = null;
+        string? provider = null;
         var policyJob = job.Key.StartsWith("policies:", StringComparison.Ordinal);
         await using (var scope = scopes.CreateAsyncScope())
         {
@@ -83,7 +84,7 @@ public sealed class SyncService(
                 }
                 else if (job.ConnectionId is { } id)
                 {
-                    await SyncConnectionAsync(sp, id, ct);
+                    provider = await SyncConnectionAsync(sp, id, ct);
                 }
             }
             catch (Exception e) when (e is not OperationCanceledException)
@@ -105,21 +106,24 @@ public sealed class SyncService(
             var failures = error is null ? 0 : await leases.FailuresAsync(job.Key, ct) + 1;
             var next = error is not null
                 ? now.AddMinutes(Math.Min(60, Math.Pow(2, failures)))
-                : policyJob ? now.AddSeconds(options.Value.PolicyTickSeconds) : now.AddMinutes(options.Value.SyncIntervalMinutes);
+                : policyJob ? now.AddSeconds(options.Value.PolicyTickSeconds)
+                : provider == Providers.Twenty ? now.AddMinutes(options.Value.CrmSyncIntervalMinutes)
+                : now.AddMinutes(options.Value.SyncIntervalMinutes);
             await leases.CompleteAsync(job.Key, Owner, now, next, error, ct);
         }
 
         return error;
     }
 
-    private static async Task SyncConnectionAsync(IServiceProvider sp, Guid connectionId, CancellationToken ct)
+    /// <summary>Syncs the connection; returns its provider, or null when there was nothing to sync.</summary>
+    private static async Task<string?> SyncConnectionAsync(IServiceProvider sp, Guid connectionId, CancellationToken ct)
     {
         var db = sp.GetRequiredService<KeptDbContext>();
         var protector = sp.GetRequiredService<ISecretProtector>();
         var connection = await db.Connections.SingleOrDefaultAsync(c => c.Id == connectionId, ct);
         if (connection is null || connection.Status == ConnectionStatus.Disconnected || connection.CredentialsCiphertext is null)
         {
-            return;
+            return null;
         }
 
         var session = new ConnectorSession(protector.Unprotect(connection.CredentialsCiphertext), connection.SyncCursor);
@@ -140,7 +144,7 @@ public sealed class SyncService(
                 var connector = sp.GetServices<Kept.Core.Intake.ISignalConnector>().FirstOrDefault(c => c.Provider == connection.Provider);
                 if (connector is null)
                 {
-                    return;
+                    return null;
                 }
 
                 await sp.GetRequiredService<SignalSync>().SyncAsync(connection, connector, session, ct);
@@ -156,6 +160,7 @@ public sealed class SyncService(
         connection.LastSyncedAt = sp.GetRequiredService<TimeProvider>().GetUtcNow();
         connection.Status = ConnectionStatus.Active;
         await db.SaveChangesAsync(ct);
+        return connection.Provider;
     }
 
     private static async Task MarkAsync(IServiceProvider sp, Guid connectionId, ConnectionStatus? status, CancellationToken ct)

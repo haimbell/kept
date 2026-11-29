@@ -26,7 +26,19 @@ public sealed record ClientRowDto(
     string? CrmTier,
     string? RuleTier);
 
-public sealed record ClientsCrmDto(bool Connected, Guid? ConnectionId, string? Provider, string? TierField, DateTimeOffset? LastSyncedAt, int Companies);
+/// <summary>The CRM behind the list, synced in the background. <c>LastSyncedAt</c> null: the first sync hasn't finished yet.</summary>
+/// <param name="TierField">The field tiers are read from; null when the CRM has none (tiers are then optional, set in Kept).</param>
+/// <param name="TierFieldDetected">True when Kept found <paramref name="TierField"/> itself rather than an admin naming it.</param>
+/// <param name="LastError">Why the last background sync failed, if it did.</param>
+public sealed record ClientsCrmDto(
+    bool Connected,
+    Guid? ConnectionId,
+    string? Provider,
+    string? TierField,
+    DateTimeOffset? LastSyncedAt,
+    int Companies,
+    bool TierFieldDetected = false,
+    string? LastError = null);
 
 public sealed record ClientsPageDto(
     ClientsCrmDto Crm,
@@ -54,8 +66,9 @@ public sealed record TierDto(Guid Id, string Name, string Colour, int Position, 
 public sealed record TierInput(string? Name, string? Colour);
 
 /// <summary>
-/// Clients: <c>/api/clients</c>, admin only. The companies read from the CRM with their tier and where it came from,
-/// the per-company pick (kept in Kept; the CRM is never written), the tier list, and a refresh that runs the CRM sync.
+/// Clients: <c>/api/clients</c>, admin only. The companies the background CRM sync keeps (a small local cache, so
+/// ranking never waits on the CRM) with their tier and where it came from, the per-company pick (kept in Kept; the CRM
+/// is never written), the tier list, and "sync now". Tiers are optional: with no CRM tier field, clients are untiered.
 /// </summary>
 public sealed class ClientsModule : IEndpointModule
 {
@@ -334,13 +347,23 @@ public sealed class ClientsModule : IEndpointModule
     private static async Task<ClientsCrmDto> CrmAsync(KeptDbContext db, ISecretProtector protector, CancellationToken ct)
     {
         var crm = await TwentyAsync(db, ct);
-        string? field = null;
-        if (crm?.CredentialsCiphertext is { } cipher)
+        if (crm is null)
         {
-            field = Twenty.TwentySettings.FromJson(protector.Unprotect(cipher)).TierField;
+            return new ClientsCrmDto(false, null, null, null, null, 0);
         }
 
-        var companies = crm is null ? 0 : await db.CrmRecords.CountAsync(r => r.Kind == CrmRecordKind.Company, ct);
-        return new ClientsCrmDto(crm is not null, crm?.Id, crm?.Provider, field, crm?.LastSyncedAt, companies);
+        string? field = null;
+        var detected = false;
+        if (crm.CredentialsCiphertext is { } cipher)
+        {
+            var settings = Twenty.TwentySettings.FromJson(protector.Unprotect(cipher));
+            field = settings.EffectiveTierField;
+            detected = field is not null && string.IsNullOrWhiteSpace(settings.TierField);
+        }
+
+        var companies = await db.CrmRecords.CountAsync(r => r.Kind == CrmRecordKind.Company, ct);
+        var key = JobLease.SyncKey(crm.Id);
+        var error = await db.JobLeases.AsNoTracking().Where(j => j.Key == key).Select(j => j.LastError).FirstOrDefaultAsync(ct);
+        return new ClientsCrmDto(true, crm.Id, crm.Provider, field, crm.LastSyncedAt, companies, detected, error);
     }
 }

@@ -207,13 +207,21 @@ const revokeClient = (c: ConnectedClient) =>
 
 // ---- Twenty (admin): an API key, not OAuth; fine for an org-level read-only CRM ----
 const twentyConnection = computed(() => orgConnections.value.find((c) => c.provider === 'twenty') ?? null)
-const twenty = ref<TwentyInput>({ baseUrl: 'https://api.twenty.com', apiKey: '', tierField: 'tier' })
+const twenty = ref<TwentyInput>({ baseUrl: 'https://api.twenty.com', apiKey: '', tierField: '' })
 const twentyOpen = ref(false)
 const twentyErrors = ref<Record<string, string[]>>({})
 const twentyKeys = computed(() => twentyKeysUrl(twentyOpen.value ? twenty.value.baseUrl : twentyConnection.value?.twenty?.baseUrl))
+/** The tier field as the admin named it, as Kept found it, or none: tiers are optional. */
+const twentyTierLine = computed(() => {
+  const s = twentyConnection.value?.twenty
+  if (s?.tierField) return t('connections.tierField', { field: s.tierField })
+  if (s?.detectedTierField) return t('connections.tierFieldDetected', { field: s.detectedTierField })
+  // Before the first sync nothing has been looked for yet.
+  return twentyConnection.value?.lastSyncedAt ? t('connections.noTierField') : ''
+})
 function editTwenty() {
   const s = twentyConnection.value?.twenty
-  twenty.value = { baseUrl: s?.baseUrl ?? 'https://api.twenty.com', apiKey: '', tierField: s?.tierField ?? 'tier', tierMap: s?.tierMap ?? null }
+  twenty.value = { baseUrl: s?.baseUrl ?? 'https://api.twenty.com', apiKey: '', tierField: s?.tierField ?? '', tierMap: s?.tierMap ?? null }
   twentyErrors.value = {}
   twentyOpen.value = true
 }
@@ -366,7 +374,7 @@ async function copy(text: string) {
             <span class="chip" :class="stateChip(twentyConnection.lastError ? 'error' : 'connected').cls">{{ t(stateChip(twentyConnection.lastError ? 'error' : 'connected').key) }}</span>
           </div>
           <div class="s">
-            {{ t('connections.tierField', { field: twentyConnection.twenty?.tierField ?? '' }) }}
+            {{ twentyTierLine }}
             <template v-if="twentyConnection.lastSyncedAt"> · {{ t('connections.lastSync', { when: ago(twentyConnection.lastSyncedAt, now, locale) }) }}</template>
           </div>
           <p v-if="twentyConnection.lastError" class="s err">{{ t('connections.error', { error: twentyConnection.lastError }) }}</p>
@@ -386,7 +394,7 @@ async function copy(text: string) {
           <form v-if="twentyOpen" class="mini" @submit.prevent="saveTwenty">
             <label class="field">{{ t('connections.twentyUrl') }}<input v-model="twenty.baseUrl" type="url" required dir="ltr" /><small v-if="twentyErrors.baseUrl" class="error">{{ twentyErrors.baseUrl[0] }}</small></label>
             <label class="field">{{ t('connections.twentyKey') }}<input v-model="twenty.apiKey" type="password" autocomplete="off" dir="ltr" :placeholder="twentyConnection ? t('connections.keepKey') : ''" /><small v-if="twentyErrors.apiKey" class="error">{{ twentyErrors.apiKey[0] }}</small></label>
-            <label class="field">{{ t('connections.twentyTierField') }}<input v-model="twenty.tierField" required dir="ltr" /><small v-if="twentyErrors.tierField" class="error">{{ twentyErrors.tierField[0] }}</small></label>
+            <label class="field">{{ t('connections.twentyTierField') }}<input v-model="twenty.tierField" dir="ltr" :placeholder="t('connections.twentyTierAuto')" /><small class="s">{{ t('connections.twentyTierHint') }}</small><small v-if="twentyErrors.tierField" class="error">{{ twentyErrors.tierField[0] }}</small></label>
             <div class="acts"><button class="btn" type="button" @click="twentyOpen = false">{{ t('connections.cancel') }}</button><button class="btn pri" type="submit" :disabled="busy === 'twenty'">{{ t('connections.save') }}</button></div>
           </form>
           <div v-else class="acts"><button class="btn pri" type="button" @click="editTwenty">{{ t('connections.connect') }}</button></div>

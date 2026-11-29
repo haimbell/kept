@@ -5,21 +5,39 @@ namespace Kept.Api.Sources.Twenty;
 
 /// <summary>
 /// Twenty CRM, org-level and read-only: companies (domain, account owner, tier field) and people (emails, company,
-/// tier field). A person without a tier of their own takes their company's.
+/// tier field). A person without a tier of their own takes their company's. With no tier field chosen, the sync looks
+/// for one that is likely ("tier", "clientTier", "segment"…); with none found, clients come through untiered.
 /// </summary>
 public sealed class TwentyConnector(ITwentyClient twenty) : IClientDirectory
 {
     /// <summary>Stops a runaway paging loop on a broken cursor.</summary>
     private const int MaxPages = 500;
 
+    /// <summary>Field names that usually hold a client's tier, best first, matched in any case.</summary>
+    private static readonly string[] LikelyTierFields =
+        ["tier", "clientTier", "customerTier", "accountTier", "tierLevel", "segment", "clientSegment", "customerSegment", "accountSegment", "accountType", "customerType", "plan"];
+
     public string Provider => Providers.Twenty;
 
     public async Task<ClientDirectory> ReadClientsAsync(ConnectorSession session, CancellationToken ct)
     {
         var settings = TwentySettings.FromJson(session.Credentials);
+        var companies = await AllAsync(settings, "companies", ct);
+        var people = await AllAsync(settings, "people", ct);
+        if (string.IsNullOrWhiteSpace(settings.TierField))
+        {
+            var detected = DetectTierField(companies, people);
+            if (detected != settings.DetectedTierField)
+            {
+                settings = settings with { DetectedTierField = detected };
+                session.UpdateCredentials(settings.ToJson());
+            }
+        }
+
+        var field = settings.EffectiveTierField;
         var clients = new List<CrmClient>();
 
-        foreach (var company in await AllAsync(settings, "companies", ct))
+        foreach (var company in companies)
         {
             clients.Add(new CrmClient(
                 CrmRecordKind.Company,
@@ -28,11 +46,11 @@ public sealed class TwentyConnector(ITwentyClient twenty) : IClientDirectory
                 Domain(company),
                 [],
                 null,
-                Tier(company, settings),
+                Tier(company, field, settings.TierMap),
                 Str(company, "accountOwnerId")));
         }
 
-        foreach (var person in await AllAsync(settings, "people", ct))
+        foreach (var person in people)
         {
             var emails = new List<string>();
             if (person.TryGetProperty("emails", out var e) && e.ValueKind == JsonValueKind.Object)
@@ -47,7 +65,7 @@ public sealed class TwentyConnector(ITwentyClient twenty) : IClientDirectory
             var name = person.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.Object
                 ? $"{Str(n, "firstName")} {Str(n, "lastName")}".Trim()
                 : Str(person, "name") ?? "";
-            clients.Add(new CrmClient(CrmRecordKind.Person, Str(person, "id")!, name, null, emails, Str(person, "companyId"), Tier(person, settings), Str(person, "accountOwnerId")));
+            clients.Add(new CrmClient(CrmRecordKind.Person, Str(person, "id")!, name, null, emails, Str(person, "companyId"), Tier(person, field, settings.TierMap), Str(person, "accountOwnerId")));
         }
 
         var owners = (await AllAsync(settings, "workspaceMembers", ct))
@@ -75,33 +93,67 @@ public sealed class TwentyConnector(ITwentyClient twenty) : IClientDirectory
         return all;
     }
 
-    /// <summary>The configured field's value: a text, a select (its value) or a multi-select (the first), mapped if a map is set.</summary>
-    private static string? Tier(JsonElement record, TwentySettings settings)
+    /// <summary>
+    /// The likely tier field: a known name (companies first, then people), else any field with "tier" in its name.
+    /// Only fields some record has a value in count. Null when the CRM has nothing like a tier.
+    /// </summary>
+    public static string? DetectTierField(IReadOnlyList<JsonElement> companies, IReadOnlyList<JsonElement> people)
     {
-        if (!record.TryGetProperty(settings.TierField, out var v))
+        foreach (var records in new[] { companies, people })
+        {
+            var names = records.Where(r => r.ValueKind == JsonValueKind.Object)
+                .SelectMany(r => r.EnumerateObject().Where(p => Raw(p.Value) is not null).Select(p => p.Name))
+                .Distinct(StringComparer.Ordinal).ToList();
+            foreach (var likely in LikelyTierFields)
+            {
+                if (names.FirstOrDefault(n => string.Equals(n, likely, StringComparison.OrdinalIgnoreCase)) is { } hit)
+                {
+                    return hit;
+                }
+            }
+
+            if (names.Where(n => n.Contains("tier", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).FirstOrDefault() is { } partial)
+            {
+                return partial;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The field's value: a text, a select (its value) or a multi-select (the first), mapped if a map is set.</summary>
+    private static string? Tier(JsonElement record, string? field, IReadOnlyDictionary<string, string>? tierMap)
+    {
+        if (field is null || !record.TryGetProperty(field, out var v))
         {
             return null;
         }
 
-        var raw = v.ValueKind switch
-        {
-            JsonValueKind.String => v.GetString(),
-            JsonValueKind.Number => v.GetRawText(),
-            JsonValueKind.Array => v.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() : null).FirstOrDefault(x => x is not null),
-            _ => null,
-        };
-        if (string.IsNullOrWhiteSpace(raw))
+        var raw = Raw(v);
+        if (raw is null)
         {
             return null;
         }
 
-        if (settings.TierMap is { Count: > 0 } map)
+        if (tierMap is { Count: > 0 } map)
         {
             var hit = map.FirstOrDefault(kv => string.Equals(kv.Key, raw, StringComparison.OrdinalIgnoreCase));
             return hit.Key is null ? null : hit.Value;
         }
 
         return raw;
+    }
+
+    private static string? Raw(JsonElement v)
+    {
+        var raw = v.ValueKind switch
+        {
+            JsonValueKind.String => v.GetString(),
+            JsonValueKind.Number => v.GetRawText(),
+            JsonValueKind.Array => v.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() : null).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)),
+            _ => null,
+        };
+        return string.IsNullOrWhiteSpace(raw) ? null : raw;
     }
 
     private static string? Domain(JsonElement company)
