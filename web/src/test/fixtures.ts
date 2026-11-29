@@ -1,5 +1,6 @@
 import type { IncomingItem, SourceStatus } from '../api/incoming'
 import type { ProviderInfo } from '../api/sources'
+import type { CalendarItem } from '../lib/planCalendar'
 
 export const l = (en: string) => ({ en, he: `${en} (he)` })
 
@@ -68,4 +69,23 @@ export function item(over: Partial<IncomingItem> = {}): IncomingItem {
     external: true,
     ...over,
   }
+}
+
+// ---- Day calendar items (lib/planCalendar) ----
+
+/** 30 November 2026, UTC. */
+export const dayAt = (hm: string) => `2026-11-30T${hm}:00Z`
+
+export function constantItem(over: { name?: string | null; setByManager?: boolean; start?: string; end?: string } = {}): CalendarItem {
+  const start = over.start ?? dayAt('12:30')
+  const end = over.end ?? dayAt('13:15')
+  const name = over.name === undefined ? 'Lunch' : over.name
+  return {
+    key: `c:k1:${start}`, variant: 'constant', start, end,
+    source: { type: 'constant', constant: { id: 'k1', name, start, end, minutes: 45, fullRoom: true, setByManager: over.setByManager ?? false } },
+  }
+}
+
+export function freeItem(start = dayAt('13:45'), end = dayAt('15:00')): CalendarItem {
+  return { key: `f:${start}`, variant: 'free', start, end, source: { type: 'free', span: { start, end } } }
 }

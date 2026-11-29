@@ -10,6 +10,7 @@ import AddTask from '../member/AddTask.vue'
 import DayAgenda from '../member/DayAgenda.vue'
 import MoveDialog from '../member/MoveDialog.vue'
 import TaskPanel from '../member/TaskPanel.vue'
+import SchedulePanel from './SchedulePanel.vue'
 import IncomingFeed from './IncomingFeed.vue'
 import TodayMore from './TodayMore.vue'
 import SourcesHint from './SourcesHint.vue'
@@ -17,18 +18,20 @@ import SourcesStatus from './SourcesStatus.vue'
 import SetupNudge from '../setup/SetupNudge.vue'
 import { currentUser } from '../../session'
 import { useDay } from '../../composables/useDay'
+import { useDaySelection } from '../../composables/useDaySelection'
 import { useIncoming } from '../../composables/useIncoming'
 import type { IncomingItem } from '../../api/incoming'
 import type { FeedbackKind } from '../../lib/incoming'
 import { visibleSources } from '../../lib/connections'
-import { dayItems, type CalendarItem } from '../../lib/planCalendar'
+import { dayItems } from '../../lib/planCalendar'
 import { canSpeak, daySpeech, speak } from '../../lib/readAloud'
 import { addDays, formatDay, formatMinutes, formatTime, minutesFrom } from '../../lib/time'
 
 /**
  * Today's day mode (design: Main; D · Today only). The day is a calendar, never a list; at phone width the same items
  * become an agenda (design: Mobile). Clicking a block opens its panel (design: Block) in place of the side cards;
- * ?task= keeps it linkable, so the week mode can open a task here. Work arrives from connectors: the Incoming card
+ * ?task= keeps it linkable, so the week mode can open a task here. Everything else on the day opens SchedulePanel
+ * the same way (?item=): a constant (Skip today, Edit), a free slot (Add something here, prefilled), a meeting. Work arrives from connectors: the Incoming card
  * shows each source's state in its header and what came in today and what intake did; Add is only a small fallback.
  * The header keeps the date, Add and Day/Week; Actual time, Read aloud and Ask your chatbot sit in its More menu.
  * TodayView puts the Day/Week switch in the #toggle slot and the "need you" strip in #attention.
@@ -43,19 +46,23 @@ const items = computed(() => (day.value ? dayItems(day.value) : []))
 const fmt = (m: number) => formatMinutes(m, locale.value)
 const rtl = computed(() => directionOf(locale.value) === 'rtl')
 
-// ---- Task panel ----
-const selectedTask = computed(() => (typeof route.query.task === 'string' ? route.query.task : null))
-const selectedKey = computed(() => items.value.find((i) => i.source.type === 'block' && i.source.block.task?.id === selectedTask.value)?.key ?? null)
+// ---- Panels: a task's (TaskPanel) or anything else's (SchedulePanel) ----
+const { selectedTask, selectedItem, selectedKey, select, close: closePanel } = useDaySelection(items)
 const panelRef = ref<InstanceType<typeof TaskPanel> | null>(null)
 
-function select(item: CalendarItem) {
-  if (item.source.type !== 'block' || !item.source.block.task) return
-  void router.replace({ query: { ...route.query, task: item.source.block.task.id } })
+// A skipped constant leaves the day, so its undo lives here until the next skip or a reload of the page.
+const skipped = ref<{ id: string; name: string } | null>(null)
+async function onSkipped(constant: { id: string; name: string }) {
+  skipped.value = constant
+  closePanel()
+  await refresh()
 }
-function closePanel() {
-  const rest = { ...route.query }
-  delete rest.task
-  void router.replace({ query: rest })
+async function undoSkip() {
+  const c = skipped.value
+  if (!c) return
+  skipped.value = null
+  await memberApi.unskipConstant(c.id).catch(() => undefined)
+  await refresh()
 }
 
 // ---- Sources (a status in the Incoming card, or a one-time hint when there are none) and the Incoming feed ----
@@ -120,10 +127,20 @@ async function moved() {
   await refresh()
 }
 
-// ---- Add, and Read aloud (in the More menu) ----
+// ---- Add (from the header, or from a free slot with its time), and Read aloud (in the More menu) ----
 const adding = ref(false)
-async function added() {
+const addSlot = ref<{ start: string; minutes: number; today: boolean } | null>(null)
+function addInSlot(slot: { start: string; minutes: number }) {
+  addSlot.value = { ...slot, today: isToday.value }
+  adding.value = true
+}
+function closeAdd() {
   adding.value = false
+  addSlot.value = null
+}
+async function added() {
+  closeAdd()
+  closePanel()
   await refresh()
 }
 function readAloud() {
@@ -164,12 +181,18 @@ function readAloud() {
         </DayCalendar>
       </div>
       <div class="phone">
-        <DayAgenda :items="items" :time-zone="day.timeZone" :now="now" @select="select" />
+        <DayAgenda :items="items" :time-zone="day.timeZone" :now="now" :selected-key="selectedKey" @select="select" />
       </div>
     </section>
 
     <TaskPanel v-if="selectedTask" ref="panelRef" :task-id="selectedTask" :time-zone="day.timeZone" :now="now" @close="closePanel" @changed="refresh" @move="moving = $event" />
+    <SchedulePanel v-else-if="selectedItem" :key="selectedItem.key" :item="selectedItem" :time-zone="day.timeZone" :date="date" :is-today="isToday" :now="now"
+      @close="closePanel" @add="addInSlot" @skipped="onSkipped" />
     <aside v-else class="aside">
+      <p v-if="skipped" class="card skipped" role="status">
+        {{ isToday ? t('calendar.panel.skippedToday', { name: skipped.name }) : t('calendar.panel.skippedDay', { name: skipped.name }) }}
+        <button class="link" type="button" @click="undoSkip">{{ t('calendar.panel.undo') }}</button>
+      </p>
       <div v-if="nowItem && nowTitle" class="card">
         <p class="ch">{{ t('today.nowCard') }}</p>
         <div class="t now-title">{{ nowTitle }}</div>
@@ -198,12 +221,14 @@ function readAloud() {
   <p v-else class="muted">{{ t('common.loading') }}</p>
 
   <MoveDialog v-if="moving && day" :panel="moving" :time-zone="day.timeZone" @close="moving = null" @moved="moved" />
-  <AddTask v-if="adding && day" :time-zone="day.timeZone" @close="adding = false" @added="added" />
+  <AddTask v-if="adding && day" :time-zone="day.timeZone" :slot="addSlot" @close="closeAdd" @added="added" />
 </template>
 
 <style scoped>
 .cal-card { padding-block: 24px 16px; padding-inline: 12px 20px; }
 .legend-note { color: var(--ink-2); }
+.skipped { margin: 0; font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.skipped .link { margin: 0; }
 .now-title { font-size: 16px; }
 .now-until { margin-block-end: 12px; }
 .now-actions { gap: 8px; }

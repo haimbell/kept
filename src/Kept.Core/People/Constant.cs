@@ -40,6 +40,13 @@ public sealed class Constant : IOrgScoped
     public TimeOnly? WindowEnd { get; set; }
 
     public ConstantVisibility ManagerSees { get; set; } = ConstantVisibility.Unnamed;
+
+    /// <summary>
+    /// One day the owner skips it ("not today"): no room is kept that day. A single date, not a list, so skipping
+    /// never builds up a history; skipping another day replaces it. Personal constants only: a team constant is
+    /// shared, so skipping it here would skip it for everyone.
+    /// </summary>
+    public DateOnly? SkippedOn { get; set; }
 }
 
 /// <summary>What a manager sees of someone's constant.</summary>

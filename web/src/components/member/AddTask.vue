@@ -5,15 +5,21 @@ import { ApiError } from '../../api/http'
 import { tasksApi, type Horizon } from '../../api/tasks'
 import { parseEffort } from '../../lib/duration'
 import { fromLocalInput } from '../../lib/moveSlots'
+import { formatTime } from '../../lib/time'
 
-/** Add a task: a title, a rough effort and when it matters. Kept places it; nobody picks a slot by hand here. */
-const props = defineProps<{ timeZone: string }>()
+/**
+ * Add a task: a title, a rough effort and when it matters. Kept places it; nobody picks a slot by hand here.
+ * Opened from a free slot ("Add something here"), it starts with that slot's length as the effort, today (or this
+ * week) as the horizon, and the slot's start as not-before, so Kept places it there when it is the next thing that fits.
+ */
+const props = defineProps<{ timeZone: string; slot?: { start: string; minutes: number; today: boolean } | null }>()
 const emit = defineEmits<{ close: []; added: [] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const title = ref('')
-const effort = ref('30 min')
-const horizon = ref<Horizon>('thisWeek')
+const effort = ref(props.slot ? `${Math.min(props.slot.minutes, 8 * 60)} min` : '30 min')
+const horizon = ref<Horizon>(props.slot?.today ? 'today' : 'thisWeek')
+const slotHint = props.slot ? t('add.slotHint', { time: formatTime(props.slot.start, props.timeZone, locale.value) }) : null
 const deadline = ref('')
 const tags = ref('')
 const busy = ref(false)
@@ -44,6 +50,7 @@ async function submit() {
       effortSeconds: seconds,
       horizon: horizon.value,
       deadlineAt: deadline.value ? fromLocalInput(deadline.value, props.timeZone) : undefined,
+      notBefore: props.slot && Date.parse(props.slot.start) > Date.now() ? props.slot.start : undefined,
       tags: tags.value.split(',').map((x) => x.trim()).filter(Boolean),
     })
     emit('added')
@@ -60,7 +67,7 @@ async function submit() {
     <form class="dlg" role="dialog" aria-modal="true" aria-labelledby="add-title" @submit.prevent="submit">
       <div>
         <h2 id="add-title" class="dlg-title">{{ t('add.title') }}</h2>
-        <div class="s">{{ t('add.hint') }}</div>
+        <div class="s">{{ slotHint ?? t('add.hint') }}</div>
       </div>
       <label class="field">{{ t('add.what') }}<input ref="titleInput" v-model="title" required maxlength="300" :placeholder="t('add.whatPlaceholder')" /></label>
       <div class="row">

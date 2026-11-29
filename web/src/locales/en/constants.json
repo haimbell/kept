@@ -33,5 +33,7 @@
   "from": "From",
   "to": "To",
   "remove": "Remove",
-  "save": "Save"
+  "save": "Save",
+  "skippedOn": "Skipped on {day}",
+  "unskip": "Keep it that day"
 }

@@ -104,7 +104,7 @@ public sealed class TemplatesModule : IEndpointModule
             return Results.NoContent();
         });
 
-        group.MapPost("/constants/{key}", async (string key, string? lang, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
+        group.MapPost("/constants/{key}", async (string key, string? lang, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(p, users, db);
             if (TemplateCatalog.Constant(key) is not { } template) return Results.NotFound();
@@ -115,7 +115,7 @@ public sealed class TemplatesModule : IEndpointModule
             }
 
             await db.SaveChangesAsync(ct);
-            var dto = ConstantsModule.Dto(constant);
+            var dto = ConstantsModule.Dto(constant, me.Today(clock));
             return added ? Results.Created($"/api/constants/{constant.Id}", dto) : Results.Ok(dto);
         });
     }

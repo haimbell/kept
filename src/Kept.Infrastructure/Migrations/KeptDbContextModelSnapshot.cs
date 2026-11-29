@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129103727_MorningMessage";
+    public override string LastMigrationId => "20261129124617_ConstantSkippedOn";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1959,6 +1959,10 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("OwnerId")
                     .HasColumnType("uuid")
                     .HasColumnName("owner_id");
+
+                b.Property<DateOnly?>("SkippedOn")
+                    .HasColumnType("date")
+                    .HasColumnName("skipped_on");
 
                 b.Property<Guid?>("TeamId")
                     .HasColumnType("uuid")

@@ -58,3 +58,26 @@ describe('DayCalendar short blocks', () => {
     expect(text(html)).toContain('Reply to Lina')
   })
 })
+
+describe('DayCalendar: everything on the day can be clicked', () => {
+  const constant: CalendarItem = {
+    key: 'c:k1:lunch', variant: 'constant', start: at('12:30'), end: at('13:15'),
+    source: { type: 'constant', constant: { id: 'k1', name: 'Lunch', start: at('12:30'), end: at('13:15'), minutes: 45, fullRoom: true, setByManager: false } },
+  }
+  const free: CalendarItem = { key: 'f:13:45', variant: 'free', start: at('13:45'), end: at('15:00'), source: { type: 'free', span: { start: at('13:45'), end: at('15:00') } } }
+
+  it('draws constants and free slots as buttons, with their name as the accessible text', async () => {
+    const html = await render(DayCalendar, props([constant, free]))
+    const [c, f] = blocks(html)
+    expect(c).toMatch(/<button type="button" role="listitem" class="blk constant[^"]*" aria-pressed="false"/)
+    expect(f).toMatch(/<button type="button" role="listitem" class="blk free[^"]*" aria-pressed="false"/)
+    expect(text(html)).toContain('Constant · Lunch')
+    expect(text(html)).toContain('Free · 1 hr 15 min')
+  })
+
+  it('stays plain, unclickable boxes when not selectable', async () => {
+    const html = await render(DayCalendar, { ...props([constant, free]), selectable: false })
+    expect(blocks(html)).toHaveLength(0)
+    expect(html).toContain('<div role="listitem" class="blk constant')
+  })
+})

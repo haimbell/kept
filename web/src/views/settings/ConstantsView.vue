@@ -1,20 +1,24 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import { ApiError } from '../../api/http'
 import ConstantEditor, { type ConstantForm } from '../../components/member/ConstantEditor.vue'
 import { templateForTeam, templatesApi, type ConstantTemplate, type TeamTemplate } from '../../api/templates'
 import ConstantSuggestions from '../../components/templates/ConstantSuggestions.vue'
 import { currentUser } from '../../session'
+import { daysText as daysOf, hhmm, roomText as roomOf } from '../../lib/constants'
 import { memberApi, weekdays, type ConstantFields, type ConstantView, type ConstantVisibility, type TeamConstantView, type Weekday } from '../../api/member'
 
 /**
  * Constants (design: Constants): time you keep for yourself. Kept keeps room and plans around it, never says when
  * or how long to take it, and records nothing about when one was set or changed. You choose what your manager
  * sees; known constants set for your team are listed read-only. Suggestions (everyone's, and the usual ones for your
- * team's kind of work) add one in a tap; they only ever offer.
+ * team's kind of work) add one in a tap; they only ever offer. ?edit=<id> opens that constant's editor (Today's
+ * constant panel links here). A day you skip one on (from Today) shows on its row, with a way to keep it after all.
  */
 const { t, locale } = useI18n()
+const route = useRoute()
 const mine = ref<ConstantView[]>([])
 const team = ref<TeamConstantView[]>([])
 const failed = ref(false)
@@ -33,7 +37,17 @@ async function load() {
     loaded.value = true
   }
 }
-onMounted(load)
+onMounted(async () => {
+  await load()
+  const id = typeof route.query.edit === 'string' ? route.query.edit : null
+  const c = id ? mine.value.find((x) => x.id === id) : undefined
+  if (!c) return
+  startEdit(c)
+  await nextTick()
+  const editor = document.getElementById('constant-edit')
+  editor?.scrollIntoView?.({ block: 'center' })
+  editor?.querySelector<HTMLInputElement>('input')?.focus()
+})
 
 // ---- Suggestions ----
 const suggestions = ref<ConstantTemplate[]>([])
@@ -71,29 +85,8 @@ async function addSuggestion(key: string) {
 }
 
 const workingWeek: Weekday[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday']
-const dayIndex: Record<Weekday, number> = { sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 }
-// 2026-11-29 is a Sunday: format weekday names from it.
-const dayName = (d: Weekday, style: 'short' | 'long' = 'short') =>
-  new Intl.DateTimeFormat(locale.value, { weekday: style, timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 10, 29 + dayIndex[d])))
-const hhmm = (s: string) => s.slice(0, 5)
-const minutesOf = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5))
-
-function daysText(days: Weekday[]) {
-  if (days.length === 5 && workingWeek.every((d) => days.includes(d))) return t('constants.everyWorkingDay')
-  if (days.length === 7) return t('constants.everyDay')
-  if (days.length === 1) return t('constants.weekly', { day: dayName(days[0]!, 'long') })
-  return new Intl.ListFormat(locale.value, { style: 'long', type: 'conjunction' }).format(days.map((d) => dayName(d)))
-}
-function roomText(c: { durationMinutes: number; windowStart: string | null; windowEnd: string | null }) {
-  const about = t('constants.about', { duration: duration(c.durationMinutes) })
-  if (!c.windowStart || !c.windowEnd) return about
-  if (minutesOf(c.windowEnd) - minutesOf(c.windowStart) === c.durationMinutes) return `${hhmm(c.windowStart)}–${hhmm(c.windowEnd)}`
-  return t('constants.between', { about, from: hhmm(c.windowStart), to: hhmm(c.windowEnd) })
-}
-function duration(m: number) {
-  const unit = (v: number, u: 'hour' | 'minute') => new Intl.NumberFormat(locale.value, { style: 'unit', unit: u, unitDisplay: 'short' }).format(v)
-  return m < 60 ? unit(m, 'minute') : m % 60 === 0 ? unit(m / 60, 'hour') : `${unit(Math.floor(m / 60), 'hour')} ${unit(m % 60, 'minute')}`
-}
+const daysText = (days: Weekday[]) => daysOf(days, t, locale.value)
+const roomText = (c: ConstantView | TeamConstantView) => roomOf(c, t, locale.value)
 
 // What the manager sees, in the design's order: the name first only when that's the current choice.
 const visibilities: ConstantVisibility[] = ['name', 'unnamed', 'busy']
@@ -139,6 +132,16 @@ async function save(id: string | null, body: ConstantFields) {
     error.value = e instanceof ApiError && e.status === 400 ? Object.values(e.fieldErrors)[0]?.[0] ?? t('constants.failed') : t('constants.failed')
   }
 }
+const skippedDay = (date: string) => new Intl.DateTimeFormat(locale.value, { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
+async function unskip(c: ConstantView) {
+  error.value = null
+  try {
+    await memberApi.unskipConstant(c.id)
+    await load()
+  } catch {
+    error.value = t('constants.failed')
+  }
+}
 async function remove(c: ConstantView) {
   await memberApi.removeConstant(c.id).catch(() => (error.value = t('constants.failed')))
   editing.value = null
@@ -168,7 +171,10 @@ async function remove(c: ConstantView) {
         <template v-for="c in mine" :key="c.id">
           <div v-if="editing !== c.id" class="cr">
             <span class="dot" aria-hidden="true"></span>
-            <div class="nm"><span class="t">{{ c.name }}</span><span class="s">{{ daysText(c.days) }} · {{ roomText(c) }}</span></div>
+            <div class="nm">
+              <span class="t">{{ c.name }}</span><span class="s">{{ daysText(c.days) }} · {{ roomText(c) }}</span>
+              <span v-if="c.skippedOn" class="s skipped">{{ t('constants.skippedOn', { day: skippedDay(c.skippedOn) }) }} · <button class="link" type="button" @click="unskip(c)">{{ t('constants.unskip') }}</button></span>
+            </div>
             <label class="fld">
               {{ t('constants.managerSees') }}
               <select :value="c.managerSees" @change="setSees(c, ($event.target as HTMLSelectElement).value as ConstantVisibility)">
@@ -177,7 +183,7 @@ async function remove(c: ConstantView) {
             </label>
             <button class="btn sm" type="button" @click="startEdit(c)">{{ t('constants.edit') }}</button>
           </div>
-          <ConstantEditor v-else :form="form" :error="error" removable @save="save(c.id, fields)" @cancel="editing = null" @remove="remove(c)" />
+          <ConstantEditor v-else id="constant-edit" :form="form" :error="error" removable @save="save(c.id, fields)" @cancel="editing = null" @remove="remove(c)" />
         </template>
         <ConstantEditor v-if="editing === 'new'" :form="form" :error="error" @save="save(null, fields)" @cancel="editing = null" />
         <div v-else class="cr">

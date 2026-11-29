@@ -29,7 +29,7 @@ const props = withDefaults(
     legend?: boolean
     /** Which legend entries to show, in order. */
     legendItems?: CalendarVariant[]
-    /** Blocks and events become buttons that emit select. */
+    /** Every item (blocks, meetings, constants, free slots, shoulders) becomes a button that emits select. */
     selectable?: boolean
     /** The key of the item to highlight (the block whose panel is open). */
     selectedKey?: string | null
@@ -94,9 +94,6 @@ const time = (instant: string) => formatTime(instant, props.timeZone, locale.val
 const minutes = (item: CalendarItem) => minutesFrom(item.start, item.end)
 const hourLabel = (h: number) => `${h}:00`
 
-function isSelectable(item: CalendarItem) {
-  return props.selectable && (item.source.type === 'block' || item.source.type === 'event')
-}
 
 function title(item: CalendarItem): string {
   const s = item.source
@@ -177,18 +174,19 @@ const plain = (item: CalendarItem) => item.variant === 'shoulder' || item.varian
         <div v-if="!compact" class="hl" :style="{ insetBlockStart: `${(h - hours[0]) * hourHeight}px` }">{{ hourLabel(h) }}</div>
       </template>
 
+      <!-- With selectable, everything drawn is a button: a block opens its task, anything else its own panel (today/SchedulePanel). -->
       <component
-        :is="isSelectable(p.item) ? 'button' : 'div'"
+        :is="selectable ? 'button' : 'div'"
         v-for="p in positioned"
         :key="p.item.key"
-        :type="isSelectable(p.item) ? 'button' : undefined"
+        :type="selectable ? 'button' : undefined"
         role="listitem"
         class="blk"
         :class="[p.item.variant, { oneline: p.oneline || plain(p.item), tight: p.tight && !plain(p.item), col: p.cols > 1, selected: p.item.key === selectedKey }]"
-        :aria-pressed="isSelectable(p.item) ? p.item.key === selectedKey : undefined"
+        :aria-pressed="selectable ? p.item.key === selectedKey : undefined"
         :style="{ insetBlockStart: `${p.top}px`, blockSize: `${p.height}px`, ...(p.cols > 1 ? { '--c': p.col, '--n': p.cols } : {}) }"
         :title="tooltip(p)"
-        @click="isSelectable(p.item) && emit('select', p.item)"
+        @click="selectable && emit('select', p.item)"
       >
         <slot name="block" :item="p.item" :height="p.height" :oneline="p.oneline">
           <!-- One line: the title and at most one key chip; the rest is in the tooltip, for screen readers, and in the panel. -->
