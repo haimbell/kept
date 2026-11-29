@@ -44,5 +44,23 @@
     "free": "יש לך {duration} פנויים."
   },
   "askChatbot": "שאלו את הצ'טבוט",
-  "addLabel": "הוספת משימה ידנית"
+  "addLabel": "הוספת משימה ידנית",
+  "heading": "היום · {date}",
+  "mode": "יום או שבוע",
+  "day": "יום",
+  "week": "שבוע",
+  "needs": {
+    "label": "מחכה לך",
+    "line": "צריך אותך לפני שייכנס להיום | צריכים אותך לפני שייכנסו להיום",
+    "verb": {
+      "unassigned": "לקחת",
+      "toAccept": "לאשר",
+      "missed": "לתזמן מחדש",
+      "team": "לעיין"
+    },
+    "fromWho": "{title} (מ־{name})",
+    "missedWhat": "פוספס: {title}",
+    "teamWhat": "{name}: {title}",
+    "more": "עוד {n}"
+  }
 }

@@ -1,0 +1,157 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { memberApi } from '../../api/member'
+import type { Attention } from '../../composables/useAttention'
+import { formatEffort } from '../../lib/effort'
+
+/**
+ * The Needs attention forms (design: Attention), shown in Today's "need you" drawer: claim or pass on a mission, accept
+ * a task with your estimate and time (or propose another, or decline), say what happened to a missed commitment and
+ * when instead, and mark a team move seen. With `only` (an item key such as a:task-id) just that item; without it
+ * everything, plus what was handled today.
+ */
+const props = defineProps<{ a: Attention; only?: string | null }>()
+const { t, locale } = useI18n()
+const showHandled = ref(false)
+
+const list = computed(() => props.a.list.value)
+const failed = computed(() => props.a.failed.value)
+const count = computed(() => props.a.count.value)
+const keep = (key: string) => !props.only || props.only === key
+const unassigned = computed(() => (list.value?.unassigned ?? []).filter((u) => keep(`u:${u.task.id}`)))
+const toAccept = computed(() => (list.value?.toAccept ?? []).filter((x) => keep(`a:${x.task.id}`)))
+const missedItems = computed(() => (list.value?.missed ?? []).filter((m) => keep(`m:${m.commitmentId}`)))
+const team = computed(() => (list.value?.team ?? []).filter((e) => keep(`t:${e.planEventId}`)))
+</script>
+
+<template>
+  <div class="forms">
+    <p v-if="failed" class="card error" role="alert">{{ t('attention.loadFailed') }} <button class="link" type="button" @click="a.load">{{ t('common.retry') }}</button></p>
+    <p v-else-if="!list" class="muted">{{ t('common.loading') }}</p>
+    <template v-else>
+      <p v-if="!only && count === 0" class="card empty">{{ t('attention.nothing') }}</p>
+
+      <template v-if="unassigned.length">
+        <p class="sec">{{ t('attention.unassigned') }}</p>
+        <article v-for="u in unassigned" :key="u.task.id" class="card item-card" :class="{ urgent: (a.minutesTo(u.task.targetAt) ?? 1e9) < 120 }">
+          <div class="line">
+            <span class="chip warn">{{ t('attention.unassignedMission') }}</span>
+            <span v-if="a.minutesTo(u.task.targetAt ?? u.task.deadlineAt) !== null" class="chip warn">
+              {{ a.minutesTo(u.task.targetAt ?? u.task.deadlineAt)! > 0 ? t('attention.toTarget', { duration: a.fmt(a.minutesTo(u.task.targetAt ?? u.task.deadlineAt)!) }) : t('attention.overdue') }}
+            </span>
+            <span v-if="a.policyLine(u.task)" class="s">{{ a.policyLine(u.task) }}</span>
+          </div>
+          <div class="t big-t">{{ u.task.title }}</div>
+          <div v-if="a.fitLine(u.fit)" class="s">{{ a.fitLine(u.fit) }}</div>
+          <div class="line">
+            <button class="btn pri" type="button" :disabled="a.busy.value === `u:${u.task.id}` || (u.fit !== null && !u.fit.fits)" @click="a.claim(u.task.id)">
+              {{ u.fit?.fits && u.fit.placement[0] ? t('attention.takeAt', { time: a.when(u.fit.placement[0].start) }) : t('attention.take') }}
+            </button>
+            <button class="btn" type="button" :disabled="a.busy.value === `u:${u.task.id}`" @click="a.run(`u:${u.task.id}`, () => memberApi.dismiss({ workItemId: u.task.id }))">{{ t('attention.notMe') }}</button>
+            <span v-if="a.messages[`u:${u.task.id}`]" class="error s" role="alert">{{ a.messages[`u:${u.task.id}`] }}</span>
+          </div>
+        </article>
+      </template>
+
+      <template v-if="toAccept.length">
+        <p class="sec">{{ t('attention.toAccept') }}</p>
+        <article v-for="x in toAccept" :key="x.task.id" class="card item-card">
+          <div class="line">
+            <span v-if="x.from" class="chip">{{ t('calendar.source.person', { name: x.from }) }}</span>
+            <span class="chip">{{ t(`add.horizons.${x.task.horizon}`) }} · {{ t('calendar.rank', { rank: x.task.rank }) }}</span>
+          </div>
+          <div class="t big-t">{{ x.task.title }}</div>
+          <div class="s">
+            {{ x.task.managerEffortSeconds && x.from ? t('attention.theirEstimate', { name: x.from, effort: formatEffort(x.task.managerEffortSeconds, locale) }) : '' }}
+            {{ a.fitLine(x.fit) }}
+          </div>
+          <div v-for="f in [a.accept[x.task.id]!]" :key="x.task.id" class="line bottom">
+            <label class="fld">{{ t('attention.yourEstimate') }}<input v-model="f.estimate" type="text" class="w-est" /></label>
+            <label v-if="!f.proposing" class="fld">
+              {{ t('attention.when') }}
+              <select v-model="f.when" class="w-when"><option v-for="p in x.fit?.placement.slice(-1) ?? []" :key="p.end" :value="p.end">{{ a.when(x.fit!.placement[0]!.start) }}</option></select>
+            </label>
+            <label v-else class="fld">{{ t('attention.byWhen') }}<input v-model="f.custom" type="datetime-local" class="w-when" /></label>
+            <button class="btn pri" type="button" :disabled="a.busy.value === `a:${x.task.id}`" @click="a.commit(x.task.id)">{{ t('attention.accept') }}</button>
+            <button v-if="!f.proposing" class="btn" type="button" @click="f.proposing = true">{{ t('attention.propose') }}</button>
+            <button class="btn" type="button" :disabled="a.busy.value === `a:${x.task.id}`" @click="a.run(`a:${x.task.id}`, () => memberApi.decline(x.task.id))">{{ t('attention.decline') }}</button>
+          </div>
+          <span v-if="a.messages[`a:${x.task.id}`]" class="error s" role="alert">{{ a.messages[`a:${x.task.id}`] }}</span>
+        </article>
+      </template>
+
+      <template v-if="missedItems.length">
+        <p class="sec">{{ t('attention.missed') }}</p>
+        <article v-for="m in missedItems" :key="m.commitmentId" class="card item-card">
+          <div class="line">
+            <span class="chip warn">{{ t('attention.missed') }}</span>
+            <span class="s">{{ [t('attention.wasDue', { when: a.when(m.dueAt) }), m.task.policy?.name].filter(Boolean).join(' · ') }}</span>
+          </div>
+          <div class="t big-t">{{ m.task.title }}</div>
+          <div v-for="f in [a.missed[m.commitmentId]!]" :key="m.commitmentId" class="line bottom">
+            <label class="fld grow">{{ t('attention.whatHappened') }}<input v-model="f.note" type="text" maxlength="300" :placeholder="t('attention.oneLine')" /></label>
+            <label class="fld">
+              {{ t('attention.whenInsteadLabel') }}
+              <select v-model="f.when" class="w-when">
+                <option v-for="p in m.fit?.placement.slice(-1) ?? []" :key="p.end" :value="p.end">{{ a.when(m.fit!.placement[0]!.start) }}</option>
+                <option value="custom">{{ t('move.pickTime') }}</option>
+              </select>
+            </label>
+            <label v-if="f.when === 'custom'" class="fld">{{ t('move.pickTime') }}<input v-model="f.custom" type="datetime-local" class="w-when" /></label>
+            <button class="btn pri" type="button" :disabled="a.busy.value === `m:${m.commitmentId}` || (a.pastWindow(m) && !f.note.trim())" @click="a.reschedule(m)">{{ t('attention.save') }}</button>
+          </div>
+          <div v-if="a.pastWindow(m)" class="s">{{ t('attention.pastWindowNote') }}</div>
+          <span v-if="a.messages[`m:${m.commitmentId}`]" class="error s" role="alert">{{ a.messages[`m:${m.commitmentId}`] }}</span>
+        </article>
+      </template>
+
+      <template v-if="team.length">
+        <p class="sec">{{ t('attention.team') }}</p>
+        <article v-for="e in team" :key="e.planEventId" class="card item-card">
+          <div class="line">
+            <span class="chip warn">{{ t(e.kind === 'missed' ? 'attention.teamMissed' : 'attention.pastWindow') }}</span>
+            <span class="chip">{{ e.person }}</span>
+            <span class="s">{{ a.when(e.at) }}</span>
+          </div>
+          <div class="t big-t">{{ e.taskTitle }}</div>
+          <div class="s">
+            {{ [e.reasonCode && e.reasonCode !== 'other' ? t(`task.reasons.${e.reasonCode}`) : null, e.reason].filter(Boolean).join(': ') }}
+            <template v-if="e.after[0]"> · {{ t('attention.newTime', { when: a.when(e.after[0].start) }) }}</template>
+          </div>
+          <div class="line"><button class="btn" type="button" :disabled="a.busy.value === `t:${e.planEventId}`" @click="a.run(`t:${e.planEventId}`, () => memberApi.dismiss({ planEventId: e.planEventId }))">{{ t('attention.seen') }}</button></div>
+        </article>
+      </template>
+
+      <template v-if="!only && list.handledToday.length">
+        <p class="sec">{{ t('attention.handledToday') }}</p>
+        <div class="s">
+          {{ t('attention.handledCount', { n: list.handledToday.length }, list.handledToday.length) }} ·
+          <button class="link" type="button" :aria-expanded="showHandled" @click="showHandled = !showHandled">{{ showHandled ? t('attention.hide') : t('attention.show') }}</button>
+        </div>
+        <ul v-if="showHandled" class="handled">
+          <li v-for="h in list.handledToday" :key="`${h.taskId}${h.at}`" class="s">{{ a.time(h.at) }} · {{ h.title }} · {{ t(`attention.handled.${h.kind}`, h.kind) }}</li>
+        </ul>
+      </template>
+    </template>
+  </div>
+</template>
+
+
+<style scoped>
+.sec { font-size: 13px; font-weight: 600; color: var(--accent-ink); margin: 28px 0 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+.forms > .sec:first-child { margin-block-start: 0; }
+.item-card { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.item-card + .item-card { margin-block-start: 12px; }
+.item-card.urgent { border-color: var(--shoulder-line); border-inline-start: 3px solid var(--risk); }
+.item-card .s { font-size: 13px; }
+.big-t { font-size: 16px; }
+.line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.line.bottom { align-items: flex-end; }
+.fld { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.fld.grow { flex: 1 1 260px; }
+.fld input, .fld select { block-size: 36px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding-inline: 10px; font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); box-sizing: border-box; }
+.w-est { inline-size: 100px; }
+.w-when { inline-size: 200px; }
+.handled { margin: 8px 0 0; padding-inline-start: 18px; }
+</style>

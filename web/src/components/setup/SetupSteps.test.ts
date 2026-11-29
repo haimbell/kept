@@ -44,10 +44,23 @@ describe('Connect step', () => {
   })
 
   it('offers an admin to set up a missing app inline, and tells a member to ask', async () => {
-    expect(text(await render(ConnectStep, { admin: true, teamName: null, template: null }))).toContain('Set up Slack app')
-    const member = text(await render(ConnectStep, { admin: false, teamName: null, template: null }))
-    expect(member).toContain('Your admin sets up the Slack app first.')
+    const admin = await render(ConnectStep, { admin: true, teamName: null, template: null })
+    expect(admin).toContain('aria-label="Set up Slack app"')
+    expect(text(admin)).toContain('Slack Read-only · client threads only Set up')
+    expect(text(admin)).not.toContain('Set up Slack app')
+    const member = await render(ConnectStep, { admin: false, teamName: null, template: null })
+    expect(text(member)).toContain('Your admin sets up the Slack app first.')
     expect(member).not.toContain('Set up Slack app')
+  })
+
+  it('shows the same brand marks as Connections, and names the source on each short button', async () => {
+    const html = await render(ConnectStep, { admin: true, teamName: null, template: null })
+    for (const brand of ['gmail', 'google-calendar', 'slack']) expect(html).toContain(`data-brand="${brand}"`)
+    expect(html).toContain('aria-label="Connect Google Calendar"')
+    expect(html).toContain('aria-label="Review and connect Gmail"')
+    const he = await render(ConnectStep, { admin: true, teamName: null, template: null }, 'he')
+    expect(he).toContain('aria-label="הגדרה של אפליקציית Slack"')
+    expect(text(he)).toContain('הגדרה')
   })
 })
 

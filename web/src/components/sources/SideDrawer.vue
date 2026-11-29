@@ -57,15 +57,15 @@ onBeforeUnmount(() => opener?.focus())
 .backdrop { position: absolute; inset: 0; background: rgb(24 24 27 / 0.32); }
 .drawer {
   position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: min(480px, 100%); box-sizing: border-box;
-  background: var(--bg); border-inline-start: 4px solid var(--brand); box-shadow: 0 0 32px rgb(0 0 0 / 0.18);
+  background: var(--bg); border-inline-start: 1px solid var(--line); box-shadow: 0 0 32px rgb(0 0 0 / 0.18);
   display: flex; flex-direction: column; overflow: hidden;
 }
-.head { display: flex; align-items: center; gap: 12px; padding: 16px; background: linear-gradient(to bottom, var(--brand-bg), var(--bg)); border-block-end: 1px solid var(--line); }
+.head { display: flex; align-items: center; gap: 12px; padding: 16px; background: var(--surface); border-block-end: 1px solid var(--line); }
 .head-text { flex: 1 1 auto; min-inline-size: 0; }
 .title { margin: 0; font-size: 17px; font-weight: 700; }
 .close { flex: none; }
 .body { flex: 1 1 auto; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
 @media (max-width: 720px) {
-  .drawer { inline-size: 100%; border-inline-start: 0; border-block-start: 4px solid var(--brand); }
+  .drawer { inline-size: 100%; border-inline-start: 0; }
 }
 </style>
