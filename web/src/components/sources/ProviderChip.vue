@@ -2,9 +2,9 @@
 import { computed } from 'vue'
 import type { SourceChip } from '../../api/incoming'
 import { useProviders } from '../../composables/useProviders'
-import Icon from '../Icon.vue'
+import ProviderIcon from './ProviderIcon.vue'
 
-/** Where something came from, as the design's .sr chip: the provider's icon and name, linking out to the item itself. */
+/** Where something came from, as the design's .sr chip: the provider's mark and name, linking out to the item itself. */
 const props = defineProps<{ chip: Pick<SourceChip, 'provider' | 'title' | 'url'> }>()
 const providers = useProviders()
 const name = computed(() => providers.name(props.chip.provider))
@@ -13,6 +13,6 @@ const tip = computed(() => (props.chip.title ? `${name.value} · ${props.chip.ti
 </script>
 
 <template>
-  <a v-if="chip.url" class="sr" :href="chip.url" target="_blank" rel="noopener noreferrer" :title="tip" @click.stop><Icon :name="providers.icon(chip.provider)" :stroke="2" />{{ name }}</a>
-  <span v-else class="sr" :title="tip"><Icon :name="providers.icon(chip.provider)" :stroke="2" />{{ name }}</span>
+  <a v-if="chip.url" class="sr" :href="chip.url" target="_blank" rel="noopener noreferrer" :title="tip" @click.stop><ProviderIcon :provider="chip.provider" :icon="providers.icon(chip.provider)" size="xs" />{{ name }}</a>
+  <span v-else class="sr" :title="tip"><ProviderIcon :provider="chip.provider" :icon="providers.icon(chip.provider)" size="xs" />{{ name }}</span>
 </template>
