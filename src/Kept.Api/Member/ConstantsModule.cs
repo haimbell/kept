@@ -99,7 +99,7 @@ public sealed class ConstantsModule : IEndpointModule
         });
     }
 
-    private static ConstantDto Dto(Constant c) => new(c.Id, c.Name, c.Days, c.DurationMinutes, c.WindowStart, c.WindowEnd, c.ManagerSees);
+    internal static ConstantDto Dto(Constant c) => new(c.Id, c.Name, c.Days, c.DurationMinutes, c.WindowStart, c.WindowEnd, c.ManagerSees);
 
     private static void Apply(Constant c, ConstantFields f)
     {

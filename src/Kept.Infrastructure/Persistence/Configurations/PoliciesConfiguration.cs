@@ -15,6 +15,7 @@ internal sealed class ResponsePolicyConfiguration : IEntityTypeConfiguration<Res
         policy.Property(p => p.EligibleRole).HasMaxLength(100);
         policy.Property(p => p.WebhookSecretCiphertext).HasMaxLength(4000);
         policy.Property(p => p.Key).HasMaxLength(80);
+        policy.Property(p => p.TemplateKey).HasMaxLength(80);
         policy.Property(p => p.SenderFilters).HasDefaultValueSql("'{}'");
         policy.HasIndex(p => new { p.OrgId, p.Name }).IsUnique();
         // Global: the webhook URL finds its org by the key alone.

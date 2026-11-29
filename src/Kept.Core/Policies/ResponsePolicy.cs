@@ -15,6 +15,9 @@ public sealed class ResponsePolicy : IOrgScoped
     /// <summary>The URL key of a webhook policy: <c>POST /api/hooks/signup/{Key}</c>. Unique across the install.</summary>
     public string? Key { get; set; }
 
+    /// <summary>The template it was added from ("key-client-email"); null for a policy made from scratch. Marks the template as added.</summary>
+    public string? TemplateKey { get; set; }
+
     public PolicyStatus Status { get; set; } = PolicyStatus.Draft;
 
     public TriggerSource Source { get; set; }
