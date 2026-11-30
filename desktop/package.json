@@ -1,0 +1,14 @@
+{
+  "name": "kept-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Kept for macOS and Windows: the Tauri app around the Kept web app",
+  "license": "MIT",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

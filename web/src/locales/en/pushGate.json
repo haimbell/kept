@@ -39,5 +39,10 @@
   "insecure": {
     "title": "Kept needs a secure address for notifications",
     "lead": "Browsers only allow notifications on https. Ask whoever runs Kept to serve it on https; until then it can't be used here."
+  },
+  "desktopPairing": {
+    "title": "Connecting the desktop app…",
+    "lead": "Kept is setting this app up to show your notifications. It only takes a moment.",
+    "wait": "This page opens by itself when it's done."
   }
 }

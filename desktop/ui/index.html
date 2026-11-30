@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Connect to Kept</title>
+    <link rel="stylesheet" href="setup.css" />
+  </head>
+  <body>
+    <main>
+      <img src="icon.png" alt="" width="48" height="48" />
+      <h1>Connect to Kept</h1>
+      <p class="lead">Type the address you open Kept at. Your team's admin can tell you.</p>
+      <form id="form" novalidate>
+        <label for="address">Kept address</label>
+        <input id="address" name="address" type="url" inputmode="url" autocomplete="url" spellcheck="false"
+          placeholder="https://kept.example.com" required autofocus />
+        <p id="error" class="error" role="alert" hidden></p>
+        <button id="connect" type="submit">Connect</button>
+      </form>
+      <p class="note">Kept keeps running in the tray when you close its window, and starts when you log in. Both are in the tray menu.</p>
+    </main>
+    <script src="setup.js"></script>
+  </body>
+</html>

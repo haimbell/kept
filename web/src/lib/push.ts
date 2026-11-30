@@ -126,7 +126,8 @@ export function sameKey(a: ArrayBuffer | null, b: Uint8Array): boolean {
 /** A device whose last this-many pushes failed doesn't count as working (TeamLoadService.FailingAfter on the server). */
 export const FAILING_AFTER = 3
 
-export type PushGate = Exclude<PushBlock, null> | 'denied' | 'off' | 'checking' | null
+/** desktopPairing: in the Kept desktop app, which is still registering itself as this person's device (see lib/desktop.ts). */
+export type PushGate = Exclude<PushBlock, null> | 'denied' | 'off' | 'desktopPairing' | 'checking' | null
 
 export interface PushGateInput {
   block: PushBlock

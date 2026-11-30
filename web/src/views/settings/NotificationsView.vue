@@ -6,6 +6,7 @@ import { slackNote } from '../../lib/push'
 import { currentEnvironment, pushBlock } from '../../lib/push'
 import { checkPush, subscribeThisBrowser } from '../../composables/usePushGate'
 import { currentUser } from '../../session'
+import { desktopEndpoint, keptDesktop } from '../../lib/desktop'
 
 /**
  * Notifications (My settings): Web Push to this phone or computer. Turning it on asks the browser's permission only
@@ -25,7 +26,9 @@ const permission = ref<NotificationPermission | 'unsupported'>('default')
 const settings = reactive<NotificationSettings>({ actNow: true, needsYou: true, morning: true, checkIns: true, channel: 'push' })
 
 const env = currentEnvironment()
-const block = pushBlock(env, navigator.maxTouchPoints > 1)
+// In the Kept desktop app the app itself is the device (it pairs when signed in), so the browser's push checks don't apply.
+const desktop = keptDesktop() !== null
+const block = desktop ? null : pushBlock(env, navigator.maxTouchPoints > 1)
 const thisDevice = computed(() => info.value?.devices.find((d) => d.endpoint === endpoint.value) ?? null)
 const zone = computed(() => currentUser.value?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
 
@@ -38,7 +41,9 @@ async function load() {
     failed.value = true
   }
   permission.value = 'Notification' in window ? Notification.permission : 'unsupported'
-  if (block === null) {
+  if (desktop) {
+    endpoint.value = await desktopEndpoint()
+  } else if (block === null) {
     const registration = await navigator.serviceWorker.getRegistration('/')
     endpoint.value = (await registration?.pushManager.getSubscription())?.endpoint ?? null
   }
@@ -153,7 +158,7 @@ const slack = computed(() => (info.value ? slackNote(info.value.slack) : null))
           <span class="s">{{ thisDevice ? t('notifications.onHere', { label: thisDevice.label }) : t('notifications.offHere') }}</span>
         </div>
         <span v-if="thisDevice" class="chip ok">{{ t('notifications.on') }}</span>
-        <button v-else class="btn pri" type="button" :disabled="!!block || permission === 'denied' || busy !== null" @click="enable">
+        <button v-else class="btn pri" type="button" :disabled="desktop || !!block || permission === 'denied' || busy !== null" @click="enable">
           {{ busy === 'enable' ? t('notifications.enabling') : t('notifications.enable') }}
         </button>
       </div>

@@ -32,13 +32,19 @@ public interface IPushSender
 /// to the browser's keys (aes128gcm) and signed with the install's VAPID key. No third party besides the browser's own
 /// push service sees it, and that service sees only ciphertext.
 /// </summary>
-public sealed class WebPushSender(HttpClient http, VapidKeyStore keys, IServiceScopeFactory scopes, IOptions<PushOptions> options, ILogger<WebPushSender> log) : IPushSender
+public sealed class WebPushSender(HttpClient http, VapidKeyStore keys, IServiceScopeFactory scopes, IOptions<PushOptions> options, TimeProvider clock, ILogger<WebPushSender> log) : IPushSender
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private string? _subject;
 
     public async Task<PushResult> SendAsync(KeptDevice device, PushPayload payload, bool urgent, CancellationToken ct)
     {
+        // The desktop app has no push service to call: it collects what was sent from /api/desktop/inbox.
+        if (Desktop.DesktopDevices.Is(device))
+        {
+            return Desktop.DesktopDevices.Send(device, clock.GetUtcNow());
+        }
+
         var pair = await keys.GetAsync(ct);
         using var vapid = new VapidAuthentication(pair.PublicKey, pair.PrivateKey) { Subject = await SubjectAsync(ct) };
         var client = new PushServiceClient(http) { AutoRetryAfter = false };
