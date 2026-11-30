@@ -68,7 +68,12 @@ public sealed record MailThreadRef(string ThreadId);
 public sealed record ClientDirectory(IReadOnlyList<CrmClient> Clients, IReadOnlyList<CrmOwner> Owners);
 
 /// <summary>A company or a person in the CRM. Tier is the raw value of the configured tier field.</summary>
-public sealed record CrmClient(CrmRecordKind Kind, string ExternalId, string Name, string? Domain, IReadOnlyList<string> Emails, string? CompanyExternalId, string? Tier, string? OwnerExternalId);
+/// <param name="AutoAdded">
+/// The CRM added it on its own from the mailboxes and calendars it reads, and the admin hasn't asked to count such
+/// records: it is a client only once something marks it as one (see <c>CrmSync</c>).
+/// </param>
+public sealed record CrmClient(CrmRecordKind Kind, string ExternalId, string Name, string? Domain, IReadOnlyList<string> Emails, string? CompanyExternalId, string? Tier, string? OwnerExternalId,
+    bool AutoAdded = false);
 
 /// <summary>A CRM user who can own accounts, matched to Kept by email.</summary>
 public sealed record CrmOwner(string ExternalId, string Email);

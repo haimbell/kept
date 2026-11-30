@@ -40,7 +40,9 @@ public sealed record ConnectionUpdate(string? Label = null, bool? Private = null
 /// <param name="DetectedTierField">What the last sync detected while <paramref name="TierField"/> is null; null when the CRM has no tier field.</param>
 /// <param name="Tasks">Whether Twenty tasks become work in Kept, and what the last read found.</param>
 /// <param name="LinkUrl">Where people open Twenty, when it differs from <paramref name="BaseUrl"/>; null when links follow it.</param>
-public sealed record TwentySettingsDto(string BaseUrl, string? TierField, IReadOnlyDictionary<string, string>? TierMap, string? DetectedTierField, TwentyTasksDto Tasks, string? LinkUrl);
+/// <param name="IncludeAutoCreated">Records Twenty added from its email and calendar sync count as clients.</param>
+public sealed record TwentySettingsDto(string BaseUrl, string? TierField, IReadOnlyDictionary<string, string>? TierMap, string? DetectedTierField, TwentyTasksDto Tasks, string? LinkUrl,
+    bool IncludeAutoCreated = false);
 
 /// <summary>Twenty tasks for the admin. The counts are null until tasks were read (or while tasks are off).</summary>
 /// <param name="Open">Open tasks found in the workspace, assigned or not.</param>
@@ -66,7 +68,9 @@ public sealed record ConnectionsDto(
 
 /// <param name="Tasks">Tasks on or off; null keeps what was set (on for a new connection).</param>
 /// <param name="LinkUrl">Optional: where people open Twenty, when Kept reaches it at another address. Empty: links follow <paramref name="BaseUrl"/>.</param>
-public sealed record TwentyInput(string? BaseUrl, string? ApiKey, string? TierField, Dictionary<string, string>? TierMap, bool? Tasks = null, string? LinkUrl = null);
+/// <param name="IncludeAutoCreated">Records Twenty added from its email and calendar sync count as clients; null keeps what was set (off for a new connection).</param>
+public sealed record TwentyInput(string? BaseUrl, string? ApiKey, string? TierField, Dictionary<string, string>? TierMap, bool? Tasks = null, string? LinkUrl = null,
+    bool? IncludeAutoCreated = null);
 
 /// <summary>
 /// <c>/api/connections</c>: the person's own connections (calendar, mailbox), the org's (CRM, shared inbox,
@@ -223,7 +227,7 @@ public sealed class ConnectionsModule : IEndpointModule
             if (errors.Count > 0) return Results.ValidationProblem(errors);
 
             var settings = new TwentySettings(baseUrl, apiKey!, tierField, input.TierMap is { Count: > 0 } map ? map : null, previous?.DetectedTierField,
-                input.Tasks ?? previous?.TasksEnabled ?? true, linkUrl);
+                input.Tasks ?? previous?.TasksEnabled ?? true, linkUrl, input.IncludeAutoCreated ?? previous?.IncludeAutoCreated ?? false);
             if (existing is null)
             {
                 existing = new Connection { Provider = Providers.Twenty, Scope = ConnectionScope.Org, ConnectedById = me.Id, DisplayName = "Twenty CRM", ConnectedAt = clock.GetUtcNow() };
@@ -281,6 +285,6 @@ public sealed class ConnectionsModule : IEndpointModule
             ? new TwentyTasksDto(true, state.OpenTasks, state.AssignedTasks, state.TasksAt, state.TasksError)
             : new TwentyTasksDto(false, null, null, null, null);
         return new TwentySettingsDto(s.BaseUrl, string.IsNullOrWhiteSpace(s.TierField) ? null : s.TierField, s.TierMap, string.IsNullOrWhiteSpace(s.TierField) ? s.DetectedTierField : null, tasks,
-            string.IsNullOrWhiteSpace(s.LinkUrl) ? null : s.LinkUrl);
+            string.IsNullOrWhiteSpace(s.LinkUrl) ? null : s.LinkUrl, s.IncludeAutoCreated);
     }
 }

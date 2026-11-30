@@ -37,8 +37,13 @@ public sealed record TwentyPage(IReadOnlyList<JsonElement> Records, string? Next
 /// Where people open Twenty, when Kept calls it at another address (an in-cluster service behind a public host). Null:
 /// links follow <paramref name="BaseUrl"/>.
 /// </param>
+/// <param name="IncludeAutoCreated">
+/// Companies and people Twenty added from its own email and calendar sync count as clients too. Off unless an admin
+/// turns it on: that sync adds everyone anyone wrote to or met (vendors, events, cold outreach), so such a record counts
+/// only once it has an account owner or a tier, or a person's company counts.
+/// </param>
 public sealed record TwentySettings(string BaseUrl, string ApiKey, string? TierField, IReadOnlyDictionary<string, string>? TierMap, string? DetectedTierField = null,
-    bool TasksEnabled = true, string? LinkUrl = null)
+    bool TasksEnabled = true, string? LinkUrl = null, bool IncludeAutoCreated = false)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 

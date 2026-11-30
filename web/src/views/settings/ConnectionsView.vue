@@ -231,7 +231,7 @@ const revokeClient = (c: ConnectedClient) =>
 // The real CRM first; a sample one beside it is offered for removal.
 const twentyConnection = computed(() => orgConnections.value.find((c) => c.provider === 'twenty' && !c.sample) ?? orgConnections.value.find((c) => c.provider === 'twenty') ?? null)
 const twentySampleBeside = computed(() => !twentyConnection.value?.sample && orgConnections.value.some((c) => c.provider === 'twenty' && c.sample))
-const twenty = ref<TwentyInput>({ baseUrl: 'https://api.twenty.com', linkUrl: '', apiKey: '', tierField: '' })
+const twenty = ref<TwentyInput>({ baseUrl: 'https://api.twenty.com', linkUrl: '', apiKey: '', tierField: '', includeAutoCreated: false })
 const twentyOpen = ref(false)
 const twentyErrors = ref<Record<string, string[]>>({})
 const twentyKeys = computed(() => twentyKeysUrl(twentyOpen.value ? twenty.value.baseUrl : twentyConnection.value?.twenty?.baseUrl))
@@ -255,7 +255,7 @@ const toggleTwentyTasks = () =>
 function editTwenty() {
   // Connecting the real CRM beside the sample one starts from a blank form.
   const s = twentyConnection.value?.sample ? null : twentyConnection.value?.twenty
-  twenty.value = { baseUrl: s?.baseUrl ?? 'https://api.twenty.com', linkUrl: s?.linkUrl ?? '', apiKey: '', tierField: s?.tierField ?? '', tierMap: s?.tierMap ?? null }
+  twenty.value = { baseUrl: s?.baseUrl ?? 'https://api.twenty.com', linkUrl: s?.linkUrl ?? '', apiKey: '', tierField: s?.tierField ?? '', tierMap: s?.tierMap ?? null, includeAutoCreated: s?.includeAutoCreated ?? false }
   twentyErrors.value = {}
   twentyOpen.value = true
 }
