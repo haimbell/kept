@@ -14,8 +14,9 @@ import { currentUser } from '../session'
 
 /**
  * Team (design: Team): each member's load per day and for the week against their expected range, moves past the
- * window, silent slips and who connected a mailbox and calendar; what is waiting for each member's reply
- * (WaitingReplies); unassigned missions with "suggest least loaded" and the manager's confirmation. Never the titles of anyone's own work.
+ * window, silent slips, who connected a mailbox and calendar and who Kept's notifications can't reach (none turned on,
+ * or recent pushes failing); what is waiting for each member's reply (WaitingReplies); unassigned missions with
+ * "suggest least loaded" and the manager's confirmation. Never the titles of anyone's own work.
  */
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -146,6 +147,11 @@ function pickLabel(s: MissionState) {
   return s.pick && s.pick === s.suggestion?.suggested ? t('team.missions.confirm', { name }) : t('team.missions.assign')
 }
 
+const pushChip = { reachable: 'ok', noDevice: 'warn', failing: 'warn' } as const
+/** Who Kept's notifications don't reach, by name, for the note above the table. */
+const unreachable = computed(() => data.value?.members.filter((m) => m.push !== 'reachable').map((m) => m.name) ?? [])
+const names = (list: string[]) => new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(list)
+
 const people = computed(() => data.value?.members.map((m) => ({ id: m.userId, name: m.name, jobRole: m.jobRole })) ?? [])
 </script>
 
@@ -196,6 +202,8 @@ const people = computed(() => data.value?.members.map((m) => ({ id: m.userId, na
         </div>
       </div>
 
+      <p v-if="unreachable.length" class="banner warn" role="note">{{ t('team.push.unreachable', { names: names(unreachable) }) }}</p>
+
       <section class="card tablecard" :aria-label="t('team.table.label')">
         <p v-if="data.members.length === 0" class="empty">{{ t('team.noMembers') }}</p>
         <table v-else class="tbl">
@@ -210,6 +218,7 @@ const people = computed(() => data.value?.members.map((m) => ({ id: m.userId, na
               </th>
               <th class="num">{{ t('team.table.pastWindow') }}</th>
               <th>{{ t('team.table.connected') }}</th>
+              <th>{{ t('team.table.push') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -250,6 +259,9 @@ const people = computed(() => data.value?.members.map((m) => ({ id: m.userId, na
                   </template>
                   <span v-else class="chip">{{ t('team.notConnected') }}</span>
                 </span>
+              </td>
+              <td>
+                <span class="chip" :class="pushChip[m.push]" :title="m.push === 'reachable' ? undefined : t(`team.push.${m.push}Hint`)">{{ t(`team.push.${m.push}`) }}</span>
               </td>
             </tr>
           </tbody>
@@ -313,7 +325,7 @@ const people = computed(() => data.value?.members.map((m) => ({ id: m.userId, na
 .stat .v { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
 .stat .l { font-size: 13px; color: var(--muted); }
 .add { margin-block-end: 16px; }
-.tablecard { padding: 8px 8px 4px; overflow-x: auto; }
+.tablecard { position: relative; padding: 8px 8px 4px; overflow-x: auto; }
 .tablecard .empty { padding: 16px; }
 .moved { margin-block-start: 16px; padding: 16px 8px 4px; }
 .moved .ch { padding-inline: 8px; }

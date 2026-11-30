@@ -9,7 +9,7 @@ import AttentionForms from './AttentionForms.vue'
 
 /**
  * Today's "need you" strip (design: D · Today only): "N need you before they fit into today", one button per item
- * (Claim, Accept, Reschedule, Review) and, past three, one for the rest. Each opens the Needs attention form for that
+ * (Claim, Accept, Reschedule, Review; routines are accepted like tasks) and, past three, one for the rest. Each opens the Needs attention form for that
  * item in a drawer; ?attention=<key> keeps it linkable, ?attention=all opens every item plus what was handled today
  * (where the old /attention page now lands). Hidden while nothing needs the person, unless a link asks for the drawer.
  * TodayView owns the state (useAttention), so it can reload it when the plan changes and the other way round.
@@ -48,7 +48,7 @@ watch([open, attention.list], ([key, list]) => {
 }, { immediate: true })
 
 function what(e: AttentionEntry) {
-  if (e.kind === 'toAccept' && e.from) return t('today.needs.fromWho', { title: e.title, name: e.from })
+  if ((e.kind === 'toAccept' || e.kind === 'routine') && e.from) return t('today.needs.fromWho', { title: e.title, name: e.from })
   if (e.kind === 'missed') return t('today.needs.missedWhat', { title: e.title })
   if (e.kind === 'team' && e.from) return t('today.needs.teamWhat', { title: shownTitle(e.title, t), name: e.from })
   return e.title

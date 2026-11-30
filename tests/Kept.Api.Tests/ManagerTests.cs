@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Kept.Core.Calendar;
+using Kept.Core.Notifications;
 using Kept.Core.Organisations;
 using Kept.Core.People;
 using Kept.Core.Planning;
@@ -196,6 +197,37 @@ public sealed class ManagerTests(KeptApiFactory factory) : IClassFixture<KeptApi
         Assert.False(summary.GetProperty("flagged").GetBoolean());
         Assert.Equal(("team", "Sales load", 55), (summary.GetProperty("range").GetProperty("from").GetString(), summary.GetProperty("range").GetProperty("fromLabel").GetString(), summary.GetProperty("range").GetProperty("minPercent").GetInt32()));
         Assert.Equal((false, false), (row.GetProperty("connected").GetProperty("mailbox").GetBoolean(), row.GetProperty("connected").GetProperty("calendar").GetBoolean()));
+    }
+
+    [Fact]
+    public async Task Team_shows_who_Kept_cannot_reach_by_push_no_device_or_recent_pushes_failing()
+    {
+        factory.Clock.Set(NineLocal);
+        var dana = await factory.ManagerAsync();
+        var ok = await factory.MemberAsync("reach.ok@example.com");
+        var none = await factory.MemberAsync("reach.none@example.com");
+        var failing = await factory.MemberAsync("reach.failing@example.com");
+        var team = await CreateTeamAsync(dana, "Reach", null, ok.Id, none.Id, failing.Id);
+        await factory.AsOrgAsync((db, org) =>
+        {
+            PushDevice Device(Guid user, string id, int failures) => new()
+            {
+                OrgId = org, UserId = user, Endpoint = $"https://fcm.googleapis.com/fcm/send/{id}", P256dh = "p", Auth = "a", Label = "Chrome on macOS", Failures = failures,
+            };
+
+            // One device failing is fine while another still delivers; every device failing three times in a row is not.
+            db.PushDevices.AddRange(Device(ok.Id, "ok-1", 0), Device(ok.Id, "ok-2", 5), Device(failing.Id, "failing-1", 3), Device(failing.Id, "failing-2", 4));
+            return Task.CompletedTask;
+        });
+
+        var load = await dana.GetFromJsonAsync<JsonElement>($"/api/teams/{team}/load?start=2026-12-03", Ct);
+
+        var push = load.GetProperty("members").EnumerateArray().ToDictionary(m => m.GetProperty("userId").GetGuid(), m => m.GetProperty("push").GetString());
+        Assert.Equal("reachable", push[ok.Id]);
+        Assert.Equal("noDevice", push[none.Id]);
+        Assert.Equal("failing", push[failing.Id]);
+        // Only the fact: no endpoint (a push address anyone could post to) ever reaches the manager.
+        Assert.DoesNotContain("fcm.googleapis.com", load.GetRawText());
     }
 
     [Fact]

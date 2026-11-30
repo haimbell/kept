@@ -27,7 +27,8 @@
     "load": "Load vs expected",
     "targets": "targets",
     "pastWindow": "Past window",
-    "connected": "Mailbox · calendar"
+    "connected": "Mailbox · calendar",
+    "push": "Notifications"
   },
   "partTime": "part-time",
   "dayLoad": "{day}: {percent}",
@@ -112,5 +113,13 @@
     "cantTitle": "Can't by then · last 7 days",
     "when": "When",
     "failed": "Couldn't load what is waiting for a reply."
+  },
+  "push": {
+    "reachable": "On",
+    "noDevice": "Not turned on",
+    "failing": "Not arriving",
+    "noDeviceHint": "No browser or phone has Kept's notifications on yet.",
+    "failingHint": "Recent notifications to every device of theirs failed.",
+    "unreachable": "Kept can't reach {names} with notifications right now. Kept asks them to turn them on again the next time they open it."
   }
 }

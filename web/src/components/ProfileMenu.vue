@@ -77,7 +77,7 @@ async function signOut() {
 .pm { position: relative; }
 .pop {
   position: absolute; inset-block-start: calc(100% + 12px); inset-inline-end: 0; z-index: 60; inline-size: 280px; max-inline-size: calc(100vw - 24px);
-  max-block-size: calc(100vh - 88px); overflow-y: auto; box-sizing: border-box; padding: 8px;
+  max-block-size: calc(100dvh - 88px); overflow-y: auto; box-sizing: border-box; padding: 8px;
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px rgba(16, 24, 40, 0.16); color: var(--ink);
 }
 .head { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 12px; margin-block-end: 6px; border-block-end: 1px solid var(--line); }

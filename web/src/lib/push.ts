@@ -110,3 +110,53 @@ export function slackNote(s: { bot: boolean; connected: boolean; interactive: bo
   if (!s.connected) return 'notConnected'
   return s.interactive ? null : 'notReachable'
 }
+
+/** Whether a subscription was made with this VAPID key; one made with another (a reinstalled server) can't be pushed to. */
+export function sameKey(a: ArrayBuffer | null, b: Uint8Array): boolean {
+  if (!a) return false
+  const x = new Uint8Array(a)
+  return x.length === b.length && x.every((v, i) => v === b[i])
+}
+
+/**
+ * Why Kept is held behind the "turn on notifications" page, or 'checking' while that isn't known yet, or null when this
+ * browser has a working subscription the server knows. Push is required to use Kept: off (never turned on, or this
+ * browser's subscription is gone), denied (the browser won't ask again) or a PushBlock (it can't here).
+ */
+/** A device whose last this-many pushes failed doesn't count as working (TeamLoadService.FailingAfter on the server). */
+export const FAILING_AFTER = 3
+
+export type PushGate = Exclude<PushBlock, null> | 'denied' | 'off' | 'checking' | null
+
+export interface PushGateInput {
+  block: PushBlock
+  permission: NotificationPermission | 'unsupported'
+  /** This browser has a subscription made with the install's key; null until looked up. */
+  subscribed: boolean | null
+  /** The server has that subscription among the person's devices, and pushes to it aren't failing; null until looked up. */
+  registered: boolean | null
+}
+
+export function pushGate(i: PushGateInput): PushGate {
+  if (i.block) return i.block
+  if (i.permission === 'unsupported') return 'unsupported'
+  if (i.permission === 'denied') return 'denied'
+  if (i.permission === 'default') return 'off'
+  if (i.subscribed === null) return 'checking'
+  if (!i.subscribed) return 'off'
+  if (i.registered === null) return 'checking'
+  return i.registered ? null : 'off'
+}
+
+/** Whose site settings to explain when notifications were blocked: the iPhone app's are in the Settings app. */
+export type SiteSettings = 'chrome' | 'edge' | 'firefox' | 'safari' | 'iosApp' | 'other'
+
+export function siteSettings(userAgent: string, touch = false): SiteSettings {
+  if (iosVersion(userAgent, touch) !== null) return 'iosApp'
+  if (/Edg\//.test(userAgent)) return 'edge'
+  if (/Firefox\//.test(userAgent)) return 'firefox'
+  if (/OPR\/|SamsungBrowser/.test(userAgent)) return 'other'
+  if (/Chrome\//.test(userAgent)) return 'chrome'
+  if (/Safari\//.test(userAgent)) return 'safari'
+  return 'other'
+}

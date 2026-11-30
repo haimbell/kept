@@ -2,26 +2,28 @@ import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../api/http'
 import { memberApi, type AttentionList, type AttentionTask, type FitSummary } from '../api/member'
+import { routinesApi } from '../api/routines'
 import { formatEffort } from '../lib/effort'
 import { parseEffort } from '../lib/duration'
 import { formatSlot, fromLocalInput } from '../lib/moveSlots'
 import { formatMinutes, formatTime, todayIn } from '../lib/time'
 import { currentUser } from '../session'
 
-/** One thing that needs the person, keyed as the forms and the URL know it: u:task, a:task, m:commitment, t:planEvent. */
+/** One thing that needs the person, keyed as the forms and the URL know it: u:task, a:task, r:routine, m:commitment, t:planEvent. */
 export interface AttentionEntry {
   key: string
-  kind: 'unassigned' | 'toAccept' | 'missed' | 'team'
+  kind: 'unassigned' | 'toAccept' | 'routine' | 'missed' | 'team'
   title: string
   from: string | null
 }
 
-/** Every item in the order the forms show them: missions to claim, tasks to accept, missed commitments, team moves. */
+/** Every item in the order the forms show them: missions to claim, tasks and routines to accept, missed commitments, team moves. */
 export function attentionEntries(list: AttentionList | null): AttentionEntry[] {
   if (!list) return []
   return [
     ...list.unassigned.map((u) => ({ key: `u:${u.task.id}`, kind: 'unassigned' as const, title: u.task.title, from: null })),
     ...list.toAccept.map((a) => ({ key: `a:${a.task.id}`, kind: 'toAccept' as const, title: a.task.title, from: a.from })),
+    ...(list.routines ?? []).map((r) => ({ key: `r:${r.id}`, kind: 'routine' as const, title: r.title, from: r.from })),
     ...list.missed.map((m) => ({ key: `m:${m.commitmentId}`, kind: 'missed' as const, title: m.task.title, from: null })),
     ...list.team.map((e) => ({ key: `t:${e.planEventId}`, kind: 'team' as const, title: e.taskTitle, from: e.person })),
   ]
@@ -30,7 +32,7 @@ export function attentionEntries(list: AttentionList | null): AttentionEntry[] {
 /**
  * Needs attention's state and actions (design: Attention), shared by Today's strip and its forms: claim a mission
  * (first claim wins, with room in the window), accept a task with your own estimate and time, pick a time, or say you
- * can't by then (with why),
+ * can't by then (with why), accept a manager's routine once (with your own estimate for each cycle),
  * say what happened to a missed commitment and when instead, and mark a team move as seen.
  */
 export function useAttention() {
@@ -48,6 +50,7 @@ export function useAttention() {
   function set(next: AttentionList) {
     for (const a of next.toAccept) acceptForm(a.task.id, a.fit, a.task.managerEffortSeconds ?? a.task.effectiveEffortSeconds)
     for (const m of next.missed) missedForm(m.commitmentId, m.fit)
+    for (const r of next.routines ?? []) routineAccept[r.id] ??= { estimate: formatEffort(r.effortMinutes * 60, locale.value) }
     list.value = next
     now.value = new Date().toISOString()
     failed.value = false
@@ -139,6 +142,19 @@ export function useAttention() {
     }
   }
 
+  // ---- A routine from your manager: accept once, with your estimate if it differs from theirs ----
+  const routineAccept = reactive<Record<string, { estimate: string }>>({})
+  function acceptRoutine(id: string) {
+    const item = list.value?.routines.find((r) => r.id === id)
+    const seconds = parseEffort(routineAccept[id]?.estimate ?? '')
+    if (!item || seconds === null) {
+      messages[`r:${id}`] = t('add.effortUnclear')
+      return
+    }
+    const minutes = Math.max(1, Math.round(seconds / 60))
+    return run(`r:${id}`, () => routinesApi.accept(id, minutes === item.effortMinutes ? undefined : minutes))
+  }
+
   // ---- Missed: what happened, when instead ----
   const missed = reactive<Record<string, { note: string; when: string; custom: string }>>({})
   function missedForm(id: string, fit: FitSummary | null) {
@@ -161,8 +177,8 @@ export function useAttention() {
   }
 
   return {
-    list, failed, busy, messages, entries, count, accept, missed,
-    load, set, fmt, time, when, minutesTo, policyLine, fitLine, run, claim, commit, cantByThen, markSeen, pastWindow, reschedule,
+    list, failed, busy, messages, entries, count, accept, missed, routineAccept,
+    load, set, fmt, time, when, minutesTo, policyLine, fitLine, run, claim, commit, cantByThen, markSeen, acceptRoutine, pastWindow, reschedule,
     changed: (fn: () => void) => (onChanged = fn),
   }
 }

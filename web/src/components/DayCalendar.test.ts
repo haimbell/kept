@@ -52,6 +52,22 @@ describe('DayCalendar short blocks', () => {
     expect(q1).not.toMatch(/\bcol\b/)
   })
 
+  it('lets a short free slot give way to the block drawn taller than its time, keeping its box but not its label', async () => {
+    // 10:00–10:15 at 64px an hour is 14px, drawn 20px; the free 10:15–10:35 keeps only what's left under it.
+    const free = (start: string, end: string): CalendarItem => ({ key: `f:${start}`, variant: 'free', start: at(start), end: at(end), source: { type: 'free', span: { start: at(start), end: at(end) } } })
+    const html = await render(DayCalendar, props([block('Lina', '10:00', '10:15'), free('10:15', '10:35'), free('11:00', '12:00')]))
+    const [, short, long] = blocks(html)
+    expect(short).toMatch(/class="blk free oneline bare"/)
+    expect(short).toContain('inset-block-start:151px;')
+    expect(long).toMatch(/class="blk free oneline"/)
+  })
+
+  it('leaves out a free slot with no room left under the block before it', async () => {
+    const free: CalendarItem = { key: 'f', variant: 'free', start: at('10:15'), end: at('10:20'), source: { type: 'free', span: { start: at('10:15'), end: at('10:20') } } }
+    const html = await render(DayCalendar, props([block('Lina', '10:00', '10:15'), free]))
+    expect(blocks(html)).toHaveLength(1)
+  })
+
   it('stays a button that opens the block', async () => {
     const html = await render(DayCalendar, props([block('Lina', '10:00', '10:15')]))
     expect(blocks(html)[0]).toMatch(/<button type="button" role="listitem" class="blk[^"]*" aria-pressed="false"/)

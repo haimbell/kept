@@ -8,6 +8,9 @@ import { remindersApi, type PersonReminderLevel, type ReminderLevel } from '../a
 import { levelName, levelSummary } from '../lib/reminders'
 import DayCalendar from '../components/DayCalendar.vue'
 import AssignWork from '../components/team/AssignWork.vue'
+import RoutineForm from '../components/routines/RoutineForm.vue'
+import RoutineList from '../components/routines/RoutineList.vue'
+import { routinesApi, type Routine } from '../api/routines'
 import { isoWeek, percent, statusChip, workingSummary } from '../lib/load'
 import { hourRange, type CalendarItem, type CalendarVariant } from '../lib/planCalendar'
 import { addDays, formatMinutes, formatTime } from '../lib/time'
@@ -15,8 +18,9 @@ import { addDays, formatMinutes, formatTime } from '../lib/time'
 /**
  * Person (design: Person): one member's week as their manager sees it, on the shared day calendar. Work you
  * assigned shows by name; the rest is busy; constants appear only as known room, never at a time of day.
- * Then load history, commitments kept or missed, moves past the window and "does it fit?" before assigning. The
- * manager also sets how persistently Kept reminds them about work waiting for their reply (never shown to them).
+ * Then load history, commitments kept or missed, moves past the window, "does it fit?" before assigning, and their
+ * routines: monthly or weekly work with a due day, how each cycle went, and giving them a new one. The manager also
+ * sets how persistently Kept reminds them about work waiting for their reply (never shown to them).
  */
 const props = defineProps<{ userId: string }>()
 const { t, locale } = useI18n()
@@ -25,15 +29,18 @@ const router = useRouter()
 
 const week = ref<PersonWeek | null>(null)
 const history = ref<PersonHistory | null>(null)
+const routines = ref<Routine[]>([])
+const addingRoutine = ref(false)
 const error = ref('')
 const start = computed(() => route.query.start as string | undefined)
 
 async function load() {
   error.value = ''
   try {
-    const [w, h] = await Promise.all([teamApi.week(props.userId, start.value), teamApi.history(props.userId)])
+    const [w, h, r] = await Promise.all([teamApi.week(props.userId, start.value), teamApi.history(props.userId), routinesApi.ofPerson(props.userId)])
     week.value = w
     history.value = h
+    routines.value = r
   } catch {
     error.value = t('person.error')
   }
@@ -238,6 +245,15 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
           <AssignWork :user-id="userId" :person-name="week.person.name" :time-zone="zone" @assigned="load" @close="() => {}" />
         </section>
 
+        <section class="card" :aria-label="t('routines.title')">
+          <p class="ch">{{ t('routines.title') }}</p>
+          <p class="s hint">{{ t('routines.personHint', { name: week.person.name }) }}</p>
+          <RoutineList v-if="routines.length" :routines="routines" :person-name="week.person.name" @changed="load" />
+          <p v-else class="s">{{ t('routines.noneFor', { name: week.person.name }) }}</p>
+          <RoutineForm v-if="addingRoutine" class="add-routine" :user-id="userId" :person-name="week.person.name" @saved="load" @close="addingRoutine = false" />
+          <button v-else class="btn sm add-routine" type="button" @click="addingRoutine = true">{{ t('routines.addFor', { name: week.person.name }) }}</button>
+        </section>
+
         <section v-if="history" class="card" :aria-label="t('person.history.title')">
           <p class="ch">{{ t('person.history.title') }}</p>
           <div class="hist">
@@ -318,6 +334,7 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
 .sq.off { background: repeating-linear-gradient(135deg, var(--off-a) 0 3px, var(--off-b) 3px 6px); border: 1px solid var(--line); }
 .foot { margin: 8px 0 0; }
 .hint { margin: -4px 0 12px; }
+.add-routine { margin-block-start: 12px; }
 .hist { display: flex; gap: 8px; align-items: flex-end; overflow-x: auto; }
 .hw { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .hb { position: relative; inline-size: 22px; block-size: 72px; border-radius: 4px; background: var(--line-soft); overflow: hidden; }
@@ -325,7 +342,7 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
 .hb span { position: absolute; inset-inline: 5px; inset-block-end: 0; background: var(--muted); border-radius: 2px 2px 0 0; }
 .hb span.hot { background: var(--risk); }
 .hb span.cool { background: #6366f1; }
-.scroll { overflow-x: auto; }
+.scroll { position: relative; overflow-x: auto; }
 .tbl { inline-size: 100%; border-collapse: collapse; min-inline-size: 480px; }
 .tbl th { text-align: start; font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 10px; border-block-end: 1px solid var(--line); }
 .tbl td { padding: 10px; border-block-end: 1px solid var(--line-soft); font-size: 13px; }
