@@ -194,7 +194,7 @@ async function resetPassword(p: Person) {
 .trow { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
 .trow .field { flex: 1 1 160px; }
 .trow .field.name { flex: 2 1 200px; }
-.field input, .field select, .inp { block-size: 36px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding-inline: 10px; font: inherit; font-size: 14px; background: var(--surface); box-sizing: border-box; inline-size: 100%; }
+.field input:where(:not([type=checkbox])), .field select, .inp { block-size: 36px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding-inline: 10px; font: inherit; font-size: 14px; background: var(--surface); box-sizing: border-box; inline-size: 100%; }
 .members { display: flex; flex-direction: column; gap: 8px; }
 .members fieldset { display: flex; flex-flow: row wrap; gap: 6px 16px; }
 .check { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }

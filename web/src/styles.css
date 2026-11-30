@@ -357,7 +357,8 @@ button.blk { cursor: pointer; }
 .form p { margin: 4px 0 0; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--ink-2); border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .field legend { margin-block-end: 6px; }
-.field input, .field select {
+/* Text boxes only: a checkbox or radio inside a field keeps its own size. */
+.field input:where(:not([type=checkbox], [type=radio])), .field select {
   block-size: 40px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding-inline: 12px;
   font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); box-sizing: border-box;
 }
