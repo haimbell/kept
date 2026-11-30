@@ -15,12 +15,13 @@ public sealed class McpServicesModule : IServiceModule
         services.AddScoped<McpTokens>();
         services.AddScoped<McpCaller>();
         services.AddScoped<AgentService>();
+        services.AddScoped<Routines.RoutineAgent>();
         // An extra scheme only: the web app's default (the sign-in cookie) is unchanged, and /mcp accepts only this one.
         services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, KeptTokenHandler>(KeptTokenHandler.SchemeName, null);
         services.AddAuthorizationBuilder().AddPolicy(Policy, p => p.AddAuthenticationSchemes(KeptTokenHandler.SchemeName).RequireAuthenticatedUser());
         services.AddMcpServer(o => o.ServerInfo = new() { Name = "Kept", Version = "1.0.0" })
             .WithHttpTransport(o => o.Stateless = true)
-            .WithTools([typeof(KeptTools), typeof(Intake.IntakeTools)])
+            .WithTools([typeof(KeptTools), typeof(Intake.IntakeTools), typeof(Routines.RoutineTools)])
             .WithResources([typeof(KeptResources)])
             .WithPrompts([typeof(KeptPrompts)]);
     }

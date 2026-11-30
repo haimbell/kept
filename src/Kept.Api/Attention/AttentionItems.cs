@@ -10,6 +10,7 @@ namespace Kept.Api.Attention;
 /// <list type="bullet">
 /// <item>unassigned missions in the org they haven't set aside ("Not me");</item>
 /// <item>tasks someone else gave them that they haven't accepted or declined;</item>
+/// <item>routines a manager gave them, until they accept or decline them (once: each cycle's task then needs nothing);</item>
 /// <item>their commitments that came due without being done, until they answer "when instead?";</item>
 /// <item>for managers, their team's moves past the window and answered misses from the last week, until seen.</item>
 /// </list>
@@ -25,6 +26,9 @@ internal static class AttentionItems
     public static IQueryable<WorkItem> ToAccept(KeptDbContext db, Actor me) => db.WorkItems
         .Where(i => i.OwnerId == me.Id && i.CreatedById != me.Id && i.Status == WorkStatus.Open
             && !db.Commitments.Any(c => c.WorkItemId == i.Id));
+
+    public static IQueryable<Routine> RoutinesToAccept(KeptDbContext db, Actor me) => db.Routines
+        .Where(r => r.OwnerId == me.Id && r.CreatedById != me.Id && r.State == RoutineState.Proposed);
 
     /// <summary>The latest commitment per open task of mine, when it came due undone.</summary>
     public static IQueryable<Commitment> Missed(KeptDbContext db, Actor me, DateTimeOffset now) => db.Commitments
