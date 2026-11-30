@@ -160,7 +160,7 @@ async function submit() {
 </template>
 
 <style scoped>
-.scrim { position: fixed; inset: 0; z-index: 20; background: rgba(24, 24, 27, 0.45); display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; overflow-y: auto; }
+.scrim { position: fixed; inset: 0; z-index: 45; background: rgba(24, 24, 27, 0.45); display: flex; align-items: safe center; justify-content: center; padding: 16px; box-sizing: border-box; overflow-y: auto; }
 .dlg { background: var(--surface); border-radius: 16px; inline-size: 100%; max-inline-size: 520px; padding: 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 20px 48px rgba(0, 0, 0, 0.18); }
 .dlg-title { margin: 0 0 4px; font-size: 20px; letter-spacing: -0.01em; }
 .dlg .s { font-size: 13px; }

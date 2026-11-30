@@ -307,7 +307,7 @@ const people = computed(() => data.value?.members.map((m) => ({ id: m.userId, na
 .stat .v { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
 .stat .l { font-size: 13px; color: var(--muted); }
 .add { margin-block-end: 16px; }
-.tablecard { padding: 8px 8px 4px; overflow-x: auto; }
+.tablecard { position: relative; padding: 8px 8px 4px; overflow-x: auto; }
 .tablecard .empty { padding: 16px; }
 .moved { margin-block-start: 16px; padding: 16px 8px 4px; }
 .moved .ch { padding-inline: 8px; }

@@ -507,7 +507,7 @@ async function copy(text: string) {
 .reads li::marker { color: var(--ok-ink); }
 .never li::marker { color: var(--error); }
 .team-note { margin: 0 0 8px; }
-.team-scroll { overflow-x: auto; }
+.team-scroll { position: relative; overflow-x: auto; }
 table { border-collapse: collapse; inline-size: 100%; font-size: 13px; }
 th, td { text-align: start; padding: 8px 10px; border-block-start: 1px solid var(--grid); white-space: nowrap; }
 thead th { border-block-start: 0; color: var(--muted); font-weight: 600; }

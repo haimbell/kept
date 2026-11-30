@@ -169,7 +169,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 </template>
 
 <style scoped>
-.scrim { position: fixed; inset: 0; z-index: 30; background: rgba(24, 24, 27, 0.4); display: flex; justify-content: center; align-items: flex-start; padding: 96px 24px 24px; box-sizing: border-box; overflow-y: auto; }
+.scrim { position: fixed; inset: 0; z-index: 45; background: rgba(24, 24, 27, 0.4); display: flex; justify-content: center; align-items: flex-start; padding: 96px 24px 24px; box-sizing: border-box; overflow-y: auto; }
 .pal { background: var(--surface); border-radius: 14px; inline-size: 100%; max-inline-size: 720px; box-shadow: 0 24px 56px rgba(0, 0, 0, 0.2); overflow: hidden; }
 .inp { display: flex; align-items: center; gap: 12px; padding-inline: 20px; block-size: 60px; border-block-end: 1px solid var(--grid); }
 .inp input { flex: 1 1 0; border: 0; outline: 0; font: inherit; font-size: 18px; color: var(--ink); background: transparent; min-inline-size: 0; }

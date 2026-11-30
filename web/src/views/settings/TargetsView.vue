@@ -301,7 +301,7 @@ const people = computed(() => data.value?.inheriting.map((p) => ({ id: p.userId,
 .band.in { background: #f0fdf4; color: #14532d; }
 .band.over { background: #fff7ed; color: #7c2d12; }
 .s { font-size: 12.5px; }
-.tablecard { padding: 8px 8px 4px; overflow-x: auto; }
+.tablecard { position: relative; padding: 8px 8px 4px; overflow-x: auto; }
 .tbl { inline-size: 100%; border-collapse: collapse; min-inline-size: 760px; }
 .tbl th { text-align: start; font-size: 12px; font-weight: 600; color: var(--muted); padding: 10px 12px; border-block-end: 1px solid var(--line); white-space: nowrap; }
 .tbl td { padding: 14px 12px; border-block-end: 1px solid var(--line-soft); vertical-align: middle; }
