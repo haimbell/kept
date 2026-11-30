@@ -1,4 +1,5 @@
 import type { IncomingItem, SourceStatus } from '../api/incoming'
+import type { CalendarEventView } from '../api/plan'
 import type { ProviderInfo } from '../api/sources'
 import type { CalendarItem } from '../lib/planCalendar'
 
@@ -111,6 +112,14 @@ export function meetingItem(url: string | null = 'https://calendar.example/e1'):
   const end = dayAt('15:00')
   return {
     key: 'e:e1', variant: 'internal', start, end,
-    source: { type: 'event', event: { id: 'e1', title: 'Team sync', start, end, allDay: false, kind: 'meeting', fixed: true, audience: 'internal', lateness: 'lateIsOk', url } },
+    source: { type: 'event', event: { id: 'e1', title: 'Team sync', start, end, allDay: false, kind: 'meeting', fixed: true, audience: 'internal', lateness: 'lateIsOk', url, blocksOverride: null } },
+  }
+}
+
+/** An all-day event on 30 November 2026: out of office ('leave') unless kind says otherwise. */
+export function allDayEvent(over: Partial<CalendarEventView> = {}): CalendarEventView {
+  return {
+    id: 'a1', title: 'Out of office', start: '2026-11-30T00:00:00Z', end: '2026-12-01T00:00:00Z', allDay: true, kind: 'leave', fixed: true,
+    audience: 'none', lateness: 'lateIsOk', url: null, blocksOverride: null, ...over,
   }
 }

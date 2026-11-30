@@ -6,6 +6,7 @@ import { directionOf } from '../../i18n'
 import { memberApi } from '../../api/member'
 import { planApi, type DayView, type WeekView } from '../../api/plan'
 import DayCalendar from '../DayCalendar.vue'
+import AllDayEvents from './AllDayEvents.vue'
 import PlanToast from './PlanToast.vue'
 import RoutineForm from '../routines/RoutineForm.vue'
 import RoutineList from '../routines/RoutineList.vue'
@@ -13,6 +14,7 @@ import { routinesApi, type Routine } from '../../api/routines'
 import { createCalendarDrag, provideCalendarDrag } from '../../composables/useCalendarDrag'
 import { usePlanEdits } from '../../composables/usePlanEdits'
 import { replanMessage } from '../../lib/dragPlan'
+import { dayOff } from '../../lib/allDay'
 import { dayItems, hourRange, isTentative, type CalendarItem } from '../../lib/planCalendar'
 import { addDays, formatMinutes, formatTime, todayIn } from '../../lib/time'
 import { currentUser } from '../../session'
@@ -25,6 +27,7 @@ import { selectionQuery } from '../../composables/useDaySelection'
  * Clicking anything (a block, a meeting, a constant) opens its panel on that day in day mode. Dragging moves it: a
  * task to any time on any day (pinned there), a constant within its day; the bottom edge resizes (composables/
  * usePlanEdits, with Undo). "Replan week" places the week's unpinned work afresh and says what it did.
+ * Each day's header lists its all-day events as small chips (AllDayEvents); one that blocks the day says so in the line.
  * TodayView fills #toggle (Day/Week) and #attention (the strip).
  */
 const emit = defineEmits<{ changed: [] }>()
@@ -119,9 +122,11 @@ function load01(d: DayView) {
   return d.summary.availableMinutes > 0 ? d.summary.plannedMinutes / d.summary.availableMinutes : 0
 }
 function dayLine(d: DayView) {
+  const off = dayOff(d)
   const out = d.events.find((e) => e.kind === 'leave' && !e.allDay)
   const parts = [t('week.ofAvailable', { planned: fmt(d.summary.plannedMinutes), available: fmt(d.summary.workingMinutes) })]
-  if (out) parts.push(t('week.outFrom', { time: formatTime(out.start, d.timeZone, locale.value) }))
+  if (off) parts.push(t('week.offAllDay', { title: off.title }))
+  else if (out) parts.push(t('week.outFrom', { time: formatTime(out.start, d.timeZone, locale.value) }))
   else if (load01(d) >= 0.85) parts.push(t('week.tight'))
   return parts.join(' · ')
 }
@@ -192,6 +197,7 @@ const budgets = computed(() => {
           <span class="d">{{ d.date === today ? t('week.today', { day: dayLabel(d.date) }) : dayLabel(d.date) }}</span>
           <div class="bar" role="img" :aria-label="dayLine(d)"><span :class="{ tight: load01(d) >= 0.85 }" :style="{ inlineSize: `${Math.min(100, Math.round(load01(d) * 100))}%` }"></span></div>
           <span class="s">{{ dayLine(d) }}</span>
+          <AllDayEvents :day="d" compact @changed="reload" />
         </div>
         <div class="hrs" :style="{ blockSize: `${(range[1] - range[0]) * hourHeight}px` }">
           <div v-for="h in hours" :key="h" class="hl" :style="{ insetBlockStart: `${(h - range[0]) * hourHeight}px` }">{{ h }}:00</div>
@@ -237,7 +243,7 @@ const budgets = computed(() => {
 .add-routine { margin-block-start: 12px; }
 .scroll { position: relative; overflow-x: auto; padding: 20px 16px; }
 .wk { display: grid; column-gap: 8px; min-inline-size: 820px; }
-.dh { padding: 0 4px 12px; display: flex; flex-direction: column; gap: 6px; }
+.dh { padding: 0 4px 12px; display: flex; flex-direction: column; gap: 6px; min-inline-size: 0; }
 .dh .d { font-weight: 600; }
 .dh.today .d { color: var(--link); }
 .bar { block-size: 6px; border-radius: 3px; background: var(--line-soft); overflow: hidden; }

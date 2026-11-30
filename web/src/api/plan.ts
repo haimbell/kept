@@ -6,7 +6,8 @@ export interface Span {
   end: string
 }
 
-export type EventKind = 'meeting' | 'leave' | 'holiday'
+/** 'note' is an all-day event that doesn't block the day (a birthday, a WFH note); 'leave' and 'holiday' do. */
+export type EventKind = 'meeting' | 'leave' | 'holiday' | 'note'
 export type Audience = 'none' | 'internal' | 'client'
 
 export interface CalendarEventView extends Span {
@@ -18,6 +19,8 @@ export interface CalendarEventView extends Span {
   audience: Audience
   lateness: 'lateIsOk' | 'beOnTime'
   url: string | null
+  /** For an all-day event: null follows the calendar (only out of office blocks), true or false is the person's own choice. */
+  blocksOverride: boolean | null
 }
 
 /** Where a task came from: jira/github (label = key), email, webhook, person (label = name), recurring, link. */
@@ -220,4 +223,9 @@ export const planApi = {
   editBlock: (id: string, body: BlockEdit) =>
     request<{ id: string; start: string; end: string; pinned: boolean; effortSeconds: number | null; overlaps?: Overlap[] }>('PUT', `/api/plan/blocks/${id}`, body),
   fit: (body: FitRequest) => request<FitView>('POST', '/api/plan/fit', body),
+  /**
+   * Whether one of your all-day events blocks the day: true or false overrides the calendar, null goes back to it.
+   * 404 when it isn't yours, 400 when it isn't all day. Reload the plan afterwards; free time changes.
+   */
+  setEventBlocks: (id: string, blocks: boolean | null) => request<void>('PUT', `/api/calendar-events/${id}/blocks`, { blocks }),
 }

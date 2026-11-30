@@ -78,7 +78,7 @@ public static class LoadCalculator
 
     public static List<DayLoad> Days(LoadInput input)
     {
-        var off = IntervalMath.Normalise(input.Events.Where(e => e.Kind != CalendarEventKind.Meeting).Select(e => e.At));
+        var off = IntervalMath.Normalise(input.Events.Where(e => e.Kind.IsOff()).Select(e => e.At));
         var work = IntervalMath.Normalise(
             input.Events.Where(e => e.Kind == CalendarEventKind.Meeting).Select(e => e.At)
                 .Concat(input.Blocks)

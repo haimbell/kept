@@ -164,6 +164,7 @@ public sealed class MailboxTests(KeptApiFactory factory) : IClassFixture<KeptApi
             new GoogleEvent("e-ooo", "confirmed", "Out of office", L(4, "13:00"), L(4, "17:00"), null, null, "outOfOffice", null, [], null),
             new GoogleEvent("e-free", "confirmed", "Maybe gym", L(3, "18:00"), L(3, "19:00"), null, null, "default", "transparent", [], null),
             new GoogleEvent("e-holiday", "confirmed", "Holiday", null, null, new DateOnly(2026, 12, 8), new DateOnly(2026, 12, 9), "default", null, [], null),
+            new GoogleEvent("e-away", "confirmed", "Away", null, null, new DateOnly(2026, 12, 10), new DateOnly(2026, 12, 11), "outOfOffice", null, [], null),
         ];
 
         Assert.Equal("/settings/connections?connected=calendar", (await _host.ConnectGoogleAsync(noa.Client, "calendar", box)).Headers.Location?.ToString());
@@ -171,11 +172,13 @@ public sealed class MailboxTests(KeptApiFactory factory) : IClassFixture<KeptApi
         await SyncAsync(noa.Client, connection);
 
         var events = await _host.AsOrgAsync(async (_, db) => await db.CalendarEvents.Where(e => e.ConnectionId == connection).ToDictionaryAsync(e => e.ExternalId!, Ct));
-        Assert.Equal(["e-client", "e-holiday", "e-ooo", "e-team"], events.Keys.Order());
+        Assert.Equal(["e-away", "e-client", "e-holiday", "e-ooo", "e-team"], events.Keys.Order());
         Assert.Equal((MeetingAudience.Client, Lateness.BeOnTime, true), (events["e-client"].Audience, events["e-client"].Lateness, events["e-client"].Fixed));
         Assert.Equal((MeetingAudience.Internal, Lateness.LateIsOk), (events["e-team"].Audience, events["e-team"].Lateness));
         Assert.Equal(CalendarEventKind.Leave, events["e-ooo"].Kind);
-        Assert.Equal((CalendarEventKind.Leave, L(8, "00:00"), L(9, "00:00")), (events["e-holiday"].Kind, events["e-holiday"].Start, events["e-holiday"].End));
+        // Only out of office blocks: an all-day event that isn't is a note, shown but planned through.
+        Assert.Equal((CalendarEventKind.Note, L(8, "00:00"), L(9, "00:00")), (events["e-holiday"].Kind, events["e-holiday"].Start, events["e-holiday"].End));
+        Assert.Equal(CalendarEventKind.Leave, events["e-away"].Kind);
 
         // The plan sees the client call; the next sync uses the stored sync token and applies only the changes.
         var day = await noa.Client.GetFromJsonAsync<JsonElement>("/api/day?date=2026-12-03", Ct);
@@ -189,5 +192,43 @@ public sealed class MailboxTests(KeptApiFactory factory) : IClassFixture<KeptApi
             Assert.True(await db.CalendarEvents.AnyAsync(e => e.ExternalId == "e-client" && e.ConnectionId == connection, Ct));
             Assert.Equal("sync-noa.cal@example.com-2", (await db.Connections.SingleAsync(c => c.Id == connection, Ct)).SyncCursor);
         });
+    }
+
+    [Fact]
+    public async Task A_person_says_whether_an_all_day_event_blocks_and_sync_keeps_it()
+    {
+        var noa = await _host.MemberAsync("noa.allday@example.com");
+        const string box = "noa.allday.cal@example.com";
+        _host.Google.Events[box] = [new GoogleEvent("e-bday", "confirmed", "Dana's birthday", null, null, new DateOnly(2026, 12, 8), new DateOnly(2026, 12, 9), "default", null, [], null)];
+        await _host.ConnectGoogleAsync(noa.Client, "calendar", box);
+        var connection = await ConnectionIdAsync(noa.Id, "google-calendar");
+        await SyncAsync(noa.Client, connection);
+        var id = await _host.AsOrgAsync(async (_, db) => await db.CalendarEvents.Where(e => e.ConnectionId == connection).Select(e => e.Id).SingleAsync(Ct));
+
+        async Task<(string Kind, JsonElement Override)> DayAsync()
+        {
+            var day = await noa.Client.GetFromJsonAsync<JsonElement>("/api/day?date=2026-12-08", Ct);
+            var e = day.GetProperty("events").EnumerateArray().Single();
+            return (e.GetProperty("kind").GetString()!, e.GetProperty("blocksOverride"));
+        }
+
+        var shown = await DayAsync();
+        Assert.Equal(("note", JsonValueKind.Null), (shown.Kind, shown.Override.ValueKind));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await noa.Client.PutAsJsonAsync($"/api/calendar-events/{id}/blocks", new { blocks = true }, Ct)).StatusCode);
+        var blocked = await DayAsync();
+        Assert.Equal(("leave", true), (blocked.Kind, blocked.Override.GetBoolean()));
+
+        // The calendar changes the event; the person's say stays.
+        _host.Google.Changes[box] = [new GoogleEvent("e-bday", "confirmed", "Dana's birthday party", null, null, new DateOnly(2026, 12, 8), new DateOnly(2026, 12, 9), "default", null, [], null)];
+        await SyncAsync(noa.Client, connection);
+        Assert.Equal("leave", (await DayAsync()).Kind);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await noa.Client.PutAsJsonAsync($"/api/calendar-events/{id}/blocks", new { blocks = (bool?)null }, Ct)).StatusCode);
+        Assert.Equal("note", (await DayAsync()).Kind);
+
+        // Someone else's event isn't theirs to change.
+        var other = await _host.MemberAsync("ido.allday@example.com");
+        Assert.Equal(HttpStatusCode.NotFound, (await other.Client.PutAsJsonAsync($"/api/calendar-events/{id}/blocks", new { blocks = true }, Ct)).StatusCode);
     }
 }

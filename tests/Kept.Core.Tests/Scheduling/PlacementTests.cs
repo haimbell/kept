@@ -33,6 +33,32 @@ public sealed class PlacementTests
         Assert.Contains(plan.Report.NotFitted, n => n.TaskId == Id("review") && n.MissingMinutes == 30);
     }
 
+    [Fact]
+    public void An_all_day_note_takes_no_time_but_all_day_leave_takes_the_day()
+    {
+        var noted = new PlanBuilder().Note("birthday").Task("write", 60).Plan();
+        Assert.Equal(["09:00–10:00"], noted.Slots("write"));
+        Assert.Equal(420, noted.Days.Single().FreeMinutes);
+
+        var away = new PlanBuilder().Leave("away", "00:00", "23:59").Task("write", 60).Plan();
+        Assert.Empty(away.Slots("write"));
+        Assert.Equal(0, away.Days.Single().FreeMinutes);
+    }
+
+    [Theory]
+    [InlineData(true, false, null, CalendarEventKind.Note)]
+    [InlineData(true, true, null, CalendarEventKind.Leave)]
+    [InlineData(true, false, true, CalendarEventKind.Leave)]
+    [InlineData(true, true, false, CalendarEventKind.Note)]
+    [InlineData(false, true, null, CalendarEventKind.Leave)]
+    [InlineData(false, false, null, CalendarEventKind.Meeting)]
+    public void Only_out_of_office_blocks_unless_the_person_says_otherwise(bool allDay, bool outOfOffice, bool? blocks, CalendarEventKind kind)
+    {
+        var e = new CalendarEvent { Title = "x", AllDay = allDay, OutOfOffice = outOfOffice, Blocks = blocks };
+        e.Classify();
+        Assert.Equal(kind, e.Kind);
+    }
+
     public static TheoryData<string, int, int, bool, string[]> MinimumBlocks => new()
     {
         // A 20-minute gap can't hold a task whose minimum block is 30, even if the effort is 5 minutes.

@@ -35,7 +35,7 @@ public sealed class McpTests : IClassFixture<KeptApiFactory>
 
         var tools = await mcp.ListToolsAsync(cancellationToken: Ct);
         Assert.Superset(
-            new HashSet<string> { "get_plan", "am_i_overloaded", "add_task", "check_capacity", "reschedule", "update_status", "claim_mission", "search", "team_load", "recap", "explain", "list_missions", "waiting_for_me", "reply_to_task" },
+            new HashSet<string> { "get_plan", "am_i_overloaded", "add_task", "check_capacity", "reschedule", "update_status", "claim_mission", "search", "team_load", "recap", "explain", "list_missions", "waiting_for_me", "reply_to_task", "set_all_day_blocks" },
             tools.Select(t => t.Name).ToHashSet());
 
         var (fit, fitError) = await mcp.CallAsync("check_capacity", new { effort_minutes = 60 });
@@ -157,6 +157,34 @@ public sealed class McpTests : IClassFixture<KeptApiFactory>
         var (team, teamError) = await mcp.CallAsync("team_load");
         Assert.True(teamError, team);
         Assert.Equal(HttpStatusCode.BadRequest, (await member.PostAsJsonAsync("/api/mcp/tokens", new { name = "x", scopes = new[] { "plan:read", "manager" } }, Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_plan_says_which_all_day_events_block_and_the_chatbot_can_change_it()
+    {
+        var (member, memberId) = await factory.MemberAsync("mcp-allday@example.com");
+        await factory.AsOrgAsync(async (db, org) =>
+        {
+            var e = new Kept.Core.Calendar.CalendarEvent { OrgId = org, UserId = memberId, Title = "Company offsite", Start = now.AddHours(-6), End = now.AddHours(12), AllDay = true };
+            e.Classify();
+            db.CalendarEvents.Add(e);
+            await Task.CompletedTask;
+        });
+        await using var mcp = await factory.McpAsync(await member.TokenAsync());
+
+        var (plan, _) = await mcp.CallAsync("get_plan");
+        Assert.Contains("All day: Company offsite (doesn't block)", plan);
+
+        var (set, error) = await mcp.CallAsync("set_all_day_blocks", new { @event = "offsite", blocks = "yes" });
+        Assert.False(error, set);
+        Assert.Contains("now blocks the day", set);
+        (plan, _) = await mcp.CallAsync("get_plan");
+        Assert.Contains("All day: Company offsite (blocks the day)", plan);
+
+        var (back, _) = await mcp.CallAsync("set_all_day_blocks", new { @event = "offsite", blocks = "calendar" });
+        Assert.Contains("follows your calendar and doesn't block", back);
+        var (missing, missingError) = await mcp.CallAsync("set_all_day_blocks", new { @event = "no such thing", blocks = "no" });
+        Assert.True(missingError, missing);
     }
 
     [Fact]

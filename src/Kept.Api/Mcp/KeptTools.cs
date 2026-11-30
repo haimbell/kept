@@ -63,6 +63,14 @@ public static class KeptTools
         [Description("Why. Required when it moves past its window.")] string? reason = null) =>
         Run(services, "reschedule", McpCaller.WriteScope, true, (a, c) => a.MoveAsync(c, task, to, reason));
 
+    [McpServerTool(Name = "set_all_day_blocks", Title = "Does an all-day event block the day")]
+    [Description("Says whether one of the person's all-day calendar events blocks the day. By default only out-of-office events block; birthdays, reminders and other all-day entries don't. get_plan lists all-day events and whether they block.")]
+    public static Task<string> SetAllDayBlocks(IServiceProvider services,
+        [Description("Words from the event's title.")] string @event,
+        [Description("yes (blocks the day), no (doesn't), or calendar (back to the calendar's setting).")] string blocks,
+        [Description("Its day, yyyy-MM-dd, when several match. Otherwise the next one from today.")] string? date = null) =>
+        Run(services, "set_all_day_blocks", McpCaller.WriteScope, true, (a, c) => a.AllDayBlocksAsync(c, @event, date, blocks));
+
     [McpServerTool(Name = "update_status", Title = "Done or not done")]
     [Description("Marks a task done, not done (it stays open and is replanned), dropped, or open again.")]
     public static Task<string> UpdateStatus(IServiceProvider services,

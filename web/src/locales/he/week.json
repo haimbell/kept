@@ -9,6 +9,7 @@
   "today": "{day} · היום",
   "ofAvailable": "{planned} מתוך {available} מתוכננים",
   "outFrom": "לא בעבודה מ־{time}",
+  "offAllDay": "לא בעבודה: {title}",
   "tight": "צפוף",
   "fixed": "קבוע",
   "nothingPlanned": "לא מתוכנן דבר · אין צורך בסיבה",

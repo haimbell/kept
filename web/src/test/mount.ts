@@ -20,6 +20,7 @@ export interface TestNode {
 
 // For v-model: its directives listen with addEventListener (several listeners may share an event), set value and
 // checked as properties, read a select's options, and look for the focused element through getRootNode. focus() does nothing.
+// v-show sets style.display, so every element has a style object.
 const g = globalThis as unknown as Record<string, unknown>
 g.Document ??= class {}
 g.ShadowRoot ??= class {}
@@ -27,6 +28,7 @@ const node = (tag: string, text = ''): TestNode => {
   const n: TestNode = { tag, text, attrs: {}, on: {}, children: [], parent: null }
   return Object.assign(n, {
     options: [],
+    style: {},
     addEventListener: (name: string, fn: (e: unknown) => void) => {
       const before = n.on[name]
       n.on[name] = before ? (e) => (before(e), fn(e)) : fn
