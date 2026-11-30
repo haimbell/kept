@@ -10,7 +10,8 @@ namespace Kept.Api.Sources.Slack;
 /// <summary>
 /// A person's Slack, read with their own user token, as signals:
 /// <list type="bullet">
-/// <item>DMs and group DMs whose latest messages are from someone else, with no reply from the person after them (message awaiting reply).</item>
+/// <item>DMs and group DMs whose latest messages are from someone else, with no reply from the person after them (message awaiting reply),
+/// once they have waited the admin's wait (longer while unread); a bare "yes" or "thanks" after the person's own message is not one.</item>
 /// <item>@mentions of the person, or of a user group they are in, in channels they are in, with no reply from them in that thread after (mention).</item>
 /// <item>Their own Slack reminders, due at the reminder's time (action item).</item>
 /// </list>
@@ -27,7 +28,6 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
     private const int MaxSearchPages = 3;
     private const int MaxHistoryPages = 3;
     private const int MaxUserLookups = 60;
-    private const int EarlierMessages = 4;
 
     public string Provider => SignalProviders.Slack;
 
@@ -278,29 +278,48 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
             var open = _known.Values.Where(s => s.Kind == SignalKind.MessageAwaitingReply && !s.ResolvedInSource)
                 .GroupBy(s => Parse(s.ExternalId).Channel ?? "").ToDictionary(g => g.Key, g => g.OrderBy(s => s.OccurredAt).First());
 
+            // DMs inside their wait, kept across rounds until they count or get answered (DMs the person left drop out).
+            var waiting = (cursor.Waiting ?? new Dictionary<string, string>()).Where(w => _conversations.ContainsKey(w.Key)).ToDictionary(w => w.Key, w => w.Value);
+
             string? after = cursor.DmAfter;
             try
             {
                 foreach (var dm in dms)
                 {
-                    await DirectMessageAsync(dm, oldest, open.GetValueOrDefault(dm.Id), ct);
+                    if (await DirectMessageAsync(dm, oldest, open.GetValueOrDefault(dm.Id), waiting.GetValueOrDefault(dm.Id), ct) is { } first)
+                    {
+                        waiting[dm.Id] = first;
+                    }
+                    else
+                    {
+                        waiting.Remove(dm.Id);
+                    }
+
                     after = dm.Id;
                 }
             }
             catch (SlackRateLimitedException e)
             {
                 owner.Log.LogInformation("Slack DMs for {Connection} paused after {After}: {Message}", pull.ConnectionId, after, e.Message);
-                return cursor with { DmRoundStart = roundStart, DmAfter = after };
+                return cursor with { DmRoundStart = roundStart, DmAfter = after, Waiting = waiting.Count > 0 ? waiting : null };
             }
 
             // The round is done: the next one reads what came after it started.
-            return cursor with { DmOldest = roundStart, DmRoundStart = null, DmAfter = null };
+            return cursor with { DmOldest = roundStart, DmRoundStart = null, DmAfter = null, Waiting = waiting.Count > 0 ? waiting : null };
         }
 
-        private async Task DirectMessageAsync(SlackConversation dm, string oldest, IncomingSignal? open, CancellationToken ct)
+        /// <summary>One DM: resolves or refreshes its open signal, or emits a new one. Returns the first unanswered ts when it is still inside its wait.</summary>
+        private async Task<string?> DirectMessageAsync(SlackConversation dm, string oldest, IncomingSignal? open, string? held, CancellationToken ct)
         {
             var openTs = open is null ? null : Parse(open.ExternalId).Ts;
-            var from = openTs is not null && !SlackTs.After(openTs, oldest) ? SlackTs.From(SlackTs.Time(openTs).AddMilliseconds(-1)) : oldest;
+            var from = oldest;
+            foreach (var ts in new[] { openTs, held })
+            {
+                if (ts is not null && !SlackTs.After(ts, from))
+                {
+                    from = SlackTs.From(SlackTs.Time(ts).AddMilliseconds(-1));
+                }
+            }
 
             var messages = new List<SlackMessage>();
             string? next = null;
@@ -313,7 +332,7 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
                 }
                 catch (SlackApiException e) when (e.Error is "channel_not_found" or "not_in_channel")
                 {
-                    return;
+                    return null;
                 }
 
                 messages.AddRange(result.Items);
@@ -329,7 +348,7 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
                 .OrderBy(m => SlackTs.Value(m.Ts)).ToList();
             if (talk.Count == 0)
             {
-                return;
+                return null;
             }
 
             var lastSelf = talk.LastOrDefault(m => m.User == Self);
@@ -363,54 +382,88 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
                 {
                     // Still waiting: the same signal, with the latest message as its snippet.
                     Signals.Add(await DmSignalAsync(dm, open.ExternalId, openTs, unanswered, ct));
-                    return;
+                    return null;
                 }
                 else
                 {
-                    return;
+                    return null;
                 }
             }
 
-            if (unanswered.Count > 0)
+            if (unanswered.Count == 0)
             {
-                var first = unanswered[0].Ts;
-                var earlier = await EarlierAsync(dm, talk, first, unanswered[^1].Ts, ct);
-                Signals.Add(await DmSignalAsync(dm, $"dm:{dm.Id}:{first}", first, unanswered, ct, earlier));
+                return null;
+            }
+
+            var first = unanswered[0].Ts;
+            if (unanswered.All(m => SlackText.IsAcknowledgement(m.Text)) && await AfterOwnMessageAsync(dm, lastSelf, first, ct))
+            {
+                // "yes", "thanks", 👍 after the person's own message: the exchange is over.
+                return null;
+            }
+
+            if (await StillWaitingAsync(dm, first, unanswered[^1].Ts, ct))
+            {
+                return first;
+            }
+
+            Signals.Add(await DmSignalAsync(dm, $"dm:{dm.Id}:{first}", first, unanswered, ct));
+            return null;
+        }
+
+        /// <summary>Whether the person's own message came right before <paramref name="firstTs"/>: in this read, else one short history read.</summary>
+        private async Task<bool> AfterOwnMessageAsync(SlackConversation dm, SlackMessage? lastSelf, string firstTs, CancellationToken ct)
+        {
+            if (lastSelf is not null)
+            {
+                return true;
+            }
+
+            try
+            {
+                var before = await Slack.BeforeAsync(Call, dm.Id, firstTs, 1, ct);
+                return before.Count > 0 && before[0].User == Self;
+            }
+            catch (SlackApiException)
+            {
+                return false;
             }
         }
 
         /// <summary>
-        /// The few messages before the latest one, as "Name: text" lines for the AI: a "yes" after the person's own reply
-        /// reads as the end of the exchange, not a new ask. From this pull's messages, else one short history read.
+        /// Whether a new DM is still inside its wait: a person not in Slack yet gets the unread wait, one who read it the
+        /// read wait, counted from the first unanswered message. Slack is asked whether it was read only when that decides.
         /// </summary>
-        private async Task<IReadOnlyList<string>> EarlierAsync(SlackConversation dm, IReadOnlyList<SlackMessage> talk, string firstTs, string latestTs, CancellationToken ct)
+        private async Task<bool> StillWaitingAsync(SlackConversation dm, string firstTs, string latestTs, CancellationToken ct)
         {
-            var earlier = talk.Where(m => SlackTs.After(latestTs, m.Ts)).TakeLast(EarlierMessages).ToList();
-            if (earlier.Count < EarlierMessages && !talk.Any(m => SlackTs.After(firstTs, m.Ts)))
+            var waited = pull.Now - SlackTs.Time(firstTs);
+            var read = TimeSpan.FromMinutes(settings.ReadWaitMinutes);
+            var unread = TimeSpan.FromMinutes(settings.UnreadWaitMinutes);
+            if (waited >= (read > unread ? read : unread))
             {
-                try
-                {
-                    var before = await Slack.BeforeAsync(Call, dm.Id, firstTs, EarlierMessages - earlier.Count, ct);
-                    earlier.InsertRange(0, before.Where(m => m.Subtype is null or "thread_broadcast" or "file_share" or "me_message").OrderBy(m => SlackTs.Value(m.Ts)));
-                }
-                catch (SlackApiException)
-                {
-                    // Context is nice to have: the AI still reads the message itself. A rate limit pauses the round as any read does.
-                }
+                return false;
             }
 
-            var lines = new List<string>();
-            foreach (var m in earlier)
+            if (waited < (read < unread ? read : unread))
             {
-                var who = m.User == Self ? "You" : m.User is { } u ? (await UserAsync(u, ct))?.Display ?? "someone" : "someone";
-                lines.Add($"{who}: {SlackText.Clip((await RenderAsync(m.Text, ct)).Text, 200)}");
+                return true;
             }
 
-            return lines;
+            bool seen;
+            try
+            {
+                seen = await Slack.LastReadAsync(Call, dm.Id, ct) is { } lastRead && !SlackTs.After(latestTs, lastRead);
+            }
+            catch (SlackApiException)
+            {
+                // Unknown: the shorter wait, so nothing is held back for long.
+                seen = read < unread;
+            }
+
+            return waited < (seen ? read : unread);
         }
 
-        private async Task<Signal> DmSignalAsync(SlackConversation dm, string externalId, string firstTs, IReadOnlyList<SlackMessage> unanswered, CancellationToken ct,
-            IReadOnlyList<string>? earlier = null)
+        private async Task<Signal> DmSignalAsync(SlackConversation dm, string externalId, string firstTs, IReadOnlyList<SlackMessage> unanswered, CancellationToken ct)
         {
             var latest = unanswered[^1];
             var author = latest.User is { } u ? await UserAsync(u, ct) : null;
@@ -460,7 +513,6 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
                 OccurredAt = SlackTs.Time(firstTs),
                 LastActivityAt = SlackTs.Time(latest.Ts),
                 RelatedUrls = [.. links.Distinct().Take(20)],
-                Earlier = earlier ?? [],
             };
         }
 

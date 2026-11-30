@@ -21,6 +21,15 @@ public sealed class SlackSettings : IOrgScoped
     /// <summary>Whether a person's own Slack reminders ("/remind me…") become signals.</summary>
     public bool Reminders { get; set; } = true;
 
+    /// <summary>How long a DM the person hasn't read may wait before Kept counts it as waiting on them: they may just not be in Slack yet.</summary>
+    public int UnreadWaitMinutes { get; set; } = 120;
+
+    /// <summary>How long a DM the person has read may wait: a live conversation answers itself.</summary>
+    public int ReadWaitMinutes { get; set; } = 15;
+
+    /// <summary>The longest wait an admin can set: a day.</summary>
+    public const int MaxWaitMinutes = 24 * 60;
+
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? UpdatedById { get; set; }
 

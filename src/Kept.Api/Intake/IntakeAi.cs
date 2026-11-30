@@ -63,8 +63,6 @@ public sealed class IntakeAi(KeptDbContext db, AiGateway gateway, TimeProvider c
             "Decide whether it needs action from that person and, if so, how to plan it. " +
             "needsAction is true only when the person must do something (reply, review, write, decide, fix); FYI messages, " +
             "announcements, automatic notices and things someone else is handling are false. " +
-            "A message that only acknowledges, agrees or thanks (\"yes\", \"ok\", \"thanks\", a thumbs up) right after the person's own " +
-            "message closes the exchange: false, unless it also asks or waits for something new. " +
             $"why: one short line in {languageName} saying what it is, who it is from, what it needs and the effort, like " +
             "\"Mention from Dana in #sales asking for the pricing deck; needs your reply; about 15 min\". " +
             $"title: what to do, one imperative line in {languageName}, at most 80 characters. " +
@@ -81,7 +79,6 @@ public sealed class IntakeAi(KeptDbContext db, AiGateway gateway, TimeProvider c
         user.AppendLine($"Item: {s.Kind} from {IntakeRules.ProviderName(s.Provider)}.");
         user.AppendLine($"Title: {Outside(s.Title)}");
         if (s.ActionTitle is { } action) user.AppendLine($"Suggested action: {Outside(action)}");
-        if (s.Earlier.Count > 0) user.AppendLine("Earlier in the conversation, oldest first (\"You\" is the person):\n" + string.Join("\n", s.Earlier.Select(Outside)));
         if (row.Snippet is { } snippet) user.AppendLine($"Excerpt: {Outside(snippet)}");
         if (s.Actor is { } actor) user.AppendLine($"From: {Outside(actor.Display)}");
         if (s.Channel is { } channel) user.AppendLine($"Where: {Outside(channel)}");

@@ -10,7 +10,9 @@ namespace Kept.Api.Sources.Slack;
 /// <param name="DmRoundStart">When the current round started: the next round's <see cref="DmOldest"/>.</param>
 /// <param name="DmAfter">The last DM done in the current round.</param>
 /// <param name="MentionsOldest">Mentions after this are new.</param>
-public sealed record SlackCursor(string? DmOldest = null, string? DmRoundStart = null, string? DmAfter = null, string? MentionsOldest = null)
+/// <param name="Waiting">DMs whose unanswered messages are still inside the wait: DM id → the first one's ts, re-read until they count or get answered.</param>
+public sealed record SlackCursor(string? DmOldest = null, string? DmRoundStart = null, string? DmAfter = null, string? MentionsOldest = null,
+    IReadOnlyDictionary<string, string>? Waiting = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 

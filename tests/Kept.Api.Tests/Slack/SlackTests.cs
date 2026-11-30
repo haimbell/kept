@@ -36,8 +36,24 @@ public sealed class SlackTests(KeptApiFactory factory) : IClassFixture<KeptApiFa
         Slack.Person("U0DANA", "dana", "Dana Levi");
         Slack.Person("U0TOM", "tom", "Tom Weiss");
         Slack.Person("U0BOT", "deploybot", "Deploy bot", bot: true);
+        await WaitsAsync(unread: 0, read: 0);
         return (me.Client, me.Id, slackId);
     }
+
+    /// <summary>The admin's DM waits (org-wide); most tests count a DM as soon as it is seen.</summary>
+    private Task WaitsAsync(int unread, int read) => _host.AsOrgAsync(async (_, db) =>
+    {
+        var row = await db.SlackSettings.FirstOrDefaultAsync(Ct);
+        if (row is null)
+        {
+            row = new SlackSettings { OrgId = db.CurrentOrgId!.Value };
+            db.SlackSettings.Add(row);
+        }
+
+        (row.UnreadWaitMinutes, row.ReadWaitMinutes) = (unread, read);
+        await db.SaveChangesAsync(Ct);
+        return 0;
+    });
 
     private Task<SlackCursor> CursorAsync(Guid connectionId) => _host.AsOrgAsync(async (_, db) =>
         SlackCursor.Parse(await db.Connections.Where(c => c.Id == connectionId).Select(c => c.SyncCursor).SingleAsync(Ct)));
@@ -135,12 +151,85 @@ public sealed class SlackTests(KeptApiFactory factory) : IClassFixture<KeptApiFa
         Assert.True(item.GetProperty("resolvedInSource").GetBoolean());
         Assert.True(item.GetProperty("suggestDone").GetBoolean());
 
+        // A bare acknowledgement after the reply is not.
+        factory.Clock.Set(Now.AddMinutes(10));
+        Slack.Post("D0NOA1", "U0DANA", "great, thanks! :+1:", Now.AddMinutes(-1));
+        await _host.SyncAsync(client, connectionId);
+        Assert.Single(await _host.IncomingAsync(client));
+
         // A new ask after the reply is new work.
         factory.Clock.Set(Now.AddMinutes(10));
         Slack.Post("D0NOA1", "U0DANA", "Thanks! One more: the Northwind quote?", Now.AddMinutes(-1));
         await _host.SyncAsync(client, connectionId);
         Assert.Equal(2, (await _host.IncomingAsync(client)).Count);
     }
+
+    [Fact]
+    public async Task A_dm_waits_before_it_counts_longer_while_unread()
+    {
+        var (client, _, me) = await PersonAsync("eden");
+        var connectionId = await _host.ConnectedAsync(client, me);
+        await WaitsAsync(unread: 120, read: 15);
+        Slack.Dm("D0EDEN1", me, "U0DANA");
+        Slack.Dm("D0EDEN2", me, "U0TOM");
+        Slack.Post("D0EDEN1", "U0DANA", "Can you look at the Halden contract", Now.AddMinutes(-5));
+        Slack.Post("D0EDEN2", "U0TOM", "Got a minute for the roadmap", Now.AddMinutes(-5));
+
+        // Five minutes in: both inside the shorter wait, and Slack isn't even asked whether they were read.
+        Slack.Calls.Clear();
+        await _host.SyncAsync(client, connectionId);
+        Assert.Empty(await _host.IncomingAsync(client));
+        Assert.Equal(0, Slack.CallsTo("conversations.info"));
+        Assert.Equal(2, (await CursorAsync(connectionId)).Waiting?.Count);
+
+        // Half an hour in: Eden read Tom's, so it counts; Dana's is unread and keeps waiting.
+        factory.Clock.Set(Now.AddMinutes(25));
+        Slack.LastRead["D0EDEN2"] = Slack.Messages["D0EDEN2"][^1].Ts;
+        await _host.SyncAsync(client, connectionId);
+        Assert.Equal(["DM from Tom Weiss"], (await _host.IncomingAsync(client)).Select(i => i.GetProperty("title").GetString()).ToArray());
+
+        // Two hours in, still unread: it counts too, from the message that started the wait.
+        factory.Clock.Set(Now.AddMinutes(95));
+        await _host.SyncAsync(client, connectionId);
+        var dana = Assert.Single(await _host.IncomingAsync(client), i => i.GetProperty("title").GetString() == "DM from Dana Levi");
+        Assert.Equal("Can you look at the Halden contract", dana.GetProperty("snippet").GetString());
+        Assert.Null((await CursorAsync(connectionId)).Waiting);
+        await WaitsAsync(unread: 0, read: 0);
+    }
+
+    [Fact]
+    public async Task A_dm_answered_inside_its_wait_never_shows()
+    {
+        var (client, _, me) = await PersonAsync("roni");
+        var connectionId = await _host.ConnectedAsync(client, me);
+        await WaitsAsync(unread: 120, read: 15);
+        Slack.Dm("D0RONI1", me, "U0DANA");
+        Slack.Post("D0RONI1", "U0DANA", "Lunch at 1?", Now.AddMinutes(-5));
+        await _host.SyncAsync(client, connectionId);
+
+        factory.Clock.Set(Now.AddMinutes(30));
+        Slack.Post("D0RONI1", me, "Sure", Now.AddMinutes(-20));
+        await _host.SyncAsync(client, connectionId);
+        factory.Clock.Set(Now.AddHours(3));
+        await _host.SyncAsync(client, connectionId);
+        Assert.Empty(await _host.IncomingAsync(client));
+        Assert.Null((await CursorAsync(connectionId)).Waiting);
+        await WaitsAsync(unread: 0, read: 0);
+    }
+
+    [Theory]
+    [InlineData("yes", true)]
+    [InlineData("Ok, thanks!", true)]
+    [InlineData("great, thanks! :+1:", true)]
+    [InlineData("👍", true)]
+    [InlineData("<@U0NOA> thank you so much 🙏", true)]
+    [InlineData("סבבה, תודה רבה", true)]
+    [InlineData("yes?", false)]
+    [InlineData("yes, but can you also send the deck", false)]
+    [InlineData("Thanks! One more: the Northwind quote", false)]
+    [InlineData("", false)]
+    public void Acknowledgements_are_told_apart_from_messages(string text, bool ack) =>
+        Assert.Equal(ack, SlackText.IsAcknowledgement(text));
 
     [Fact]
     public async Task No_signal_when_the_person_already_replied_or_the_sender_is_a_bot()
@@ -238,12 +327,12 @@ public sealed class SlackTests(KeptApiFactory factory) : IClassFixture<KeptApiFa
         Assert.Equal(SlackTs.From(start.AddDays(-7)), firstHistory.Oldest);
         Assert.Empty(await _host.IncomingAsync(client));
 
-        // Second pass: DMs are limited half way (the first DM read and the messages before it, then a 429): the round resumes after it.
+        // Second pass: DMs are limited half way (the first DM read, then a 429): the round resumes after it.
         factory.Clock.Set(Now.AddMinutes(5));
         Slack.Post("D0LIOR1", "U0DANA", "Quick question about Halden", Now.AddMinutes(-1));
         Slack.Post("D0LIOR2", "U0TOM", "Got a minute?", Now.AddMinutes(-1));
         Slack.Calls.Clear();
-        Slack.LimitNth("conversations.history", 3);
+        Slack.LimitNth("conversations.history", 2);
         await _host.SyncAsync(client, connectionId);
         cursor = await CursorAsync(connectionId);
         Assert.Equal("D0LIOR1", cursor.DmAfter);
@@ -335,7 +424,10 @@ public sealed class SlackTests(KeptApiFactory factory) : IClassFixture<KeptApiFa
         Assert.Equal(["#random", "C0ABCDEF12"], saved.GetProperty("ignoredChannels").EnumerateArray().Select(x => x.GetString()).ToArray());
         Assert.False(saved.GetProperty("reminders").GetBoolean());
         Assert.False((await admin.GetFromJsonAsync<JsonElement>("/api/connections/slack", Ct)).GetProperty("settings").GetProperty("reminders").GetBoolean());
-        await admin.PutAsJsonAsync("/api/connections/slack/settings", new { ignoredChannels = Array.Empty<string>(), reminders = true, countBots = false }, Ct);
+        var waits = await (await admin.PutAsJsonAsync("/api/connections/slack/settings", new { unreadWaitMinutes = 180, readWaitMinutes = 0 }, Ct)).Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal((180, 0), (waits.GetProperty("unreadWaitMinutes").GetInt32(), waits.GetProperty("readWaitMinutes").GetInt32()));
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/connections/slack/settings", new { unreadWaitMinutes = 2000 }, Ct)).StatusCode);
+        await admin.PutAsJsonAsync("/api/connections/slack/settings", new { ignoredChannels = Array.Empty<string>(), reminders = true, countBots = false, unreadWaitMinutes = 0, readWaitMinutes = 0 }, Ct);
     }
 
     private async Task<HttpResponseMessage> PostEventAsync(object payload, string? secret = SlackHost.SigningSecret, DateTimeOffset? at = null)

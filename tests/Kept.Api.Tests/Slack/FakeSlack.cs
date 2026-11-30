@@ -21,6 +21,9 @@ internal sealed class FakeSlack : ISlackClient
     public ConcurrentDictionary<string, (SlackConversation Conversation, HashSet<string> Members)> Channels { get; } = new();
 
     public ConcurrentDictionary<string, List<SlackMessage>> Messages { get; } = new();
+
+    /// <summary>The last message read per conversation (conversations.info last_read); none means unread.</summary>
+    public ConcurrentDictionary<string, string> LastRead { get; } = new();
     public ConcurrentDictionary<string, List<SlackReminder>> Reminders { get; } = new();
     public List<(SlackUserGroup Group, HashSet<string> Members)> Groups { get; } = [];
 
@@ -164,6 +167,12 @@ internal sealed class FakeSlack : ISlackClient
                 .OrderByDescending(m => SlackTs.Value(m.Ts)).Take(limit)];
             return Task.FromResult(before);
         }
+    }
+
+    public Task<string?> LastReadAsync(SlackCall call, string channel, CancellationToken ct)
+    {
+        Calling("conversations.info", call, channel);
+        return Task.FromResult(LastRead.GetValueOrDefault(channel));
     }
 
     public Task<SlackPage<SlackMessage>> RepliesAsync(SlackCall call, string channel, string threadTs, string? oldest, string? cursor, CancellationToken ct)

@@ -101,6 +101,12 @@ public sealed class SlackHttpClient(HttpClient http, IOptions<SlackOptions> opti
         return [.. Array(doc.RootElement, "messages").Select(Message)];
     }
 
+    public async Task<string?> LastReadAsync(SlackCall call, string channel, CancellationToken ct)
+    {
+        using var doc = await GetAsync(call, "conversations.info", new() { ["channel"] = channel }, ct);
+        return doc.RootElement.TryGetProperty("channel", out var c) && c.TryGetProperty("last_read", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
+    }
+
     public async Task<SlackPage<SlackMessage>> RepliesAsync(SlackCall call, string channel, string threadTs, string? oldest, string? cursor, CancellationToken ct)
     {
         using var doc = await GetAsync(call, "conversations.replies", new() { ["channel"] = channel, ["ts"] = threadTs, ["oldest"] = oldest, ["limit"] = "100", ["cursor"] = cursor }, ct);

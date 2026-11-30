@@ -73,6 +73,32 @@ public static partial class SlackText
         && (text.Contains($"<@{userId}>", StringComparison.Ordinal) || text.Contains($"<@{userId}|", StringComparison.Ordinal)
             || groupIds.Any(g => text.Contains($"<!subteam^{g}>", StringComparison.Ordinal) || text.Contains($"<!subteam^{g}|", StringComparison.Ordinal)));
 
+    /// <summary>
+    /// Whether a message only acknowledges: "yes", "ok thanks!", "סבבה, תודה", ":+1:", 👍. A question mark, or any word
+    /// beyond these, makes it a message to read. Kept judges it without the AI, so it costs nothing.
+    /// </summary>
+    public static bool IsAcknowledgement(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Contains('?') || text.Length > 80)
+        {
+            return false;
+        }
+
+        var rest = Token().Replace(text, " ");
+        rest = Shortcode().Replace(rest, " ");
+        rest = Acks().Replace(WebUtility.HtmlDecode(rest).ToLowerInvariant(), " ");
+        return rest.All(c => !char.IsLetterOrDigit(c));
+    }
+
+    [GeneratedRegex(":[a-z0-9_+'-]+:")]
+    private static partial Regex Shortcode();
+
+    // Longer phrases first, so "thank you" goes before "thank".
+    [GeneratedRegex(@"(?<!\w)(thank you so much|thank you|thanks a lot|thanks|thx|tnx|ty|sounds good|sounds great|got it|will do|no problem|no worries|np|all good|" +
+                    @"of course|okay|ok|k|kk|yes|yep|yeah|yup|ya|sure|great|cool|perfect|nice|awesome|noted|done|alright|right|" +
+                    @"תודה רבה|תודה|תודות|כן|אוקיי|אוקי|אוק|בסדר|סבבה|מעולה|אחלה|יופי|מגניב|קיבלתי|הבנתי|סגור|אין בעיה|נהדר|מצוין|בטח|ברור)(?!\w)")]
+    private static partial Regex Acks();
+
     /// <summary>The user ids a message mentions, for the Events API nudge.</summary>
     public static IEnumerable<string> MentionedUsers(string? text) =>
         text is null ? [] : Token().Matches(text).Select(m => m.Groups[1].Value).Where(v => v.StartsWith('@')).Select(v => v[1..].Split('|')[0]);

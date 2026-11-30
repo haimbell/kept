@@ -72,12 +72,6 @@ public sealed record Signal
     /// <summary>Links the item points to (a Slack message linking a Confluence page): same link, same work, across providers.</summary>
     public IReadOnlyList<string> RelatedUrls { get; init; } = [];
 
-    /// <summary>
-    /// The few messages just before this one in the same conversation, oldest first, as "Name: text" lines, so the AI
-    /// reads it in context (a "yes" answering the person's own message). Passed to the AI only, never stored.
-    /// </summary>
-    public IReadOnlyList<string> Earlier { get; init; } = [];
-
     /// <summary>Small provider extras for the rules, keys in <see cref="SignalHints"/>. Not shown to anyone.</summary>
     public IReadOnlyDictionary<string, string> Hints { get; init; } = new Dictionary<string, string>();
 }

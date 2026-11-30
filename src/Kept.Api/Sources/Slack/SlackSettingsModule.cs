@@ -9,14 +9,14 @@ using Microsoft.Extensions.Options;
 
 namespace Kept.Api.Sources.Slack;
 
-public sealed record SlackSettingsDto(IReadOnlyList<string> IgnoredChannels, bool CountBots, bool Reminders);
+public sealed record SlackSettingsDto(IReadOnlyList<string> IgnoredChannels, bool CountBots, bool Reminders, int UnreadWaitMinutes, int ReadWaitMinutes);
 
 /// <summary>Slack for the Connections screen: configured, what Kept reads (for the consent screen), and the admin's settings (admins only).</summary>
 public sealed record SlackInfoDto(bool Configured, bool EventsConfigured, IReadOnlyList<string> Scopes, string RedirectUri, SlackSettingsDto? Settings);
 
-public sealed record SlackSettingsInput(List<string>? IgnoredChannels, bool? CountBots, bool? Reminders);
+public sealed record SlackSettingsInput(List<string>? IgnoredChannels, bool? CountBots, bool? Reminders, int? UnreadWaitMinutes = null, int? ReadWaitMinutes = null);
 
-/// <summary><c>GET /api/connections/slack</c> and the admin's <c>PUT /api/connections/slack/settings</c>: ignored channels, bots, reminders.</summary>
+/// <summary><c>GET /api/connections/slack</c> and the admin's <c>PUT /api/connections/slack/settings</c>: ignored channels, bots, reminders, how long DMs wait.</summary>
 public sealed class SlackSettingsModule : IEndpointModule
 {
     public void Map(IEndpointRouteBuilder app)
@@ -41,6 +41,11 @@ public sealed class SlackSettingsModule : IEndpointModule
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["ignoredChannels"] = [$"At most {SlackSettings.MaxIgnoredChannels} channels."] });
             }
 
+            if (input.UnreadWaitMinutes is < 0 or > SlackSettings.MaxWaitMinutes || input.ReadWaitMinutes is < 0 or > SlackSettings.MaxWaitMinutes)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["wait"] = [$"Waits are 0 to {SlackSettings.MaxWaitMinutes} minutes."] });
+            }
+
             var row = await db.SlackSettings.FirstOrDefaultAsync(ct);
             if (row is null)
             {
@@ -51,6 +56,8 @@ public sealed class SlackSettingsModule : IEndpointModule
             row.IgnoredChannels = channels;
             row.CountBots = input.CountBots ?? row.CountBots;
             row.Reminders = input.Reminders ?? row.Reminders;
+            row.UnreadWaitMinutes = input.UnreadWaitMinutes ?? row.UnreadWaitMinutes;
+            row.ReadWaitMinutes = input.ReadWaitMinutes ?? row.ReadWaitMinutes;
             row.UpdatedAt = clock.GetUtcNow();
             row.UpdatedById = me.Id;
             await db.SaveChangesAsync(ct);
@@ -58,5 +65,5 @@ public sealed class SlackSettingsModule : IEndpointModule
         });
     }
 
-    private static SlackSettingsDto Dto(SlackSettings s) => new([.. s.IgnoredChannels.Select(c => SlackSettings.IsChannelId(c) ? c : "#" + c)], s.CountBots, s.Reminders);
+    private static SlackSettingsDto Dto(SlackSettings s) => new([.. s.IgnoredChannels.Select(c => SlackSettings.IsChannelId(c) ? c : "#" + c)], s.CountBots, s.Reminders, s.UnreadWaitMinutes, s.ReadWaitMinutes);
 }
