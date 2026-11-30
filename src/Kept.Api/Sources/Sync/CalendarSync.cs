@@ -10,7 +10,7 @@ namespace Kept.Api.Sources.Sync;
 
 /// <summary>
 /// A person's calendar into <see cref="CalendarEvent"/>: meetings (client or internal by their attendees), leave
-/// (out of office, busy all-day) and holds. Client meetings are "be on time". Free time and focus blocks are skipped.
+/// (out of office), notes (other all-day events, which block nothing unless the person says so) and holds. Client meetings are "be on time". Free time and focus blocks are skipped.
 /// Meetings with others in the next two days are also signals, so the Incoming feed shows what the calendar brought.
 /// </summary>
 public sealed class CalendarSync(KeptDbContext db, ClientResolver clients, ISignalSink sink, TimeProvider clock)
@@ -49,8 +49,6 @@ public sealed class CalendarSync(KeptDbContext db, ClientResolver clients, ISign
                 continue;
             }
 
-            var leave = item.OutOfOffice || item.AllDay;
-            var audience = leave ? MeetingAudience.None : Audience(item.OtherAttendees);
             if (!byId.TryGetValue(item.ExternalId, out var e))
             {
                 e = new CalendarEvent { UserId = userId, ConnectionId = connection.Id, ExternalId = item.ExternalId, Title = "" };
@@ -62,10 +60,12 @@ public sealed class CalendarSync(KeptDbContext db, ClientResolver clients, ISign
             e.Start = start;
             e.End = end;
             e.AllDay = item.AllDay;
-            e.Kind = leave ? CalendarEventKind.Leave : CalendarEventKind.Meeting;
-            e.Fixed = leave || item.OtherAttendees.Count > 0;
-            e.Audience = audience;
-            e.Lateness = audience == MeetingAudience.Client ? Lateness.BeOnTime : Lateness.LateIsOk;
+            e.OutOfOffice = item.OutOfOffice;
+            e.Audience = Audience(item.OtherAttendees);
+            e.Fixed = item.OtherAttendees.Count > 0;
+            // The person's Blocks override survives every sync.
+            e.Classify();
+            e.Lateness = e.Audience == MeetingAudience.Client ? Lateness.BeOnTime : Lateness.LateIsOk;
             e.Url = item.Url;
         }
 

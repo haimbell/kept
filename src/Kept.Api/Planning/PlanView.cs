@@ -11,7 +11,7 @@ public sealed record SpanDto(DateTimeOffset Start, DateTimeOffset End);
 
 public sealed record EventDto(
     Guid Id, string Title, DateTimeOffset Start, DateTimeOffset End, bool AllDay,
-    CalendarEventKind Kind, bool Fixed, MeetingAudience Audience, Lateness Lateness, string? Url);
+    CalendarEventKind Kind, bool Fixed, MeetingAudience Audience, Lateness Lateness, string? Url, bool? BlocksOverride = null);
 
 /// <summary>Where a task came from, as a chip: "jira FIN-230", "email", "person Dana Levi", "recurring", "link".</summary>
 /// <param name="Account">The person's own label of the account it came through ("Work", "Personal"), when they have several.</param>
@@ -113,7 +113,7 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
         var summary = plan.Days.SingleOrDefault(d => d.Date == day.Date) ?? new DaySummary { Date = day.Date };
         var blocks = plan.Blocks.Where(b => InDay(b.Start, b.End)).Select(b => Block(b, inputs, plan)).ToList();
         var events = inputs.Events.Where(e => InDay(e.Start, e.End))
-            .Select(e => new EventDto(e.Id, e.Title, e.Start, e.End, e.AllDay, e.Kind, e.Fixed, e.Audience, e.Lateness, e.Url)).ToList();
+            .Select(e => new EventDto(e.Id, e.Title, e.Start, e.End, e.AllDay, e.Kind, e.Fixed, e.Audience, e.Lateness, e.Url, e.Blocks)).ToList();
         var constants = plan.Constants.Where(c => InDay(c.Start, c.End)).Select(c =>
         {
             var constant = inputs.Constants.GetValueOrDefault(c.ConstantId);

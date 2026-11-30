@@ -5,6 +5,7 @@ using Kept.Api.Member;
 using Kept.Api.Planning;
 using Kept.Api.Search;
 using Kept.Api.Tasks;
+using Kept.Core.Calendar;
 using Kept.Core.Notifications;
 using Kept.Core.People;
 using Kept.Core.Planning;
@@ -39,7 +40,8 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
                 lines.Add(d.Summary.WorkingMinutes == 0
                     ? t.T("dayOff", t.Day(d.Date))
                     : t.T("weekDay", t.Day(d.Date), t.Duration(d.Summary.PlannedMinutes + d.Summary.ShoulderMinutes),
-                        d.Events.Count(e => e.Kind == Core.Calendar.CalendarEventKind.Meeting), t.Duration(d.Summary.FreeMinutes)));
+                        d.Events.Count(e => e.Kind == Core.Calendar.CalendarEventKind.Meeting), t.Duration(d.Summary.FreeMinutes))
+                      + (d.Events.Where(e => e.AllDay && e.Kind.IsOff()).Select(e => e.Title).ToList() is { Count: > 0 } off ? t.T("weekOff", string.Join(", ", off)) : ""));
             }
 
             lines.AddRange(ReportLines(t, week.Report));
@@ -59,6 +61,12 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
         }
 
         yield return t.T("dayHeader", t.Day(view.Date), t.Duration(view.Summary.PlannedMinutes + view.Summary.ShoulderMinutes), t.Duration(view.Summary.FreeMinutes));
+        foreach (var e in view.Events.Where(e => e.AllDay))
+        {
+            // Said first: an all-day event that blocks is why a day has no free time.
+            yield return t.T(e.Kind.IsOff() ? "allDayBlocks" : "allDayNote", e.Title);
+        }
+
         var items = new List<(DateTimeOffset Start, string Line)>();
         items.AddRange(view.Events.Where(e => !e.AllDay).Select(e => (e.Start, t.T("meeting", t.Range(e.Start, e.End), e.Title))));
         items.AddRange(view.Blocks.Where(b => b.Task is not null || b.Recurring is not null).Select(b => (b.Start, b.Task is { } task
@@ -356,6 +364,45 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
         var outcome = await planning.PlanAsync(ownerId, t.Today);
         var text = t.T("moved", item.Title, Placement(t, outcome, item.Id)) + (past ? t.T("movedPast") : "");
         return text + " " + MovesText(c, outcome.Inputs, outcome.Plan.Report.Moves, item.Id, ownerId);
+    }
+
+    /// <summary>Whether one of the person's own all-day events blocks the day: yes, no, or calendar (only out of office blocks).</summary>
+    public async Task<string> AllDayBlocksAsync(McpContext c, string name, string? date, string blocks)
+    {
+        var t = c.Text;
+        bool? value = blocks.Trim().ToLowerInvariant() switch
+        {
+            "yes" or "true" or "blocks" => true,
+            "no" or "false" => false,
+            "calendar" or "default" or "reset" => null,
+            _ => throw new McpException(t.T("badBlocks")),
+        };
+
+        var zone = await ZoneOfAsync(c.Me.Id) ?? t.Zone;
+        var day = ParseDay(c, date);
+        var from = Kept.Core.Scheduling.PlanningCalendar.At(day ?? t.Today, TimeOnly.MinValue, zone);
+        var until = day is { } d ? Kept.Core.Scheduling.PlanningCalendar.At(d.AddDays(1), TimeOnly.MinValue, zone) : DateTimeOffset.MaxValue;
+        var query = db.CalendarEvents.Where(e => e.UserId == c.Me.Id && e.AllDay && e.End > from && e.Start < until);
+        foreach (var word in SearchText.Words(name ?? "").Take(8))
+        {
+            var pattern = "%" + word.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            query = query.Where(e => EF.Functions.ILike(e.Title, pattern));
+        }
+
+        var found = await query.OrderBy(e => e.Start).Take(6).ToListAsync();
+        string When(CalendarEvent e) => t.Day(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(e.Start, zone).DateTime));
+        var e = found.Count switch
+        {
+            0 => throw new McpException(t.T("noAllDay", name ?? "")),
+            _ when found.Count == 1 || day is null => found[0],
+            _ => throw new McpException(t.T("ambiguousAllDay", name ?? "", string.Join("; ", found.Select(x => $"{x.Title} ({When(x)})")))),
+        };
+
+        e.Blocks = value;
+        e.Classify();
+        await db.SaveChangesAsync();
+        var state = t.T(e.Kind.IsOff() ? "blocksDay" : "doesntBlock");
+        return t.T("allDaySet", e.Title, When(e), value is null ? t.T("followsCalendar", state) : state);
     }
 
     public async Task<string> SetStatusAsync(McpContext c, string task, string status, string? reason)

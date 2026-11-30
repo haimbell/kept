@@ -14,8 +14,8 @@ using NpgsqlTypes;
 namespace Kept.Infrastructure.Migrations;
 
 [DbContext(typeof(KeptDbContext))]
-[Migration("20261130154440_WeekStartsOn")]
-partial class _20261130154440_WeekStartsOn
+[Migration("20261130154954_WeekStartsOn")]
+partial class _20261130154954_WeekStartsOn
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -604,6 +604,10 @@ partial class _20261130154440_WeekStartsOn
                     .HasColumnType("character varying(32)")
                     .HasColumnName("audience");
 
+                b.Property<bool?>("Blocks")
+                    .HasColumnType("boolean")
+                    .HasColumnName("blocks");
+
                 b.Property<Guid?>("ConnectionId")
                     .HasColumnType("uuid")
                     .HasColumnName("connection_id");
@@ -636,6 +640,10 @@ partial class _20261130154440_WeekStartsOn
                 b.Property<Guid>("OrgId")
                     .HasColumnType("uuid")
                     .HasColumnName("org_id");
+
+                b.Property<bool>("OutOfOffice")
+                    .HasColumnType("boolean")
+                    .HasColumnName("out_of_office");
 
                 b.Property<DateTimeOffset>("Start")
                     .HasColumnType("timestamp with time zone")

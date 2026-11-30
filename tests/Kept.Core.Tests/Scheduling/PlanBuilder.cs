@@ -59,6 +59,13 @@ internal sealed class PlanBuilder
         return this;
     }
 
+    /// <summary>An all-day event that doesn't block: a birthday, a reminder.</summary>
+    public PlanBuilder Note(string name, int day = 0)
+    {
+        _events.Add(new SchedEvent(Id(name), T("00:00", day), T("00:00", day + 1), CalendarEventKind.Note, MeetingAudience.None));
+        return this;
+    }
+
     public PlanBuilder Leave(string name, string from, string to, int day = 0)
     {
         _events.Add(new SchedEvent(Id(name), T(from, day), T(to, day), CalendarEventKind.Leave, MeetingAudience.None));

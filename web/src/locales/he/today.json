@@ -35,6 +35,8 @@
   "speech": {
     "empty": "לא מתוכנן דבר להמשך היום.",
     "intro": "מתוכנן לך דבר אחד. | מתוכננים לך {count} דברים.",
+    "offAllDay": "היום כולו חסום: {title}.",
+    "allDay": "כל היום: {title}.",
     "meeting": "ב־{time}, {title}.",
     "clientMeeting": "ב־{time}, {title}, פגישת לקוח. כדאי להגיע בזמן.",
     "deadline": "ב־{time}, {title}. צריך לסיים עד {due}.",

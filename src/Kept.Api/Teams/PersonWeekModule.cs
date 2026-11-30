@@ -81,7 +81,7 @@ public sealed class PersonWeekModule : IEndpointModule
             .Where(b => b.TaskId is { } t && inputs.Tasks.TryGetValue(t, out var task) && task.CreatedById == viewerId && task.OwnerId != viewerId && b.At.Overlaps(bounds))
             .Select(b => (At: b.At.Intersect(bounds)!.Value, Task: inputs.Tasks[b.TaskId!.Value]))
             .ToList();
-        var off = Clip(inputs.Events.Where(e => e.Kind != CalendarEventKind.Meeting).Select(e => new Interval(e.Start, e.End)));
+        var off = Clip(inputs.Events.Where(e => e.Kind.IsOff()).Select(e => new Interval(e.Start, e.End)));
         var busyRaw = plan.Blocks.Select(b => b.At)
             .Concat(inputs.Events.Where(e => e.Kind == CalendarEventKind.Meeting && !e.AllDay).Select(e => new Interval(e.Start, e.End)))
             .Concat(plan.Constants.Where(c => inputs.Constants.TryGetValue(c.ConstantId, out var k) && k.ManagerSees == ConstantVisibility.Busy && k.TeamId is null)

@@ -10,6 +10,7 @@ import AddTask from '../member/AddTask.vue'
 import DayAgenda from '../member/DayAgenda.vue'
 import MoveDialog from '../member/MoveDialog.vue'
 import TaskPanel from '../member/TaskPanel.vue'
+import AllDayEvents from './AllDayEvents.vue'
 import SchedulePanel from './SchedulePanel.vue'
 import PlanToast from './PlanToast.vue'
 import TimeEdit from './TimeEdit.vue'
@@ -40,6 +41,7 @@ import { addDays, formatDay, formatMinutes, formatTime, minutesFrom } from '../.
  * The header keeps the date, Add and Day/Week; Actual time, Read aloud and Ask your chatbot sit in its More menu.
  * The day is editable: drag a block or your own constant to move it, its bottom edge to resize it, or use the time
  * fields in its panel (TimeEdit); each change replans, and its toast offers Undo (composables/usePlanEdits).
+ * All-day events sit above the hour grid as chips (AllDayEvents): each says whether it blocks the day and can be changed.
  * TodayView puts the Day/Week switch in the #toggle slot and the "need you" strip in #attention.
  */
 const emit = defineEmits<{ changed: [] }>()
@@ -196,6 +198,7 @@ function readAloud() {
   <p v-if="failed" class="card error" role="alert">{{ t('today.failed') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
   <div v-else-if="day" class="layout">
     <section class="card primary cal-card" :aria-label="t('calendar.label')">
+      <AllDayEvents :day="day" @changed="refresh" />
       <div class="wide">
         <DayCalendar :day-start="day.dayStart" :time-zone="day.timeZone" :items="items" :now="now" :working-hours="day.workingHours" selectable editable
           :selected-key="selectedKey" @select="select">
