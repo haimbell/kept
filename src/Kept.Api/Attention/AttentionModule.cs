@@ -18,7 +18,8 @@ public sealed record AttentionTaskDto(Guid Id, string Title, Horizon Horizon, in
 public sealed record UnassignedDto(AttentionTaskDto Task, FitSummaryDto? Fit);
 
 /// <summary>A task someone gave you: accept with your own estimate and the time Kept proposes, pick a time, or say you can't by then.</summary>
-public sealed record ToAcceptDto(AttentionTaskDto Task, string? From, FitSummaryDto? Fit);
+/// <param name="Held">The time Kept is holding for it in your plan, tentatively, until you reply (empty when none).</param>
+public sealed record ToAcceptDto(AttentionTaskDto Task, string? From, FitSummaryDto? Fit, IReadOnlyList<SpanDto>? Held = null);
 
 /// <summary>A commitment that came due undone: "what happened, and when instead?"</summary>
 public sealed record MissedDto(Guid CommitmentId, AttentionTaskDto Task, DateTimeOffset DueAt, FitSummaryDto? Fit);
@@ -82,10 +83,17 @@ public sealed class AttentionModule : IEndpointModule
                 unassignedDtos.Add(new UnassignedDto(Brief(item), unassignedDtos.Count < FitLimit ? await Fit(item) : null));
             }
 
+            // Already in the plan, tentatively: Accept takes that time; the dry run is only for what isn't placed.
+            var acceptIds = toAccept.Select(i => i.Id).ToList();
+            var held = (await db.ScheduledBlocks.AsNoTracking().Where(b => b.UserId == me.Id && b.WorkItemId != null && acceptIds.Contains(b.WorkItemId.Value) && b.End > now)
+                .OrderBy(b => b.Start).Select(b => new { Task = b.WorkItemId!.Value, b.Start, b.End }).ToListAsync(ct))
+                .GroupBy(b => b.Task).ToDictionary(g => g.Key, g => g.Select(b => new SpanDto(b.Start, b.End)).ToList());
             var acceptDtos = new List<ToAcceptDto>();
             foreach (var item in toAccept)
             {
-                acceptDtos.Add(new ToAcceptDto(Brief(item), people.GetValueOrDefault(item.CreatedById), acceptDtos.Count < FitLimit ? await Fit(item) : null));
+                var spans = held.GetValueOrDefault(item.Id) ?? [];
+                acceptDtos.Add(new ToAcceptDto(Brief(item), people.GetValueOrDefault(item.CreatedById),
+                    spans.Count == 0 && acceptDtos.Count < FitLimit ? await Fit(item) : null, spans));
             }
 
             var missedDtos = new List<MissedDto>();

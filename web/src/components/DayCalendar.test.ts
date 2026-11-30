@@ -113,4 +113,18 @@ describe('DayCalendar overlaps', () => {
     expect(html.match(/class="ov"/g)).toHaveLength(1)
     expect(plain).not.toContain('overlapping')
   })
+
+  it('draws a task waiting for your reply dashed, "waiting for you", with the legend saying its time is only held', async () => {
+    const html = await render(DayCalendar, { ...props([block('Lina', '10:00', '10:15', { waiting: true }), block('Q1', '11:00', '12:00', { waiting: true }), block('Firm', '13:00', '14:00')]), legend: true })
+    const [lina, q1, firm] = blocks(html)
+    expect(lina).toMatch(/class="blk deadline oneline tight tentative"/)
+    expect(q1).toContain('tentative')
+    expect(firm).not.toContain('tentative')
+    // One line keeps "waiting for you" as its chip and tells screen readers the due time.
+    expect(html).toContain('<span class="chip waiting">waiting for you</span>')
+    expect(html).toMatch(/<span class="sr-only">, due 14:00 · /)
+    expect(text(html)).toContain('Waiting for your reply · time held')
+    // Without anything waiting the legend doesn't mention it.
+    expect(text(await render(DayCalendar, { ...props([block('Firm', '13:00', '14:00')]), legend: true }))).not.toContain('Waiting for your reply')
+  })
 })

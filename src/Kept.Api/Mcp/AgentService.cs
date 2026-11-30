@@ -62,7 +62,7 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
         var items = new List<(DateTimeOffset Start, string Line)>();
         items.AddRange(view.Events.Where(e => !e.AllDay).Select(e => (e.Start, t.T("meeting", t.Range(e.Start, e.End), e.Title))));
         items.AddRange(view.Blocks.Where(b => b.Task is not null || b.Recurring is not null).Select(b => (b.Start, b.Task is { } task
-            ? t.T("block", t.Range(b.Start, b.End), task.Title) + ((task.DeadlineAt ?? task.TargetAt) is { } due ? t.T("due", t.When(due)) : "")
+            ? t.T("block", t.Range(b.Start, b.End), task.Title) + ((task.DeadlineAt ?? task.TargetAt) is { } due ? t.T("due", t.When(due)) : "") + (task.Waiting ? t.T("heldWaiting") : "")
             : t.T("recurring", t.Range(b.Start, b.End), b.Recurring!.Title))));
         items.AddRange(view.Constants.Select(k => (k.Start, k.Name is { } name ? t.T("constant", t.Range(k.Start, k.End), name) : t.T("constantUnnamed", t.Range(k.Start, k.End)))));
         foreach (var item in items.OrderBy(i => i.Start))
@@ -485,8 +485,8 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
 
             case "pick_time":
             {
-                var due = ParseInstant(c, when, c.Me.TimeZone) ?? throw new McpException(t.T("pickNeedsTime"));
-                var picked = await acceptance.CommitAsync(c.Me, item.Id, due, null, AcceptanceReply.PickedTime, CancellationToken.None);
+                var at = ParseInstant(c, when, c.Me.TimeZone, dateMeansStart: true) ?? throw new McpException(t.T("pickNeedsTime"));
+                var picked = await acceptance.CommitAsync(c.Me, item.Id, at, null, AcceptanceReply.PickedTime, CancellationToken.None, start: at);
                 return picked.Status switch
                 {
                     TaskActionStatus.Ok => t.T("accepted", item.Title, t.When(picked.Value!.DueAt)),

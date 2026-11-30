@@ -31,6 +31,9 @@ export function eventVariant(e: CalendarEventView): CalendarVariant {
   return e.audience === 'client' ? 'client' : 'internal'
 }
 
+/** A block whose task waits for the person's reply: its time is only held, so it is drawn dashed ("waiting for you"). */
+export const isTentative = (item: CalendarItem) => item.source.type === 'block' && !!item.source.block.task?.waiting
+
 /** A /api/day response as calendar items, in drawing order. */
 export function dayItems(day: DayView, options: CalendarOptions = {}): CalendarItem[] {
   const items: CalendarItem[] = [

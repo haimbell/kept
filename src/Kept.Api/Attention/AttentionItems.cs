@@ -1,4 +1,5 @@
 using Kept.Api.Platform;
+using Kept.Core.Alerts;
 using Kept.Core.Planning;
 using Kept.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -31,6 +32,13 @@ internal static class AttentionItems
         .Where(i => i.OwnerId == me.Id && i.CreatedById != me.Id && i.Status == WorkStatus.Open
             && !db.Commitments.Any(c => c.WorkItemId == i.Id && c.CommittedById == me.Id)
             && !db.PlanEvents.Any(e => e.WorkItemId == i.Id && e.Kind == PlanEventKind.Claimed && e.ActorId == me.Id));
+
+    /// <summary>
+    /// Waiting for my reply and not urgent: placed tentatively in my plan (time held, drawn dashed) and reminded about
+    /// gently. Urgent work, with an Act now on it, interrupts as Act now instead and is placed firm at once.
+    /// </summary>
+    public static IQueryable<WorkItem> Tentative(KeptDbContext db, Actor me) => ToAccept(db, me)
+        .Where(i => !db.Alerts.Any(a => a.WorkItemId == i.Id && a.UserId == me.Id && a.Level == AlertLevel.ActNow));
 
     public static IQueryable<Routine> RoutinesToAccept(KeptDbContext db, Actor me) => db.Routines
         .Where(r => r.OwnerId == me.Id && r.CreatedById != me.Id && r.State == RoutineState.Proposed);

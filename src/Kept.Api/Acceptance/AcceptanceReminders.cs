@@ -1,7 +1,6 @@
 using Kept.Api.Attention;
 using Kept.Api.Notifications;
 using Kept.Api.Platform;
-using Kept.Core.Alerts;
 using Kept.Core.Notifications;
 using Kept.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -75,9 +74,8 @@ public sealed class AcceptanceReminders(KeptDbContext db, AcceptanceService acce
     public async Task<Notification?> TickAsync(NotifyPerson person, bool working, DateTimeOffset now, CancellationToken ct)
     {
         var me = new Actor(person.Id, db.CurrentOrgId!.Value, person.ZoneId, IsManager: false, IsAdmin: false);
-        var waiting = await AttentionItems.ToAccept(db, me).AsNoTracking()
-            // Urgent work already interrupts as Act now; it isn't nagged about twice.
-            .Where(i => !db.Alerts.Any(a => a.WorkItemId == i.Id && a.UserId == person.Id && a.Level == AlertLevel.ActNow))
+        // Urgent work already interrupts as Act now; it isn't nagged about twice.
+        var waiting = await AttentionItems.Tentative(db, me).AsNoTracking()
             .OrderBy(i => i.CreatedAt).Take(50)
             .Select(i => new { i.Id, i.Title, From = db.Users.Where(u => u.Id == i.CreatedById).Select(u => u.DisplayName).FirstOrDefault() })
             .ToListAsync(ct);

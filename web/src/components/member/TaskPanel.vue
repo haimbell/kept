@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../../api/http'
 import { memberApi, type HistoryEntry, type SourceContent, type TaskPanel } from '../../api/member'
@@ -37,7 +38,7 @@ async function load() {
   if (panel.value?.id === props.taskId) void loadDetails(props.taskId)
   // Someone gave it to you and you haven't replied: opening it counts as seen (a signal for your manager, nothing more).
   const p = panel.value
-  if (p?.id === props.taskId && p.mine && !p.commitment && p.sources.some((s) => s.kind === 'person')) {
+  if (p?.id === props.taskId && p.waiting) {
     void memberApi.seen(p.id, new URLSearchParams(window.location.search).get('from') === 'push' ? 'push' : 'app').catch(() => undefined)
   }
 }
@@ -62,6 +63,12 @@ async function loadDetails(id: string) {
 }
 watch(() => props.taskId, () => (details.value = null))
 watch(() => props.taskId, load, { immediate: true })
+
+// Waiting for your reply: its time is only held. Reply opens the Needs attention form for it (Accept, Pick a time, Can't by then).
+const route = useRoute()
+const router = useRouter()
+const givenBy = computed(() => panel.value?.sources.find((s) => s.kind === 'person')?.label ?? null)
+const reply = () => void router.replace({ query: { ...route.query, attention: `a:${props.taskId}` } })
 defineExpose({ reload: load })
 
 const time = (i: string) => formatTime(i, props.timeZone, locale.value)
@@ -229,6 +236,12 @@ function readRecap() {
         <button class="btn sm" type="button" :aria-label="t('task.close')" @click="emit('close')">✕</button>
       </div>
 
+      <div v-if="panel.waiting" class="waiting" role="note">
+        <span class="chip waiting">{{ t('calendar.waitingForYou') }}</span>
+        <span class="s">{{ givenBy ? t('task.waiting.line', { name: givenBy }) : t('task.waiting.lineNoFrom') }}</span>
+        <button class="btn sm pri" type="button" @click="reply">{{ t('task.waiting.reply') }}</button>
+      </div>
+
       <div v-if="panel.status === 'open'" class="chips actions">
         <button v-if="panel.mine && !panel.startedAt" class="btn sm pri" type="button" :disabled="busy" @click="start">{{ t('task.start') }}</button>
         <span v-else-if="panel.startedAt" class="chip due">{{ t('task.startedAt', { time: time(panel.startedAt) }) }}</span>
@@ -299,6 +312,8 @@ function readRecap() {
 </template>
 
 <style scoped>
+.waiting { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px; margin-block-end: 12px; border-radius: var(--radius-sm); border: 1.5px dashed var(--accent-mid); background: var(--accent-soft); }
+.waiting .s { flex: 1 1 200px; color: var(--accent-ink); }
 .panel { flex: 2 1 380px; min-inline-size: 0; padding: 20px; display: flex; flex-direction: column; gap: 18px; box-sizing: border-box; }
 .head { display: flex; align-items: flex-start; gap: 12px; }
 .grow { flex: 1 1 0; display: flex; flex-direction: column; gap: 8px; min-inline-size: 0; }

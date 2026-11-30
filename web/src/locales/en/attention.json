@@ -27,10 +27,7 @@
   "theirEstimate": "{name}'s estimate: {effort}.",
   "yourEstimate": "Your estimate",
   "when": "When",
-  "byWhen": "Done by",
   "accept": "Accept",
-  "propose": "Propose another time",
-  "decline": "Decline",
   "whatHappened": "What happened?",
   "oneLine": "One line is enough",
   "whenInsteadLabel": "When instead",
@@ -59,5 +56,8 @@
   "cantNote": "Your manager will see why, and it goes back to {name}.",
   "cantNoteNoFrom": "Your manager will see why, and it goes back to whoever gave it to you.",
   "dueBy": "Needed by {when}",
-  "teamCantByThen": "Can't by then"
+  "teamCantByThen": "Can't by then",
+  "startAt": "When you'll do it",
+  "heldFor": "Kept is holding {when} for it until you reply.",
+  "heldWhen": "At"
 }

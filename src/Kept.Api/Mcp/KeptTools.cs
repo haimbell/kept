@@ -88,11 +88,11 @@ public static class KeptTools
         Run(services, "waiting_for_me", McpCaller.ReadScope, false, (a, c) => a.WaitingAsync(c));
 
     [McpServerTool(Name = "reply_to_task", Title = "Accept, pick a time, or can't by then")]
-    [Description("Replies to a task someone gave the person: accept it at the time Kept holds, pick another time, or say they can't do it by then (a reason is required; it goes to their manager and the task back to whoever gave it).")]
+    [Description("Replies to a task someone gave the person: accept it at the time Kept holds for it, pick another time (it moves there), or say they can't do it by then (a reason is required; it goes to their manager and the task back to whoever gave it, freeing the time).")]
     public static Task<string> ReplyToTask(IServiceProvider services,
         [Description("The task: its id, or words from its title.")] string task,
         [Description("accept, pick_time or cant_by_then.")] string reply,
-        [Description("pick_time: by when, yyyy-MM-ddTHH:mm (local) or with an offset.")] string? when = null,
+        [Description("pick_time: when they will do it, yyyy-MM-ddTHH:mm (local) or with an offset. It must end before the task is needed.")] string? when = null,
         [Description("cant_by_then: why, in a line.")] string? reason = null) =>
         Run(services, "reply_to_task", McpCaller.WriteScope, true, (a, c) => a.ReplyAsync(c, task, reply, when, reason));
 

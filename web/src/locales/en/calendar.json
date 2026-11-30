@@ -9,7 +9,8 @@
     "recurring": "Recurring",
     "constant": "Constant",
     "free": "Free",
-    "shoulder": "Shoulder"
+    "shoulder": "Shoulder",
+    "tentative": "Waiting for your reply · time held"
   },
   "beOnTime": "Be on time",
   "internalLate": "Internal meeting · late is OK",
@@ -66,5 +67,6 @@
     "freePast": "This free time has passed.",
     "openCalendar": "Open in calendar",
     "shoulderNote": "Time a switch, prep or wrap-up really takes. Kept learns it from your days and doesn't plan work into it."
-  }
+  },
+  "waitingForYou": "waiting for you"
 }

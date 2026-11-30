@@ -6,7 +6,7 @@ import { useCalendarDrag, type DragColumn } from '../composables/useCalendarDrag
 import { columns, FREE_LABEL_PX, FREE_MIN_PX, MIN_BLOCK_PX, ONELINE_PX } from '../lib/calendarLayout'
 import type { DragMode } from '../lib/dragPlan'
 import { overlapWhat } from '../lib/overlaps'
-import { hourRange, sourceLabel, type CalendarItem, type CalendarVariant } from '../lib/planCalendar'
+import { hourRange, isTentative, sourceLabel, type CalendarItem, type CalendarVariant } from '../lib/planCalendar'
 import { formatMinutes, formatTime, minutesFrom } from '../lib/time'
 import SourceChip from './SourceChip.vue'
 
@@ -193,8 +193,9 @@ function due(item: CalendarItem): string | null {
   return at ? t('calendar.due', { time: time(at) }) : null
 }
 
-/** The one chip a one-line block keeps: due time, or "be on time" for a client meeting. */
+/** The one chip a one-line block keeps: "waiting for you" for held time, its due time, or "be on time" for a client meeting. */
 function keyChip(item: CalendarItem): { label: string; cls: string } | null {
+  if (isTentative(item)) return { label: t('calendar.waitingForYou'), cls: 'waiting' }
   const d = due(item)
   if (d) return { label: d, cls: 'due' }
   if (item.source.type === 'event' && item.source.event.audience === 'client') return { label: t('calendar.beOnTime'), cls: 'strict' }
@@ -204,6 +205,7 @@ function keyChip(item: CalendarItem): { label: string; cls: string } | null {
 /** What a one-line block leaves out (its subtitle, tags and sources), for the tooltip and screen readers. */
 function hidden(item: CalendarItem): string {
   const parts: string[] = []
+  if (isTentative(item) && due(item)) parts.push(due(item)!)
   const sub = subtitle(item)
   if (sub) parts.push(sub)
   if (item.source.type === 'block' && item.source.block.task) {
@@ -244,7 +246,7 @@ const plain = (item: CalendarItem) => item.variant === 'shoulder' || item.varian
         :type="selectable ? 'button' : undefined"
         role="listitem"
         class="blk"
-        :class="[p.item.variant, { overlapping: !!overlapNote(p.item), oneline: p.oneline || plain(p.item), bare: p.bare, tight: p.tight && !plain(p.item), col: p.cols > 1, selected: p.item.key === selectedKey, movable: !!drag && resizable(p.item), dragging: p.item.key === draggingKey }]"
+        :class="[p.item.variant, { overlapping: !!overlapNote(p.item), oneline: p.oneline || plain(p.item), bare: p.bare, tight: p.tight && !plain(p.item), col: p.cols > 1, tentative: isTentative(p.item), selected: p.item.key === selectedKey, movable: !!drag && resizable(p.item), dragging: p.item.key === draggingKey }]"
         :aria-pressed="selectable ? p.item.key === selectedKey : undefined"
         :style="{ insetBlockStart: `${p.top}px`, blockSize: `${p.height}px`, ...(p.cols > 1 ? { '--c': p.col, '--n': p.cols } : {}) }"
         :title="tooltip(p)"
@@ -263,7 +265,10 @@ const plain = (item: CalendarItem) => item.variant === 'shoulder' || item.varian
               <span class="t">{{ title(p.item) }}</span><span class="chip strict">{{ t('calendar.beOnTime') }}</span>
             </span>
             <span v-else class="t">{{ title(p.item) }}</span>
-            <span v-if="due(p.item)" class="chip due">{{ due(p.item) }}</span>
+            <span v-if="isTentative(p.item) || due(p.item)" class="chips">
+              <span v-if="isTentative(p.item)" class="chip waiting">{{ t('calendar.waitingForYou') }}</span>
+              <span v-if="due(p.item)" class="chip due">{{ due(p.item) }}</span>
+            </span>
             <span v-if="subtitle(p.item) && !plain(p.item)" class="s">{{ subtitle(p.item) }}</span>
             <span v-if="!compact && p.item.source.type === 'block' && p.item.source.block.task && p.height >= 64" class="chips">
               <span v-for="tag in p.item.source.block.task.tags" :key="tag" class="tg">{{ tag }}</span>
@@ -290,6 +295,7 @@ const plain = (item: CalendarItem) => item.variant === 'shoulder' || item.varian
     </div>
     <div v-if="legend && !compact" class="legend">
       <span v-for="v in legendItems" :key="v"><span class="sq" :class="v"></span>{{ t(`calendar.legend.${v}`) }}</span>
+      <span v-if="items.some(isTentative)"><span class="sq tentative"></span>{{ t('calendar.legend.tentative') }}</span>
       <slot name="legend" />
     </div>
   </div>

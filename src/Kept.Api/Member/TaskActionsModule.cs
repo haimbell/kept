@@ -35,7 +35,7 @@ public sealed record TaskPanelDto(
     int MinBlockMinutes, bool Splittable, string? Context, IReadOnlyList<SpanDto> Planned, WhyDto? Why, IReadOnlyList<HistoryDto> History,
     DateTimeOffset? StartedAt, bool Mine, bool CanEdit, bool RecapAvailable,
     Kept.Api.Tasks.Details.TaskClientDto? Client = null, IReadOnlyList<Kept.Api.Tasks.Details.TaskLinkDto>? Links = null,
-    IReadOnlyList<Kept.Api.Tasks.Details.TaskPersonDto>? People = null, bool DetailsAvailable = false);
+    IReadOnlyList<Kept.Api.Tasks.Details.TaskPersonDto>? People = null, bool DetailsAvailable = false, bool Waiting = false);
 
 public sealed record MoveRequest(DateTimeOffset Start, int? Minutes = null, string? ReasonCode = null, string? Note = null);
 
@@ -210,6 +210,8 @@ public sealed class TaskActionsModule : IEndpointModule
             item.EffortSeconds, item.ManagerEffortSeconds, item.HintEffortSeconds, item.EffectiveEffortSeconds,
             remaining > 0 ? remaining : (int)Math.Ceiling(item.EffectiveEffortSeconds / 60.0),
             item.MinBlockMinutes, item.Splittable, context, [.. blocks.Select(b => new SpanDto(b.Start, b.End))], why, history,
-            started, item.OwnerId == me.Id, me.CanEdit(item), recap);
+            started, item.OwnerId == me.Id, me.CanEdit(item), recap,
+            // Someone gave it to me and I haven't replied: the panel offers the reply, and its time is only held.
+            Waiting: item.OwnerId == me.Id && await Attention.AttentionItems.ToAccept(db, me).AnyAsync(i => i.Id == id, ct));
     }
 }

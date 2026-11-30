@@ -246,6 +246,7 @@ a:hover { color: var(--link-hover); }
 .chip.risk { background: var(--risk-bg); color: var(--risk-ink); }
 .chip.strict { background: var(--strict-bg); color: var(--strict-ink); }
 .chip.ok { background: var(--ok-bg); color: var(--ok-ink); }
+.chip.waiting { background: var(--accent-soft); color: var(--accent-ink); }
 .chip.err, .chip.danger { background: var(--danger-bg); color: var(--danger-ink); }
 .chip.accent { background: var(--accent-soft); color: var(--accent-ink); }
 .chip.key { background: var(--key-bg); color: var(--key-ink); }
@@ -300,6 +301,9 @@ button.blk { cursor: pointer; }
 .blk.deadline { background: var(--deadline-bg); border: 2px solid var(--deadline-line); }
 .blk.constant { background: var(--constant-bg); border: 1px dashed var(--constant-line); color: var(--constant-ink); }
 .blk.free { border: 1.5px dashed var(--free-line); color: var(--faint); background: transparent; }
+/* A task waiting for the person's reply: its time is held, tentatively, until they accept, pick a time or can't by then. */
+.blk.tentative { border-style: dashed; border-color: var(--accent-mid); }
+.blk.deadline.tentative { border-width: 2px; }
 .blk.off { background: repeating-linear-gradient(135deg, var(--off-a) 0 6px, var(--off-b) 6px 12px); border: 1px solid var(--line); color: var(--muted); }
 .blk.shoulder {
   background: repeating-linear-gradient(135deg, var(--shoulder-a) 0 3px, var(--shoulder-b) 3px 7px); border: 1px solid var(--shoulder-line);
@@ -327,6 +331,7 @@ button.blk { cursor: pointer; }
 .sq.focus, .sq.recurring { background: var(--focus-bg); border: 1px solid var(--focus-line); }
 .sq.constant { background: var(--constant-bg); border: 1px dashed var(--constant-line); }
 .sq.free { border: 1.5px dashed var(--free-line); }
+.sq.tentative { background: var(--focus-bg); border: 1.5px dashed var(--accent-mid); }
 .sq.shoulder { background: repeating-linear-gradient(135deg, var(--shoulder-a) 0 3px, var(--shoulder-b) 3px 7px); border: 1px solid var(--shoulder-line); }
 .sum { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; margin-block-end: 16px; padding-inline-start: 16px; }
 

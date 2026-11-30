@@ -27,10 +27,7 @@
   "theirEstimate": "ההערכה של {name}: {effort}.",
   "yourEstimate": "ההערכה שלך",
   "when": "מתי",
-  "byWhen": "לסיים עד",
   "accept": "אישור",
-  "propose": "להציע זמן אחר",
-  "decline": "דחייה",
   "whatHappened": "מה קרה?",
   "oneLine": "שורה אחת מספיקה",
   "whenInsteadLabel": "מתי במקום",
@@ -59,5 +56,8 @@
   "cantNote": "המנהל/ת שלך יראו את הסיבה, והמשימה תחזור אל {name}.",
   "cantNoteNoFrom": "המנהל/ת שלך יראו את הסיבה, והמשימה תחזור למי שנתן/ה אותה.",
   "dueBy": "נדרש עד {when}",
-  "teamCantByThen": "לא מספיק/ה עד אז"
+  "teamCantByThen": "לא מספיק/ה עד אז",
+  "startAt": "מתי תעשו את זה",
+  "heldFor": "Kept שומר לזה את {when} עד שתענו.",
+  "heldWhen": "ב"
 }

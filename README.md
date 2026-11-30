@@ -37,7 +37,7 @@ Also included:
 - **Morning message** when your working day starts: what changed since you last looked, or when your first block is.
 - **Check-ins** about your own planned blocks ("starting now?", "done?", "running over?") by web push or Slack DM; answering updates the plan.
 - **Needs you:** work to claim or accept and commitments at risk, in one strip on Today.
-- **Work someone gives you** waits for your reply (accept, pick a time, or can't by then with a reason), with one gentle, bundled reminder at a pace your manager sets; managers see what is still waiting. See [notifications](docs/notifications.md).
+- **Work someone gives you** waits for your reply (accept, pick a time, or can't by then with a reason), with one gentle, bundled reminder at a pace your manager sets; managers see what is still waiting. Until then its time is held, drawn dashed as "waiting for you". See [notifications](docs/notifications.md).
 - **Teams:** managers see their team's week and load against capacity targets; admins set response policies per client tier, starting from shipped templates.
 - **Optional AI** with your own key (Anthropic, OpenAI, Gemini, Grok, or any OpenAI-compatible endpoint such as Ollama) for triage, estimates and search, with per-feature metering and budgets.
 - **English and Hebrew**, with a full right-to-left layout. Installable as a PWA.
