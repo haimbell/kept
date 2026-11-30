@@ -5,9 +5,10 @@ export type Cadence = 'monthly' | 'weekly'
 export type RoutineState = 'proposed' | 'active' | 'paused' | 'stopped' | 'declined'
 export type CycleOutcome = 'open' | 'done' | 'doneLate' | 'overdue' | 'dropped'
 
-/** One cycle's task: due day ("yyyy-MM-dd") and how it went. */
+/** One cycle's task: the day it is really due ("yyyy-MM-dd", moved onto the owner's working days), the nominal day it is the cycle of, and how it went. */
 export interface RoutineCycle {
   due: string
+  cycle: string
   taskId: string
   outcome: CycleOutcome
   deadlineAt: string
@@ -31,7 +32,7 @@ export interface Routine {
   createdById: string
   /** Who set it up, when that is someone else (the owner's manager). */
   from: string | null
-  /** You set it up, so you may edit, pause and stop it. */
+  /** You may edit, pause and stop it: you set it up, you manage the owner, or you are an admin (never the owner of one given to them). */
   canChange: boolean
   nextDue: string | null
   nextAppears: string | null

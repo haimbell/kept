@@ -8,8 +8,8 @@ const routine = (over: Partial<Routine> = {}): Routine => ({
   ownerEffortMinutes: null, state: 'active', ownerId: 'u-michael', owner: 'Michael', createdById: 'u-dana', from: 'Dana', canChange: true,
   nextDue: '2027-01-03', nextAppears: '2026-12-31',
   cycles: [
-    { due: '2026-12-03', taskId: 't-2', outcome: 'done', deadlineAt: '2026-12-03T16:00:00Z', completedAt: '2026-12-02T10:00:00Z' },
-    { due: '2026-11-03', taskId: 't-1', outcome: 'doneLate', deadlineAt: '2026-11-03T16:00:00Z', completedAt: '2026-11-04T10:00:00Z' },
+    { due: '2026-12-03', cycle: '2026-12-03', taskId: 't-2', outcome: 'done', deadlineAt: '2026-12-03T16:00:00Z', completedAt: '2026-12-02T10:00:00Z' },
+    { due: '2026-11-03', cycle: '2026-11-03', taskId: 't-1', outcome: 'doneLate', deadlineAt: '2026-11-03T16:00:00Z', completedAt: '2026-11-04T10:00:00Z' },
   ],
   ...over,
 })
@@ -31,7 +31,7 @@ describe('RoutineList', () => {
 
     const mine = text(await render(RoutineList, { routines: [routine({ canChange: false })] }))
     expect(mine).toContain('From Dana')
-    expect(mine).toContain('Only Dana can change it.')
+    expect(mine).toContain('Only Dana or your manager can change it.')
     expect(mine).not.toContain('Pause')
   })
 

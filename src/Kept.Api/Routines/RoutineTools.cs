@@ -13,8 +13,8 @@ namespace Kept.Api.Routines;
 
 /// <summary>
 /// The routine tools: managers mostly set routines up by talking to their chatbot, so these are the main way in. Same
-/// rules as the web app (<see cref="RoutineService"/>): yourself or the people you manage, changed only by whoever set
-/// it up, accepted once by the person it is for. Answers say what was set up, when the first task appears and is due,
+/// rules as the web app (<see cref="RoutineService"/>): yourself or the people you manage, changed by whoever set it
+/// up, the person's managers or an admin, accepted once by the person it is for. Answers say what was set up, when the first task appears and is due,
 /// and who still has to accept it.
 /// </summary>
 [McpServerToolType]
@@ -30,7 +30,7 @@ public static class RoutineTools
     [Description("Sets up a routine: work that comes back every month or every week and is due on a set day, such as \"issue invoices to all clients by the 3rd of each month\" or \"send the pipeline report every Friday\". Each cycle Kept creates one task with that deadline and effort a few days before the due day, and plans it. Managers may set one up for someone they manage (person); that person accepts it once, then every cycle's task goes straight into their plan. For one-off work use add_task.")]
     public static Task<string> AddRoutine(IServiceProvider services,
         [Description("What to do each time, in the person's words (\"Issue invoices to all clients\").")] string title,
-        [Description("When each cycle is due: a day of the month for a monthly routine (1–31, \"3rd\", or \"last\"; days past a short month's end fall on its last day), or a weekday for a weekly one (\"friday\").")] string due_day,
+        [Description("When each cycle is due: a day of the month for a monthly routine (1–31, \"3rd\", or \"last\"; days past a short month's end fall on its last day), or a weekday for a weekly one (\"friday\"). A due day the person doesn't work moves to their next working day.")] string due_day,
         [Description("Effort for each cycle, in minutes.")] int effort_minutes,
         [Description("\"monthly\" or \"weekly\". Left out, a day number means monthly and a weekday weekly.")] string? cadence = null,
         [Description("How many days before the due day each cycle's task appears: 0–27 monthly (default 3), 0–6 weekly (default 1).")] int? lead_days = null,
@@ -45,7 +45,7 @@ public static class RoutineTools
         Run(services, "list_routines", McpCaller.ReadScope, false, (a, c) => a.ListAsync(c, person));
 
     [McpServerTool(Name = "update_routine", Title = "Change, pause or stop a routine")]
-    [Description("Changes a routine you set up: pause it, resume it, stop it, or edit its title, due day, lead days, effort or notes. Changes apply from the current cycle on. Only whoever set it up can change it; a routine your manager gave you can't be changed or stopped by you.")]
+    [Description("Changes a routine: pause it, resume it, stop it, or edit its title, due day, lead days, effort or notes. Changes apply from the current cycle on. Whoever set it up, the person's managers and admins can change it; a routine your manager gave you can't be changed or stopped by you.")]
     public static Task<string> UpdateRoutine(IServiceProvider services,
         [Description("The routine: its id, or words from its title.")] string routine,
         [Description("Optional: \"paused\", \"active\" (resume) or \"stopped\".")] string? status = null,
@@ -164,7 +164,7 @@ public sealed class RoutineAgent(KeptDbContext db, RoutineService routines, Agen
     {
         var t = c.Text;
         var r = await FindAsync(c, routine);
-        if (!RoutineService.CanChange(c.Me, r))
+        if (!await routines.CanChangeAsync(c.Me, r, default))
         {
             var creator = await db.Users.Where(u => u.Id == r.CreatedById).Select(u => u.DisplayName).FirstOrDefaultAsync();
             throw new McpException(creator is null || r.OwnerId != c.Me.Id ? t.T("routineNotYoursSelf", r.Title) : t.T("routineNotYours", creator, r.Title));

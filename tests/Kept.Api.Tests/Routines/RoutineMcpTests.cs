@@ -102,7 +102,7 @@ public sealed class RoutineMcpTests(KeptApiFactory factory) : IClassFixture<Kept
         Assert.Contains("Waiting for you to accept it.", mine);
         var (cantPause, cantPauseError) = await his.CallAsync("update_routine", new { routine = "invoices", status = "paused" });
         Assert.True(cantPauseError);
-        Assert.EndsWith("Only Dana can change \"Issue invoices to all clients\": they set it up for you.", cantPause);
+        Assert.EndsWith("Only Dana or your manager can change \"Issue invoices to all clients\": it was set up for you.", cantPause);
 
         var (accepted, acceptError) = await his.CallAsync("accept_routine", new { routine = "invoices", estimate_minutes = 150 });
         Assert.False(acceptError, accepted);
@@ -160,6 +160,22 @@ public sealed class RoutineMcpTests(KeptApiFactory factory) : IClassFixture<Kept
         var (listed, _) = await mcp.CallAsync("list_routines");
         Assert.StartsWith("2 routines:", listed);
         Assert.Contains("Due tomorrow: open.", listed);
+    }
+
+    [Fact]
+    public async Task Answers_give_the_day_a_cycle_is_really_due_on_the_persons_working_week()
+    {
+        // Monday 20 December 2027 in Jerusalem; the 31st is a Friday, off for a Sunday-to-Thursday week.
+        factory.Clock.Set(new DateTimeOffset(2027, 12, 20, 7, 0, 0, TimeSpan.Zero));
+        var (avi, _) = await factory.MemberAsync("avi.mcp-routine@example.com");
+        var week = new { days = new[] { "sunday", "monday", "tuesday", "wednesday", "thursday" }, start = "09:00", end = "17:00", timeZone = "Asia/Jerusalem", language = "en", recurring = Array.Empty<object>() };
+        (await avi.PutAsJsonAsync("/api/setup/week", week, Ct)).EnsureSuccessStatusCode();
+        await using var mcp = await factory.McpAsync(await avi.TokenAsync());
+
+        var (added, error) = await mcp.CallAsync("add_routine", new { title = "Close the month", due_day = "last", effort_minutes = 120 });
+        Assert.False(error, added);
+        // Due Sunday 2 January, the next working day; its task appears three days before that.
+        Assert.EndsWith("The first task appears Thursday 30 December, due Sunday 2 January.", added);
     }
 
     [Fact]

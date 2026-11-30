@@ -29,7 +29,7 @@
   "noneFor": "{name} has no routines yet.",
   "personHint": "Work that comes back every month or week, due on a set day. {name} accepts a routine from you once; then each cycle's task goes straight into their plan.",
   "mineHint": "Monthly or weekly work with a due day. Ask your chatbot or add one here.",
-  "onlyCreator": "Only {name} can change it.",
+  "onlyCreator": "Only {name} or your manager can change it.",
   "pause": "Pause",
   "resume": "Resume",
   "stop": "Stop",

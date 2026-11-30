@@ -18,12 +18,14 @@ describe('weekdayName and dueDate', () => {
 })
 
 describe('cycleChip', () => {
-  const cycle = (due: string, outcome: RoutineCycle['outcome']): RoutineCycle => ({ due, taskId: 't', outcome, deadlineAt: `${due}T16:00:00Z`, completedAt: null })
+  const cycle = (due: string, outcome: RoutineCycle['outcome']): RoutineCycle => ({ due, cycle: due, taskId: 't', outcome, deadlineAt: `${due}T16:00:00Z`, completedAt: null })
   it('shows the month of a monthly cycle and the day of a weekly one, coloured by how it went', () => {
     expect(cycleChip(cycle('2026-12-03', 'done'), false, 'en')).toEqual({ label: 'Dec', cls: 'ok' })
     expect(cycleChip(cycle('2026-11-03', 'doneLate'), false, 'en')).toEqual({ label: 'Nov', cls: 'warn' })
     expect(cycleChip(cycle('2026-12-04', 'overdue'), true, 'en-GB')).toEqual({ label: '4 Dec', cls: 'warn' })
     expect(cycleChip(cycle('2026-12-04', 'open'), true, 'en-GB').cls).toBe('')
+    // The 31st of December moved to Sunday 2 January is still December's cycle.
+    expect(cycleChip({ ...cycle('2028-01-02', 'done'), cycle: '2027-12-31' }, false, 'en').label).toBe('Dec')
   })
 })
 

@@ -22,11 +22,13 @@ public enum CycleOutcome
     Dropped = 4,
 }
 
-public sealed record RoutineCycleDto(DateOnly Due, Guid TaskId, CycleOutcome Outcome, DateTimeOffset DeadlineAt, DateTimeOffset? CompletedAt);
+/// <param name="Due">The day it is actually due (moved onto the owner's working days).</param>
+/// <param name="Cycle">The nominal due day it is the cycle of (the 31st, when that was a Friday off).</param>
+public sealed record RoutineCycleDto(DateOnly Due, DateOnly Cycle, Guid TaskId, CycleOutcome Outcome, DateTimeOffset DeadlineAt, DateTimeOffset? CompletedAt);
 
 /// <param name="From">Who set it up, when that is someone else (the owner's manager).</param>
-/// <param name="CanChange">The caller may edit, pause and stop it: whoever created it.</param>
-/// <param name="NextDue">The next cycle not yet done, while it runs or waits to be accepted.</param>
+/// <param name="CanChange">The caller may edit, pause and stop it (<see cref="RoutineService.CanChange"/>).</param>
+/// <param name="NextDue">The day the next cycle not yet done is actually due, while it runs or waits to be accepted.</param>
 /// <param name="Cycles">The latest cycles, newest first: whether this month's invoices went out.</param>
 public sealed record RoutineDto(Guid Id, string Title, string? Notes, Cadence Cadence, int? DayOfMonth, DayOfWeek? Weekday, int LeadDays,
     int EffortMinutes, int? OwnerEffortMinutes, RoutineState State, Guid OwnerId, string Owner, Guid CreatedById, string? From, bool CanChange,
@@ -35,7 +37,10 @@ public sealed record RoutineDto(Guid Id, string Title, string? Notes, Cadence Ca
 /// <summary>
 /// Routines (<see cref="Routine"/>): who may set one up and change it, and the cycles. Each cycle's task is made once
 /// (a unique index on routine and due day), on the day it appears in the owner's own time zone, by the routines job
-/// every few minutes and straight away when a routine is created or accepted inside its window. The task carries the
+/// every few minutes and straight away when a routine is created or accepted inside its window. A due day that isn't one
+/// of the owner's working days (their saved hours, else the company week) moves to their next working day, 17:00, and
+/// the task appears its lead days before that day; the cycle keeps its nominal day as its identity, so a move never
+/// duplicates or skips one. The task carries the
 /// routine's deadline and effort and an open commitment: the owner agreed to the routine once (or set it up
 /// themselves), so each cycle is planned, kept or missed with no further click.
 /// </summary>
@@ -102,8 +107,18 @@ public sealed class RoutineService(KeptDbContext db, PlanningService planning, T
     public async Task<bool> CanSetUpForAsync(Actor me, Guid ownerId, CancellationToken ct) =>
         ownerId == me.Id || (me.IsManager && await me.ManagedPeople(db).AnyAsync(id => id == ownerId, ct));
 
-    /// <summary>Only whoever created a routine edits, pauses or stops it; the person given one can't remove it.</summary>
-    public static bool CanChange(Actor me, Routine r) => r.CreatedById == me.Id;
+    /// <summary>
+    /// Who edits, pauses, resumes and stops a routine: whoever created it, the owner's managers (of a team they are in)
+    /// and admins. Never the owner of one someone else gave them: they accept or decline it, nothing more.
+    /// </summary>
+    public static bool CanChange(Actor me, Routine r, bool managesOwner) =>
+        !(r.OwnerId == me.Id && r.FromSomeoneElse) && (r.CreatedById == me.Id || me.IsAdmin || (me.IsManager && managesOwner));
+
+    public async Task<bool> CanChangeAsync(Actor me, Routine r, CancellationToken ct) =>
+        CanChange(me, r, me.IsManager && await me.ManagedPeople(db).AnyAsync(id => id == r.OwnerId, ct));
+
+    /// <summary>The owner's working days: their saved hours, else the company week.</summary>
+    public Task<List<DayOfWeek>> WorkDaysAsync(Guid ownerId, CancellationToken ct) => Templates.TemplateWriter.WorkDaysAsync(db, ownerId, ct);
 
     /// <summary>The routines the caller may see: their own, the ones they set up, and (managers) those of the people they manage.</summary>
     public IQueryable<Routine> Visible(Actor me)
@@ -156,11 +171,11 @@ public sealed class RoutineService(KeptDbContext db, PlanningService planning, T
                 current.EffortSeconds = routine.EffortMinutes * 60;
             }
 
-            var due = routine.NextDue(today);
-            if (timing && due != current.RoutineDue && !await db.WorkItems.AnyAsync(i => i.RoutineId == routine.Id && i.RoutineDue == due, ct))
+            var next = routine.NextCycle(today, await WorkDaysAsync(routine.OwnerId, ct));
+            if (timing && next.Cycle != current.RoutineDue && !await db.WorkItems.AnyAsync(i => i.RoutineId == routine.Id && i.RoutineDue == next.Cycle, ct))
             {
-                current.RoutineDue = due;
-                current.DeadlineAt = PlanningCalendar.At(due, Routine.DueTime, zone);
+                current.RoutineDue = next.Cycle;
+                current.DeadlineAt = PlanningCalendar.At(next.Due, Routine.DueTime, zone);
                 await db.Commitments.Where(c => c.WorkItemId == current.Id && c.State == CommitmentState.Open)
                     .ExecuteUpdateAsync(x => x.SetProperty(c => c.DueAt, current.DeadlineAt!.Value), ct);
             }
@@ -172,7 +187,7 @@ public sealed class RoutineService(KeptDbContext db, PlanningService planning, T
         await db.SaveChangesAsync(ct);
         if (current is not null)
         {
-            await MemberWork.ReplanAsync(planning, routine.OwnerId, ct, today, current.RoutineDue!.Value);
+            await MemberWork.ReplanAsync(planning, routine.OwnerId, ct, today, MemberWork.LocalDate(current.DeadlineAt!.Value, zone));
         }
 
         await CycleAsync(routine, ct);
@@ -243,30 +258,45 @@ public sealed class RoutineService(KeptDbContext db, PlanningService planning, T
     }
 
     /// <summary>
-    /// Makes the task of the cycle open today in the owner's zone, unless it exists, the routine isn't running, or the
-    /// cycle's due time has already passed (a cycle is never created late). Then replans the owner's week. Returns it, or null.
+    /// Makes the task of each cycle open today in the owner's zone, unless it exists, the routine isn't running, or the
+    /// cycle's due time has already passed (a cycle is never created late). Then replans the owner's week. Returns the
+    /// tasks made (usually none or one).
     /// </summary>
-    public async Task<WorkItem?> CycleAsync(Routine routine, CancellationToken ct)
+    public async Task<List<WorkItem>> CycleAsync(Routine routine, CancellationToken ct)
     {
+        var made = new List<WorkItem>();
         if (routine.State != RoutineState.Active)
         {
-            return null;
+            return made;
         }
 
         var zone = await ZoneAsync(routine.OwnerId, ct);
         var now = clock.GetUtcNow();
         var today = MemberWork.LocalDate(now, zone);
-        if (routine.OpenCycle(today) is not { } due || await db.WorkItems.AnyAsync(i => i.RoutineId == routine.Id && i.RoutineDue == due, ct))
+        foreach (var cycle in routine.OpenCycles(today, await WorkDaysAsync(routine.OwnerId, ct)))
         {
-            return null;
+            var deadline = PlanningCalendar.At(cycle.Due, Routine.DueTime, zone);
+            if (deadline <= now || await db.WorkItems.AnyAsync(i => i.RoutineId == routine.Id && i.RoutineDue == cycle.Cycle, ct))
+            {
+                continue;
+            }
+
+            if (await MakeAsync(routine, cycle, deadline, now, ct) is { } item)
+            {
+                made.Add(item);
+            }
         }
 
-        var deadline = PlanningCalendar.At(due, Routine.DueTime, zone);
-        if (deadline <= now)
+        if (made.Count > 0)
         {
-            return null;
+            await MemberWork.ReplanAsync(planning, routine.OwnerId, ct, [today, .. made.Select(i => MemberWork.LocalDate(i.DeadlineAt!.Value, zone))]);
         }
 
+        return made;
+    }
+
+    private async Task<WorkItem?> MakeAsync(Routine routine, RoutineCycle cycle, DateTimeOffset deadline, DateTimeOffset now, CancellationToken ct)
+    {
         var effort = (routine.OwnerEffortMinutes ?? routine.EffortMinutes) * 60;
         var item = new WorkItem
         {
@@ -284,7 +314,8 @@ public sealed class RoutineService(KeptDbContext db, PlanningService planning, T
             MinBlockMinutes = Math.Min(routine.EffortMinutes, 30),
             Splittable = routine.EffortMinutes > 60,
             RoutineId = routine.Id,
-            RoutineDue = due,
+            // The nominal day: which cycle this is, whatever day it moved to.
+            RoutineDue = cycle.Cycle,
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -292,7 +323,8 @@ public sealed class RoutineService(KeptDbContext db, PlanningService planning, T
         db.PlanEvents.Add(new PlanEvent
         {
             OrgId = routine.OrgId, WorkItemId = item.Id, UserId = routine.OwnerId, Kind = PlanEventKind.Created, At = now,
-            Reason = $"This cycle of the routine, due {due:yyyy-MM-dd}.",
+            Reason = cycle.Due == cycle.Cycle ? $"This cycle of the routine, due {cycle.Due:yyyy-MM-dd}."
+                : $"This cycle of the routine, due {cycle.Cycle:yyyy-MM-dd}, moved to the next working day, {cycle.Due:yyyy-MM-dd}.",
         });
         db.Commitments.Add(new Commitment
         {
@@ -302,6 +334,7 @@ public sealed class RoutineService(KeptDbContext db, PlanningService planning, T
         try
         {
             await db.SaveChangesAsync(ct);
+            return item;
         }
         catch (DbUpdateException e) when (e.InnerException is Npgsql.PostgresException { SqlState: "23505" })
         {
@@ -309,9 +342,6 @@ public sealed class RoutineService(KeptDbContext db, PlanningService planning, T
             db.ChangeTracker.Clear();
             return null;
         }
-
-        await MemberWork.ReplanAsync(planning, routine.OwnerId, ct, today, due);
-        return item;
     }
 
     public async Task<List<RoutineDto>> DtosAsync(Actor me, IReadOnlyList<Routine> routines, CancellationToken ct)
@@ -324,6 +354,14 @@ public sealed class RoutineService(KeptDbContext db, PlanningService planning, T
             .ToListAsync(ct);
         var now = clock.GetUtcNow();
         var orgZone = await OrgZoneAsync(me.OrgId, ct);
+        var owners = routines.Select(r => r.OwnerId).Distinct().ToList();
+        var workDays = new Dictionary<Guid, List<DayOfWeek>>();
+        foreach (var o in owners)
+        {
+            workDays[o] = await WorkDaysAsync(o, ct);
+        }
+
+        var managed = me.IsManager ? (await me.ManagedPeople(db).Where(id => owners.Contains(id)).ToListAsync(ct)).ToHashSet() : [];
 
         return [.. routines.Select(r =>
         {
@@ -337,25 +375,25 @@ public sealed class RoutineService(KeptDbContext db, PlanningService planning, T
                     WorkStatus.Dropped => CycleOutcome.Dropped,
                     _ => deadline < now ? CycleOutcome.Overdue : CycleOutcome.Open,
                 };
-                return new RoutineCycleDto(x.Due, x.Id, outcome, deadline, x.CompletedAt);
+                return new RoutineCycleDto(MemberWork.LocalDate(deadline, zone), x.Due, x.Id, outcome, deadline, x.CompletedAt);
             }).ToList();
 
-            DateOnly? next = null;
+            RoutineCycle? next = null;
             if (r.State is RoutineState.Active or RoutineState.Proposed or RoutineState.Paused)
             {
-                var due = r.NextDue(MemberWork.LocalDate(now, zone));
+                var cycle = r.NextCycle(MemberWork.LocalDate(now, zone), workDays[r.OwnerId]);
                 // Done early (or past its time today): the cycle after it is next.
-                if (cycles.Any(c => c.Due == due && c.Outcome is not CycleOutcome.Open) || PlanningCalendar.At(due, Routine.DueTime, zone) <= now)
+                if (cycles.Any(c => c.Cycle == cycle.Cycle && c.Outcome is not CycleOutcome.Open) || PlanningCalendar.At(cycle.Due, Routine.DueTime, zone) <= now)
                 {
-                    due = r.NextDue(due.AddDays(1));
+                    cycle = r.NextCycle(cycle.Due.AddDays(1), workDays[r.OwnerId]);
                 }
 
-                next = due;
+                next = cycle;
             }
 
             return new RoutineDto(r.Id, r.Title, r.Notes, r.Cadence, r.DayOfMonth, r.Weekday, r.LeadDays, r.EffortMinutes, r.OwnerEffortMinutes, r.State,
                 r.OwnerId, owner?.DisplayName ?? "", r.CreatedById, r.FromSomeoneElse ? people.GetValueOrDefault(r.CreatedById)?.DisplayName : null,
-                CanChange(me, r), next, next is { } n ? RoutineCycles.Appears(n, r.LeadDays) : null, cycles);
+                CanChange(me, r, managed.Contains(r.OwnerId)), next?.Due, next?.Appears(r.LeadDays), cycles);
         })];
     }
 

@@ -23,7 +23,7 @@ public sealed record AcceptRoutineRequest(int? EstimateMinutes = null);
 /// /api/routines: work that comes back monthly or weekly with a due day (<see cref="RoutineService"/>).
 /// GET lists your own; GET /api/people/{id}/routines a person's, for their manager. POST sets one up for yourself or
 /// for someone you manage; PUT edits, POST …/pause and …/resume pause it, DELETE stops it (kept, so past cycles keep
-/// their history), all only by whoever set it up. The person given one accepts it once (…/accept) or declines it (…/decline).
+/// their history), all by whoever set it up, the owner's managers or an admin, never the owner of one given to them. The person given one accepts it once (…/accept) or declines it (…/decline).
 /// </summary>
 public sealed class RoutinesModule : IEndpointModule
 {
@@ -84,7 +84,7 @@ public sealed class RoutinesModule : IEndpointModule
                 return Results.NotFound();
             }
 
-            if (!RoutineService.CanChange(me, routine))
+            if (!await routines.CanChangeAsync(me, routine, ct))
             {
                 return Results.Forbid();
             }
@@ -161,7 +161,7 @@ public sealed class RoutinesModule : IEndpointModule
             return Results.NotFound();
         }
 
-        if (!RoutineService.CanChange(me, routine))
+        if (!await routines.CanChangeAsync(me, routine, ct))
         {
             return Results.Forbid();
         }

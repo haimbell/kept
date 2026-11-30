@@ -104,30 +104,43 @@ public sealed class RoutineTests(KeptApiFactory factory) : IClassFixture<KeptApi
         return client;
     }
 
+    private static async Task WeekAsync(HttpClient client, string zone, params string[] days)
+    {
+        var week = new { days, start = "09:00", end = "17:00", timeZone = zone, language = "en", recurring = Array.Empty<object>() };
+        (await client.PutAsJsonAsync("/api/setup/week", week, Ct)).EnsureSuccessStatusCode();
+    }
+
+    private async Task<Routine> StoredAsync(Guid id)
+    {
+        Routine? routine = null;
+        await InOrgAsync(async (_, db) => routine = await db.Routines.AsNoTracking().SingleAsync(r => r.Id == id, Ct));
+        return routine!;
+    }
+
     private static Guid Id(JsonElement routine) => routine.GetProperty("id").GetGuid();
 
     [Fact]
     public async Task A_monthly_routine_makes_one_task_per_cycle_through_short_months()
     {
-        factory.Clock.Set(At(Malta, 2027, 1, 20, "10:00"));
+        factory.Clock.Set(At(Malta, 2028, 1, 20, "10:00"));
         var (ivy, ivyId) = await factory.MemberAsync("ivy.routine@example.com");
         var routine = await CreateAsync(ivy, new { title = "Close the month's books", cadence = "monthly", dayOfMonth = 31, leadDays = 2, effortMinutes = 90 });
         Assert.Equal("active", routine.GetProperty("state").GetString());
-        Assert.Equal("2027-01-31", routine.GetProperty("nextDue").GetString());
-        Assert.Equal("2027-01-29", routine.GetProperty("nextAppears").GetString());
+        Assert.Equal("2028-01-31", routine.GetProperty("nextDue").GetString());
+        Assert.Equal("2028-01-29", routine.GetProperty("nextAppears").GetString());
         Assert.Empty(await CyclesAsync(Id(routine)));
 
         // The task appears on the 29th in Malta, not a minute before.
-        factory.Clock.Set(At(Malta, 2027, 1, 28, "23:50"));
+        factory.Clock.Set(At(Malta, 2028, 1, 28, "23:50"));
         await TickAsync();
         Assert.Empty(await CyclesAsync(Id(routine)));
 
-        factory.Clock.Set(At(Malta, 2027, 1, 29, "00:05"));
+        factory.Clock.Set(At(Malta, 2028, 1, 29, "00:05"));
         await TickAsync();
         await TickAsync();
         var january = Assert.Single(await CyclesAsync(Id(routine)));
-        Assert.Equal(new DateOnly(2027, 1, 31), january.RoutineDue);
-        Assert.Equal(At(Malta, 2027, 1, 31, "17:00"), january.DeadlineAt);
+        Assert.Equal(new DateOnly(2028, 1, 31), january.RoutineDue);
+        Assert.Equal(At(Malta, 2028, 1, 31, "17:00"), january.DeadlineAt);
         Assert.Equal(TimeClass.DeadlineBound, january.TimeClass);
         Assert.Equal(90 * 60, january.EffortSeconds);
         Assert.Null(january.ManagerEffortSeconds);
@@ -138,28 +151,28 @@ public sealed class RoutineTests(KeptApiFactory factory) : IClassFixture<KeptApi
 
         // Done early: the next tick doesn't bring the same cycle back.
         (await ivy.PostAsJsonAsync($"/api/tasks/{january.Id}/status", new { status = "done" }, Ct)).EnsureSuccessStatusCode();
-        factory.Clock.Set(At(Malta, 2027, 1, 30, "09:00"));
+        factory.Clock.Set(At(Malta, 2028, 1, 30, "09:00"));
         await TickAsync();
         Assert.Single(await CyclesAsync(Id(routine)));
 
-        // February 2027 has 28 days: due the 28th, appearing the 26th.
-        factory.Clock.Set(At(Malta, 2027, 2, 25, "12:00"));
+        // February 2028 has 29 days: due the 29th (a Tuesday), appearing the 27th.
+        factory.Clock.Set(At(Malta, 2028, 2, 26, "12:00"));
         await TickAsync();
         Assert.Single(await CyclesAsync(Id(routine)));
-        factory.Clock.Set(At(Malta, 2027, 2, 26, "08:00"));
+        factory.Clock.Set(At(Malta, 2028, 2, 27, "08:00"));
         await TickAsync();
         await TickAsync();
         var cycles = await CyclesAsync(Id(routine));
-        Assert.Equal([new DateOnly(2027, 1, 31), new DateOnly(2027, 2, 28)], cycles.Select(c => c.RoutineDue!.Value));
+        Assert.Equal([new DateOnly(2028, 1, 31), new DateOnly(2028, 2, 29)], cycles.Select(c => c.RoutineDue!.Value));
 
         ivy = await SignInAsync("ivy.routine@example.com");
         var mine = await ivy.GetFromJsonAsync<JsonElement>("/api/routines", Ct);
         var shown = Assert.Single(mine.EnumerateArray());
         Assert.True(shown.GetProperty("canChange").GetBoolean());
         Assert.Equal(JsonValueKind.Null, shown.GetProperty("from").ValueKind);
-        Assert.Equal(["2027-02-28:open", "2027-01-31:done"],
+        Assert.Equal(["2028-02-29:open", "2028-01-31:done"],
             shown.GetProperty("cycles").EnumerateArray().Select(c => $"{c.GetProperty("due").GetString()}:{c.GetProperty("outcome").GetString()}"));
-        Assert.Equal("2027-02-28", shown.GetProperty("nextDue").GetString());
+        Assert.Equal("2028-02-29", shown.GetProperty("nextDue").GetString());
     }
 
     [Fact]
@@ -185,7 +198,8 @@ public sealed class RoutineTests(KeptApiFactory factory) : IClassFixture<KeptApi
         await TickAsync();
         Assert.Empty(await CyclesAsync(Id(late)));
         Assert.Empty(await CyclesAsync(his));
-        Assert.Equal("2027-04-10", late.GetProperty("nextDue").GetString());
+        // 10 April 2027 is a Saturday: due the Monday after.
+        Assert.Equal("2027-04-12", late.GetProperty("nextDue").GetString());
     }
 
     [Fact]
@@ -278,14 +292,125 @@ public sealed class RoutineTests(KeptApiFactory factory) : IClassFixture<KeptApi
     }
 
     [Fact]
+    public async Task The_owners_managers_and_admins_change_a_routine_but_not_the_owner_nor_another_teams_manager()
+    {
+        factory.Clock.Set(At(Malta, 2027, 6, 1, "09:00"));
+        var (gil, gilId) = await ManagerOnlyAsync("gil.routine@example.com");
+        var (hana, hanaId) = await ManagerOnlyAsync("hana.routine@example.com");
+        var (uri, uriId) = await ManagerOnlyAsync("uri.routine@example.com");
+        var (dor, dorId) = await factory.MemberAsync("dor.routine@example.com");
+        var (_, otherId) = await factory.MemberAsync("other.routine@example.com");
+        await TeamAsync("Ops (routines)", gilId, dorId);
+        await TeamAsync("Projects (routines)", hanaId, dorId);
+        await TeamAsync("Elsewhere (routines)", uriId, otherId);
+        var admin = await factory.ManagerAsync();
+
+        var routine = Id(await CreateAsync(gil, new { title = "Stock count", cadence = "monthly", dayOfMonth = 20, effortMinutes = 60, ownerId = dorId }));
+        var edit = new { title = "Stock count, both sites", cadence = "monthly", dayOfMonth = 21, effortMinutes = 90 };
+
+        // Hana manages another team Dor is in: she may change it, and sees she may.
+        Assert.True(Assert.Single((await hana.GetFromJsonAsync<JsonElement>($"/api/people/{dorId}/routines", Ct)).EnumerateArray()).GetProperty("canChange").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await hana.PutAsJsonAsync($"/api/routines/{routine}", edit, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await hana.PostAsync($"/api/routines/{routine}/pause", null, Ct)).StatusCode);
+        // An admin too.
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/routines/{routine}/resume", null, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync($"/api/routines/{routine}", edit with { effortMinutes = 120 }, Ct)).StatusCode);
+        // Uri manages a team Dor isn't in: Dor's routines aren't his to see.
+        Assert.Equal(HttpStatusCode.NotFound, (await uri.PutAsJsonAsync($"/api/routines/{routine}", edit, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await uri.PostAsync($"/api/routines/{routine}/pause", null, Ct)).StatusCode);
+        // Dor only answers it.
+        Assert.False(Assert.Single((await dor.GetFromJsonAsync<JsonElement>("/api/routines", Ct)).EnumerateArray()).GetProperty("canChange").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await dor.PutAsJsonAsync($"/api/routines/{routine}", edit, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await dor.PostAsync($"/api/routines/{routine}/pause", null, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await dor.DeleteAsync($"/api/routines/{routine}", Ct)).StatusCode);
+
+        // His own routine he changes himself.
+        var own = Id(await CreateAsync(dor, new { title = "Timesheet", cadence = "weekly", weekday = "friday", effortMinutes = 15 }));
+        Assert.Equal(HttpStatusCode.OK, (await dor.PostAsync($"/api/routines/{own}/pause", null, Ct)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await hana.DeleteAsync($"/api/routines/{routine}", Ct)).StatusCode);
+        var stored = await StoredAsync(routine);
+        Assert.Equal((RoutineState.Stopped, 120, 21), (stored.State, stored.EffortMinutes, stored.DayOfMonth!.Value));
+    }
+
+    [Fact]
+    public async Task A_due_day_off_the_owners_week_moves_to_their_next_working_day_and_stays_one_cycle()
+    {
+        // Saturday 4 December 2027: off for both weeks, so it moves to Sunday the 5th (Sunday to Thursday) or Monday the 6th.
+        factory.Clock.Set(At(Malta, 2027, 12, 1, "09:00"));
+        var (sunThu, sunThuId) = await factory.MemberAsync("sunthu.routine@example.com");
+        var (monFri, _) = await factory.MemberAsync("monfri.routine@example.com");
+        await WeekAsync(sunThu, Jerusalem, "sunday", "monday", "tuesday", "wednesday", "thursday");
+        await WeekAsync(monFri, Malta, "monday", "tuesday", "wednesday", "thursday", "friday");
+        var body = new { title = "Supplier statements", cadence = "monthly", dayOfMonth = 4, leadDays = 2, effortMinutes = 60 };
+        var early = Id(await CreateAsync(sunThu, body));
+        var late = Id(await CreateAsync(monFri, body));
+
+        // Lead days count back from the moved day: the 3rd (Sunday to Thursday), the 4th (Monday to Friday).
+        factory.Clock.Set(At(Jerusalem, 2027, 12, 2, "23:30"));
+        await TickAsync();
+        Assert.Empty(await CyclesAsync(early));
+        factory.Clock.Set(At(Jerusalem, 2027, 12, 3, "00:10"));
+        await TickAsync();
+        var hers = Assert.Single(await CyclesAsync(early));
+        Assert.Equal((new DateOnly(2027, 12, 4), At(Jerusalem, 2027, 12, 5, "17:00")), (hers.RoutineDue!.Value, hers.DeadlineAt!.Value));
+        Assert.Empty(await CyclesAsync(late));
+
+        factory.Clock.Set(At(Malta, 2027, 12, 4, "08:00"));
+        await TickAsync();
+        var his = Assert.Single(await CyclesAsync(late));
+        Assert.Equal((new DateOnly(2027, 12, 4), At(Malta, 2027, 12, 6, "17:00")), (his.RoutineDue!.Value, his.DeadlineAt!.Value));
+
+        // Past the nominal day, before the moved one: still the same cycle, still one task.
+        factory.Clock.Set(At(Malta, 2027, 12, 6, "09:00"));
+        await TickAsync();
+        Assert.Single(await CyclesAsync(early));
+        Assert.Single(await CyclesAsync(late));
+
+        // What people see is the day it is really due.
+        sunThu = await SignInAsync("sunthu.routine@example.com");
+        var shown = Assert.Single((await sunThu.GetFromJsonAsync<JsonElement>("/api/routines", Ct)).EnumerateArray());
+        var cycle = Assert.Single(shown.GetProperty("cycles").EnumerateArray());
+        Assert.Equal(("2027-12-05", "2027-12-04"), (cycle.GetProperty("due").GetString(), cycle.GetProperty("cycle").GetString()));
+        Assert.Equal(sunThuId, (await StoredAsync(early)).OwnerId);
+    }
+
+    [Fact]
+    public async Task A_month_end_moved_into_the_next_month_is_still_that_months_one_task()
+    {
+        // Friday 31 December 2027, off for a Sunday-to-Thursday week: due Sunday 2 January 2028.
+        factory.Clock.Set(At(Jerusalem, 2027, 12, 20, "09:00"));
+        var (tal, _) = await factory.MemberAsync("tal.routine@example.com");
+        await WeekAsync(tal, Jerusalem, "sunday", "monday", "tuesday", "wednesday", "thursday");
+        var created = await CreateAsync(tal, new { title = "Close the year", cadence = "monthly", dayOfMonth = 31, leadDays = 3, effortMinutes = 240 });
+        Assert.Equal(("2028-01-02", "2027-12-30"), (created.GetProperty("nextDue").GetString(), created.GetProperty("nextAppears").GetString()));
+        var routine = Id(created);
+
+        foreach (var (y, m, d) in new[] { (2027, 12, 30), (2027, 12, 31), (2028, 1, 1), (2028, 1, 2), (2028, 1, 3) })
+        {
+            factory.Clock.Set(At(Jerusalem, y, m, d, "08:00"));
+            await TickAsync();
+        }
+
+        var december = Assert.Single(await CyclesAsync(routine));
+        Assert.Equal((new DateOnly(2027, 12, 31), At(Jerusalem, 2028, 1, 2, "17:00")), (december.RoutineDue!.Value, december.DeadlineAt!.Value));
+
+        // January's cycle: Monday the 31st, a working day, appearing the 28th.
+        factory.Clock.Set(At(Jerusalem, 2028, 1, 28, "08:00"));
+        await TickAsync();
+        await TickAsync();
+        Assert.Equal([new DateOnly(2027, 12, 31), new DateOnly(2028, 1, 31)], (await CyclesAsync(routine)).Select(c => c.RoutineDue!.Value));
+    }
+
+    [Fact]
     public async Task The_person_accepts_a_managers_routine_once_and_each_cycle_then_goes_straight_into_their_plan()
     {
-        factory.Clock.Set(At(Malta, 2027, 7, 1, "09:00"));
+        factory.Clock.Set(At(Malta, 2027, 7, 2, "09:00"));
         var (dana, danaId) = await ManagerOnlyAsync("dana.routine@example.com");
         var (michael, michaelId) = await factory.MemberAsync("michael.routine@example.com");
         await TeamAsync("Finance (routines)", danaId, michaelId);
 
-        // Due the 3rd, appearing the 30th of June: already in its window, but nothing is made before he accepts.
+        // Due the 3rd, a Saturday, so Monday the 5th, appearing Friday the 2nd: in its window, but nothing is made before he accepts.
         var routine = Id(await CreateAsync(dana, new { title = "Issue invoices to all clients", cadence = "monthly", dayOfMonth = 3, leadDays = 3, effortMinutes = 180, ownerId = michaelId }));
         await TickAsync();
         Assert.Empty(await CyclesAsync(routine));
@@ -294,7 +419,7 @@ public sealed class RoutineTests(KeptApiFactory factory) : IClassFixture<KeptApi
         var waiting = Assert.Single(attention.GetProperty("routines").EnumerateArray());
         Assert.Equal("Issue invoices to all clients", waiting.GetProperty("title").GetString());
         Assert.Equal("dana.routine@example.com", waiting.GetProperty("from").GetString());
-        Assert.Equal("2027-07-03", waiting.GetProperty("nextDue").GetString());
+        Assert.Equal("2027-07-05", waiting.GetProperty("nextDue").GetString());
         Assert.Empty(attention.GetProperty("toAccept").EnumerateArray());
         var count = await michael.GetFromJsonAsync<JsonElement>("/api/attention/count", Ct);
         Assert.Equal((1, 1), (count.GetProperty("toAccept").GetInt32(), count.GetProperty("total").GetInt32()));

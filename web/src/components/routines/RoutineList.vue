@@ -7,8 +7,8 @@ import { cadenceLine, cycleChip, dueDate, leadLine } from '../../lib/routines'
 
 /**
  * Routines with how their latest cycles went (done, done late, overdue), so a manager sees at a glance whether this
- * month's invoices went out. Whoever set one up may pause, resume or stop it here; the person a manager gave it to
- * sees it but can't remove it. Used on the Person page (a manager's view of someone) and on your own week.
+ * month's invoices went out. Whoever set one up, the owner's managers and admins may pause, resume or stop it here;
+ * the person a manager gave it to sees it but can't remove it. Used on the Person page (a manager's view of someone) and on your own week.
  */
 const props = defineProps<{ routines: Routine[]; /** The person's name, on the Person page. */ personName?: string }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -46,7 +46,7 @@ async function act(r: Routine, action: 'pause' | 'resume' | 'stop') {
       <span class="s">{{ detail(r) }}<template v-if="r.from && !personName"> · {{ t('routines.from', { name: r.from }) }}</template></span>
       <div class="cycles">
         <span v-if="r.nextDue && r.state !== 'declined'" class="s next">{{ t('routines.nextDue', { date: dueDate(r.nextDue, locale) }) }}</span>
-        <span v-for="c in r.cycles" :key="c.due" class="chip" :class="cycleChip(c, r.cadence === 'weekly', locale).cls"
+        <span v-for="c in r.cycles" :key="c.cycle" class="chip" :class="cycleChip(c, r.cadence === 'weekly', locale).cls"
           :title="t('routines.cycle', { date: dueDate(c.due, locale), outcome: t(`routines.outcome.${c.outcome}`) })">
           {{ cycleChip(c, r.cadence === 'weekly', locale).label }} · {{ t(`routines.outcome.${c.outcome}`) }}
         </span>

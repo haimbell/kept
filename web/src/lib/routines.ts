@@ -33,9 +33,12 @@ export function dueDate(date: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
 }
 
-/** A cycle as a short chip: its month ("Dec") or day ("3 Dec") for a weekly one, and how it went. */
+/**
+ * A cycle as a short chip: the month it is the cycle of ("Dec", even when the 31st moved into January), or for a weekly
+ * one the day it was really due ("4 Dec"), and how it went.
+ */
 export function cycleChip(c: RoutineCycle, weekly: boolean, locale: string): { label: string; cls: '' | 'ok' | 'warn' } {
-  const label = new Intl.DateTimeFormat(locale, weekly ? { day: 'numeric', month: 'short', timeZone: 'UTC' } : { month: 'short', timeZone: 'UTC' }).format(new Date(`${c.due}T00:00:00Z`))
+  const label = new Intl.DateTimeFormat(locale, weekly ? { day: 'numeric', month: 'short', timeZone: 'UTC' } : { month: 'short', timeZone: 'UTC' }).format(new Date(`${weekly ? c.due : c.cycle}T00:00:00Z`))
   return { label, cls: c.outcome === 'done' ? 'ok' : c.outcome === 'doneLate' || c.outcome === 'overdue' ? 'warn' : '' }
 }
 
