@@ -7,7 +7,7 @@ import { ApiError } from '../../api/http'
 import { incomingApi, type SourcesStatus } from '../../api/incoming'
 import { mcpApi, type ConnectedClient, type McpInfo } from '../../api/mcp'
 import { appState, connectorAppsApi, type ConnectorAppInput, type ConnectorAppView } from '../../api/connectorApps'
-import { loc, sourcesApi, type ConnectionsResponse, type ConnectionUpdate, type ConnectOptions, type ProviderInfo, type TwentyInput } from '../../api/sources'
+import { loc, slackApi, sourcesApi, type SlackSettings, type ConnectionsResponse, type ConnectionUpdate, type ConnectOptions, type ProviderInfo, type TwentyInput } from '../../api/sources'
 import { sampleApi } from '../../api/sample'
 import type { Provider } from '../../api/incoming'
 import SampleBadge from '../../components/sample/SampleBadge.vue'
@@ -17,6 +17,7 @@ import Icon, { type IconName } from '../../components/Icon.vue'
 import AppTile from '../../components/sources/AppTile.vue'
 import ConnectorAppCard from '../../components/sources/ConnectorAppCard.vue'
 import SideDrawer from '../../components/sources/SideDrawer.vue'
+import SlackSettingsForm from '../../components/sources/SlackSettingsForm.vue'
 import SourcePanel from '../../components/sources/SourcePanel.vue'
 import TwentyForm from '../../components/sources/TwentyForm.vue'
 import { providerIcon, useProviders } from '../../composables/useProviders'
@@ -55,14 +56,16 @@ const manager = computed(() => isManager(currentUser.value))
 
 async function load() {
   now.value = new Date()
-  const [s, c, cl, info, a] = await Promise.all([
+  const [s, c, cl, info, a, slack] = await Promise.all([
     incomingApi.sourcesStatus().catch(() => null),
     sourcesApi.connections().catch(() => null),
     mcpApi.clients().catch(() => []),
     mcpApi.info().catch(() => null),
     admin.value ? connectorAppsApi.list().catch(() => []) : Promise.resolve([]),
+    admin.value ? slackApi.info().catch(() => null) : Promise.resolve(null),
     catalog.reload(),
   ])
+  slackSettings.value = slack?.settings ?? null
   status.value = s
   connections.value = c
   clients.value = cl
@@ -272,6 +275,21 @@ const saveTwenty = () =>
     }
   })
 
+// ---- Slack settings (admin): how long DMs and mentions wait, ignored channels, bots, reminders ----
+const slackSettings = ref<SlackSettings | null>(null)
+const slackErrors = ref<Record<string, string[]>>({})
+const saveSlack = (settings: SlackSettings) =>
+  act('slack-settings', async () => {
+    slackErrors.value = {}
+    try {
+      slackSettings.value = await slackApi.save(settings)
+      message.value = { text: t('slack.settings.saved'), bad: false }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 400) slackErrors.value = e.fieldErrors
+      else message.value = { text: t('slack.settings.failed'), bad: true }
+    }
+  })
+
 // ---- Connector apps (admin): the OAuth apps people connect through, set up here instead of env vars ----
 const appErrors = ref<Record<string, Record<string, string[]>>>({})
 // Plain object, not a ref: function refs run on every render, and writing reactive state there re-renders forever.
@@ -397,6 +415,10 @@ async function copy(text: string) {
             <ConnectorAppCard :ref="(el) => (appCards[currentRow!.info.app!] = el as InstanceType<typeof ConnectorAppCard> | null)" :app="appOf(currentRow.info.app)!"
               :used-by="usedBy(appOf(currentRow.info.app)!)" :busy="busy === `app:${currentRow.info.app}`" :errors="appErrors[currentRow.info.app]"
               @save="(input) => saveApp(appOf(currentRow!.info.app!)!, input)" @remove="removeApp(appOf(currentRow!.info.app!)!)" @check="checkApp(appOf(currentRow!.info.app!)!)" @copy="copy" />
+          </section>
+          <section v-if="currentRow.info.provider === 'slack' && slackSettings" class="block" data-testid="slack-settings">
+            <h3 class="ch">{{ t('slack.settings.title') }}</h3>
+            <SlackSettingsForm :settings="slackSettings" :busy="busy === 'slack-settings'" :errors="slackErrors" @save="saveSlack" />
           </section>
         </template>
       </SourcePanel>

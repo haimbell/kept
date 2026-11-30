@@ -12,7 +12,8 @@ namespace Kept.Api.Sources.Slack;
 /// <list type="bullet">
 /// <item>DMs and group DMs whose latest messages are from someone else, with no reply from the person after them (message awaiting reply),
 /// once they have waited the admin's wait (longer while unread); a bare "yes" or "thanks" after the person's own message is not one.</item>
-/// <item>@mentions of the person, or of a user group they are in, in channels they are in, with no reply from them in that thread after (mention).</item>
+/// <item>@mentions of the person, or of a user group they are in, in channels they are in, with no reply from them in that thread after (mention),
+/// after the same wait.</item>
 /// <item>Their own Slack reminders, due at the reminder's time (action item).</item>
 /// </list>
 /// When the person replies (or completes the reminder), the same signal comes back resolved in the source and Kept
@@ -71,6 +72,7 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
         private Dictionary<string, IncomingSignal> _known = [];
         private IReadOnlyList<string> _groups = [];
         private int _lookups;
+        private string? _heldMention;
 
         public List<Signal> Signals { get; } = [];
 
@@ -125,6 +127,12 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
                 foreach (var q in queries)
                 {
                     await SearchAsync($"{q} after:{after:yyyy-MM-dd}", oldest, ct);
+                }
+
+                // A mention inside its wait holds the watermark just before it, so the next search reads it again.
+                if (_heldMention is { } held && SlackTs.After(nextOldest, held))
+                {
+                    nextOldest = SlackTs.From(SlackTs.Time(held).AddMilliseconds(-1));
                 }
 
                 return cursor with { MentionsOldest = SlackTs.After(nextOldest, oldest) ? nextOldest : oldest };
@@ -189,6 +197,16 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
             if (await RepliedAfterAsync(match.ChannelId, threadTs, match.Ts, ct) is not null)
             {
                 // Already answered: nothing waits on the person.
+                return;
+            }
+
+            if (await StillWaitingAsync(match.ChannelId, match.Ts, match.Ts, ct))
+            {
+                if (_heldMention is null || SlackTs.After(_heldMention, match.Ts))
+                {
+                    _heldMention = match.Ts;
+                }
+
                 return;
             }
 
@@ -402,7 +420,7 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
                 return null;
             }
 
-            if (await StillWaitingAsync(dm, first, unanswered[^1].Ts, ct))
+            if (await StillWaitingAsync(dm.Id, first, unanswered[^1].Ts, ct))
             {
                 return first;
             }
@@ -431,10 +449,10 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
         }
 
         /// <summary>
-        /// Whether a new DM is still inside its wait: a person not in Slack yet gets the unread wait, one who read it the
-        /// read wait, counted from the first unanswered message. Slack is asked whether it was read only when that decides.
+        /// Whether a new DM or mention is still inside its wait: a person not in Slack yet gets the unread wait, one who read
+        /// it the read wait, counted from the first unanswered message. Slack is asked whether it was read only when that decides.
         /// </summary>
-        private async Task<bool> StillWaitingAsync(SlackConversation dm, string firstTs, string latestTs, CancellationToken ct)
+        private async Task<bool> StillWaitingAsync(string channel, string firstTs, string latestTs, CancellationToken ct)
         {
             var waited = pull.Now - SlackTs.Time(firstTs);
             var read = TimeSpan.FromMinutes(settings.ReadWaitMinutes);
@@ -452,7 +470,7 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
             bool seen;
             try
             {
-                seen = await Slack.LastReadAsync(Call, dm.Id, ct) is { } lastRead && !SlackTs.After(latestTs, lastRead);
+                seen = await Slack.LastReadAsync(Call, channel, ct) is { } lastRead && !SlackTs.After(latestTs, lastRead);
             }
             catch (SlackApiException)
             {

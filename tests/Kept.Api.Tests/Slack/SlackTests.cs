@@ -198,6 +198,25 @@ public sealed class SlackTests(KeptApiFactory factory) : IClassFixture<KeptApiFa
     }
 
     [Fact]
+    public async Task A_mention_waits_too_and_the_search_reads_it_again()
+    {
+        var (client, _, me) = await PersonAsync("avi");
+        var connectionId = await _host.ConnectedAsync(client, me);
+        await WaitsAsync(unread: 120, read: 15);
+        Slack.Channel("C0AVICH1", "ops", me, "U0TOM");
+        var ts = Slack.Post("C0AVICH1", "U0TOM", $"<@{me}> can you check the EKS upgrade plan", Now.AddMinutes(-20));
+
+        await _host.SyncAsync(client, connectionId);
+        Assert.Empty(await _host.IncomingAsync(client));
+        Assert.False(SlackTs.After((await CursorAsync(connectionId)).MentionsOldest!, ts));
+
+        factory.Clock.Set(Now.AddHours(2));
+        await _host.SyncAsync(client, connectionId);
+        Assert.Equal("mention", Assert.Single(await _host.IncomingAsync(client)).GetProperty("kind").GetString());
+        await WaitsAsync(unread: 0, read: 0);
+    }
+
+    [Fact]
     public async Task A_dm_answered_inside_its_wait_never_shows()
     {
         var (client, _, me) = await PersonAsync("roni");
