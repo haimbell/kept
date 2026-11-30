@@ -1,14 +1,14 @@
 /*
  * Kept's service worker: Web Push only. It shows what the server pushed, opens the right page on a click and posts a
- * check-in's answer (or a waiting task's Accept) from its buttons. It deliberately has no fetch handler and caches nothing: plans and tasks always
+ * check-in's answer (or a waiting task's or routine's Accept) from its buttons. It deliberately has no fetch handler and caches nothing: plans and tasks always
  * come fresh from the server.
  * Served from the root (no-cache, see Program.cs) so its scope is the whole app.
  */
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
 
-// The payload is JSON from NotificationService: { title, body, url, tag, type }, and for a check-in or a task waiting
-// for the person's reply also { token, actions: [{ action, title, open? }], answerPath? }. Text in it is data, shown as text.
+// The payload is JSON from NotificationService: { title, body, url, tag, type }, and for a check-in or a task or routine
+// waiting for the person's reply also { token, actions: [{ action, title, open? }], answerPath? }. Text in it is data, shown as text.
 self.addEventListener('push', (event) => {
   let data = {}
   try {
@@ -120,7 +120,7 @@ self.addEventListener('pushsubscriptionchange', (event) => {
 
 /** Where an answer is posted: one of Kept's own answer endpoints, the check-ins one unless the push names another. */
 function answerPath(path) {
-  return path === '/api/acceptance/answer' ? path : '/api/check-ins/answer'
+  return path === '/api/acceptance/answer' || path === '/api/routines/answer' ? path : '/api/check-ins/answer'
 }
 
 /** Only paths inside Kept are opened; anything else falls back to Today. */

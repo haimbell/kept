@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261130045329_AcceptanceReminders";
+    public override string LastMigrationId => "20261130064245_RoutineAcceptToken";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2867,6 +2867,15 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
+                b.Property<DateTimeOffset?>("AcceptTokenExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("accept_token_expires_at");
+
+                b.Property<string>("AcceptTokenHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("accept_token_hash");
+
                 b.Property<DateTimeOffset?>("AcceptedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("accepted_at");
@@ -2937,6 +2946,11 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id")
                     .HasName("pk_routines");
+
+                b.HasIndex("AcceptTokenHash")
+                    .IsUnique()
+                    .HasDatabaseName("ix_routines_accept_token_hash")
+                    .HasFilter("accept_token_hash IS NOT NULL");
 
                 b.HasIndex("CreatedById")
                     .HasDatabaseName("ix_routines_created_by_id");

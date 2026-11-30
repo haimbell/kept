@@ -241,5 +241,5 @@ public sealed class AcceptanceService(KeptDbContext db, PlanningService planning
         await db.ScheduledBlocks.AsNoTracking().Where(b => b.UserId == userId && b.WorkItemId == workItemId && b.End > now)
             .MaxAsync(b => (DateTimeOffset?)b.End, ct);
 
-    private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    internal static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }

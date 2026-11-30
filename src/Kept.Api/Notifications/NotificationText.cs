@@ -1,6 +1,7 @@
 using System.Globalization;
 using Kept.Core.Alerts;
 using Kept.Core.Notifications;
+using Kept.Core.Planning;
 
 namespace Kept.Api.Notifications;
 
@@ -49,6 +50,13 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
         ["missionDue"] = ("A mission to claim, due {0}", "משימה פתוחה לקחת, עד {0}"),
         ["accept"] = ("From {0}: accept it, pick a time, or say if you can't by then", "מאת {0}: לקבל, לבחור זמן, או לומר אם לא מספיקים עד אז"),
         ["acceptNoFrom"] = ("Given to you: accept it, pick a time, or say if you can't by then", "הועבר אליך: לקבל, לבחור זמן, או לומר אם לא מספיקים עד אז"),
+        ["routine"] = ("{0} gave you a routine: {1} · {2}", "שגרה מאת {0}: {1} · {2}"),
+        ["routineNoFrom"] = ("A routine for you: {0} · {1}", "שגרה בשבילך: {0} · {1}"),
+        ["monthlyBy"] = ("monthly by the {0}", "כל חודש עד ה-{0}"),
+        ["weeklyBy"] = ("weekly by {0}", "כל שבוע עד {0}"),
+        ["hours"] = ("{0} h", "{0} ש׳"),
+        ["minutes"] = ("{0} min", "{0} דק׳"),
+        ["hoursMinutes"] = ("{0} h {1} min", "{0} ש׳ {1} דק׳"),
         ["waitingMany"] = ("A few things are waiting for you", "כמה דברים מחכים לך"),
         ["waitingOne"] = ("Still waiting for you · {0}", "עדיין מחכה לך · {0}"),
         ["waitingFrom"] = ("From {0}, whenever you have a moment: accept, pick a time, or say if you can't by then", "מאת {0}, כשיש לך רגע: לקבל, לבחור זמן, או לומר אם לא מספיקים עד אז"),
@@ -101,6 +109,7 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
         ["r:later"] = ("✓ Moved to later", "✓ הוזז למאוחר יותר"),
         ["r:push"] = ("✓ {0} pushed to {1}", "✓ {0} נדחה ל-{1}"),
         ["r:accepted"] = ("✓ Accepted, by {0}", "✓ התקבל, עד {0}"),
+        ["r:routineAccepted"] = ("✓ Routine accepted", "✓ השגרה התקבלה"),
         ["r:couldNot"] = ("Couldn't do that from here — open Kept to choose.", "לא הצלחנו לעשות את זה מכאן — פתחו את Kept כדי לבחור."),
         ["r:used"] = ("Already answered.", "כבר נענה."),
         ["r:closed"] = ("No longer needed.", "כבר לא רלוונטי."),
@@ -122,6 +131,27 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
         var culture = CultureInfo.GetCultureInfo(He ? "he-IL" : "en-GB");
         return local.Date == today ? local.ToString("HH:mm", culture) : local.ToString("ddd HH:mm", culture);
     }
+
+    /// <summary>A routine someone gave the person, under its title: "Haim gave you a routine: monthly by the 3rd · 3 h".</summary>
+    public string RoutineLine(string? from, Cadence cadence, int? dayOfMonth, DayOfWeek? weekday, int effortMinutes)
+    {
+        var when = cadence == Cadence.Monthly
+            ? S("monthlyBy", He ? $"{dayOfMonth}" : Ordinal(dayOfMonth ?? 1))
+            : S("weeklyBy", CultureInfo.GetCultureInfo(He ? "he-IL" : "en-GB").DateTimeFormat.GetDayName(weekday ?? DayOfWeek.Monday));
+        var effort = effortMinutes < 60 ? S("minutes", effortMinutes)
+            : effortMinutes % 60 == 0 ? S("hours", effortMinutes / 60)
+            : S("hoursMinutes", effortMinutes / 60, effortMinutes % 60);
+        return from is { Length: > 0 } who ? S("routine", who, when, effort) : S("routineNoFrom", when, effort);
+    }
+
+    /// <summary>1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st, 22nd, 23rd … 31st.</summary>
+    private static string Ordinal(int n) => n % 100 is 11 or 12 or 13 ? $"{n}th" : (n % 10) switch
+    {
+        1 => $"{n}st",
+        2 => $"{n}nd",
+        3 => $"{n}rd",
+        _ => $"{n}th",
+    };
 
     /// <summary>The line under an Act now alert's title.</summary>
     public string AlertLine(AlertKind kind, DateTimeOffset? due, DateTimeOffset now) => kind switch
@@ -155,7 +185,8 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
             var body = rest == 0 ? first.Body : $"{first.Body} · {S("andMore", rest)}";
             // A lone Needs you replaces the previous one (a task to accept, the last reminder); each Act now stays on screen until handled.
             var tag = first.Type == NotificationType.ActNow ? $"kept-act-{first.Key}"
-                : first.Key.StartsWith("accept:", StringComparison.Ordinal) ? WaitingTag : "kept-needs";
+                : first.Key.StartsWith("accept:", StringComparison.Ordinal) ? WaitingTag
+                : first.Key.StartsWith("routine:", StringComparison.Ordinal) ? $"kept-{first.Key}" : "kept-needs";
             return new PushPayload(Clip($"{head} · {first.Title}", 120), Clip(body, 240), first.Url, tag, first.Type);
         }
 

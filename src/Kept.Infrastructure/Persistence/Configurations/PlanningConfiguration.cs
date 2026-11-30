@@ -123,6 +123,8 @@ internal sealed class RoutineConfiguration : IEntityTypeConfiguration<Routine>
         routine.Property(r => r.Notes).HasMaxLength(Routine.MaxNotesLength);
         routine.HasIndex(r => new { r.OrgId, r.OwnerId });
         routine.HasIndex(r => new { r.OrgId, r.State });
+        routine.Property(r => r.AcceptTokenHash).HasMaxLength(64);
+        routine.HasIndex(r => r.AcceptTokenHash).IsUnique().HasFilter("accept_token_hash IS NOT NULL");
         routine.User(r => r.OwnerId);
         routine.User(r => r.CreatedById, DeleteBehavior.Restrict);
         routine.Ignore(r => r.FromSomeoneElse);
