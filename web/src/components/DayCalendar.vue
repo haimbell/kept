@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Span } from '../api/plan'
 import { useCalendarDrag, type DragColumn } from '../composables/useCalendarDrag'
-import { columns, FREE_LABEL_PX, FREE_MIN_PX, MIN_BLOCK_PX, ONELINE_PX } from '../lib/calendarLayout'
+import { columns, FREE_LABEL_PX, FREE_MIN_PX, MIN_BLOCK_PX, NARROW_PX, ONELINE_PX, stack } from '../lib/calendarLayout'
 import type { DragMode } from '../lib/dragPlan'
 import { overlapWhat } from '../lib/overlaps'
 import { hourRange, isTentative, sourceLabel, type CalendarItem, type CalendarVariant } from '../lib/planCalendar'
@@ -67,6 +67,16 @@ const { t, locale } = useI18n()
 
 const hours = computed<[number, number]>(() => props.range ?? hourRange(props.dayStart, [...props.workingHours, ...props.items]))
 const pxPerMinute = computed(() => props.hourHeight / 60)
+const grid = ref<HTMLElement | null>(null)
+/** Whether the column is narrower than NARROW_PX, measured once mounted (rendered on the server, it's wide). */
+const narrow = ref(false)
+let resize: ResizeObserver | undefined
+onMounted(() => {
+  if (!grid.value || typeof ResizeObserver === 'undefined') return
+  resize = new ResizeObserver(([e]) => (narrow.value = !!e && e.contentRect.width < NARROW_PX))
+  resize.observe(grid.value)
+})
+onBeforeUnmount(() => resize?.disconnect())
 const height = computed(() => (hours.value[1] - hours.value[0]) * props.hourHeight)
 const gridHours = computed(() => Array.from({ length: hours.value[1] - hours.value[0] + 1 }, (_, i) => hours.value[0] + i))
 
@@ -75,7 +85,8 @@ function top(instant: string) {
 }
 
 // Free slots sit behind everything and shoulders are thin strips: neither gets a column. Every other block is drawn at
-// least MIN_BLOCK_PX tall so its title is legible, and blocks that then overlap on screen go side by side.
+// least MIN_BLOCK_PX tall so its title is legible, and blocks that then overlap on screen go side by side; in a narrow
+// column (a phone's week) a short block stops where the next one starts instead, so both keep the full width.
 const laidOut = (item: CalendarItem) => item.variant !== 'free' && item.variant !== 'shoulder'
 const positioned = computed(() => {
   const drawn = props.items
@@ -84,10 +95,11 @@ const positioned = computed(() => {
       const start = Math.max(0, top(item.start))
       const end = Math.min(height.value, top(item.end))
       const min = item.variant === 'shoulder' ? 6 : item.variant === 'free' ? 0 : MIN_BLOCK_PX
-      const h = Math.max(min, end - start - 2)
-      return { item, top: start + 1, height: h, oneline: h < ONELINE_PX, tight: h < 28, bare: false, col: 0, cols: 1 }
+      return { item, top: start + 1, height: Math.max(min, end - start - 2), end: end - 1, oneline: false, tight: false, bare: false, col: 0, cols: 1 }
     })
   const boxed = drawn.filter((p) => laidOut(p.item))
+  if (narrow.value) stack(boxed.map((p) => ({ top: p.top, bottom: p.top + p.height, end: p.end }))).forEach((b, i) => (boxed[i]!.height = b.bottom - b.top))
+  for (const p of drawn) Object.assign(p, { oneline: p.height < ONELINE_PX, tight: p.height < 28 })
   columns(boxed.map((p) => ({ top: p.top, bottom: p.top + p.height }))).forEach((c, i) => Object.assign(boxed[i]!, c))
   // A free slot gives way to the blocks drawn over it (a short block is drawn taller than its time): it keeps the room
   // left between them, drops its label when that can't hold a line, and isn't drawn when almost nothing is left.
@@ -109,7 +121,6 @@ const positioned = computed(() => {
 
 // ---- Drag to move and resize (the page's controller does the work; this column registers and draws the ghost) ----
 const drag = props.editable ? useCalendarDrag() : null
-const grid = ref<HTMLElement | null>(null)
 const column: DragColumn = {
   get dayStart() { return props.dayStart },
   rect: () => grid.value?.getBoundingClientRect() ?? { left: 0, right: 0, top: 0 },
