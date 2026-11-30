@@ -109,6 +109,9 @@ async fn connect_server(app: AppHandle, address: String) -> Result<String, Strin
             hello.status().as_u16()
         ));
     }
+    // Where the server actually is: http://kept.example.com usually redirects to https://. Kept's pages load from
+    // there, and the app only pairs with pages of the saved origin, so save that one.
+    let origin = config::origin_of(hello.url());
     match hello.json::<Hello>().await {
         Ok(h) if h.app == "kept" && h.desktop >= 1 => {}
         _ => return Err(format!("{origin} isn't a Kept server.")),
