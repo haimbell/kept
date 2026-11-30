@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129182554_MustChangePassword";
+    public override string LastMigrationId => "20261130032234_Routines";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2684,6 +2684,106 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Kept.Core.Planning.Routine", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset?>("AcceptedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("accepted_at");
+
+                b.Property<string>("Cadence")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("cadence");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid>("CreatedById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by_id");
+
+                b.Property<int?>("DayOfMonth")
+                    .HasColumnType("integer")
+                    .HasColumnName("day_of_month");
+
+                b.Property<int>("EffortMinutes")
+                    .HasColumnType("integer")
+                    .HasColumnName("effort_minutes");
+
+                b.Property<int>("LeadDays")
+                    .HasColumnType("integer")
+                    .HasColumnName("lead_days");
+
+                b.Property<string>("Notes")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("notes");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<int?>("OwnerEffortMinutes")
+                    .HasColumnType("integer")
+                    .HasColumnName("owner_effort_minutes");
+
+                b.Property<Guid>("OwnerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("owner_id");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("state");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("title");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("Weekday")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("weekday");
+
+                b.HasKey("Id")
+                    .HasName("pk_routines");
+
+                b.HasIndex("CreatedById")
+                    .HasDatabaseName("ix_routines_created_by_id");
+
+                b.HasIndex("OwnerId")
+                    .HasDatabaseName("ix_routines_owner_id");
+
+                b.HasIndex("OrgId", "OwnerId")
+                    .HasDatabaseName("ix_routines_org_id_owner_id");
+
+                b.HasIndex("OrgId", "State")
+                    .HasDatabaseName("ix_routines_org_id_state");
+
+                b.ToTable("routines", t =>
+                    {
+                        t.HasCheckConstraint("ck_routines_due", "(cadence = 'Monthly' AND day_of_month BETWEEN 1 AND 31) OR (cadence = 'Weekly' AND weekday IS NOT NULL)");
+
+                        t.HasCheckConstraint("ck_routines_effort", "effort_minutes BETWEEN 1 AND 10080");
+
+                        t.HasCheckConstraint("ck_routines_lead", "lead_days BETWEEN 0 AND 27");
+                    });
+            });
+
         modelBuilder.Entity("Kept.Core.Planning.ScheduledBlock", b =>
             {
                 b.Property<Guid>("Id")
@@ -2949,6 +3049,14 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("recurring_work_id");
 
+                b.Property<DateOnly?>("RoutineDue")
+                    .HasColumnType("date")
+                    .HasColumnName("routine_due");
+
+                b.Property<Guid?>("RoutineId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("routine_id");
+
                 b.Property<string>("SourceUrl")
                     .HasMaxLength(2000)
                     .HasColumnType("character varying(2000)")
@@ -3016,6 +3124,11 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("TriggerEventId")
                     .HasDatabaseName("ix_work_items_trigger_event_id");
+
+                b.HasIndex("RoutineId", "RoutineDue")
+                    .IsUnique()
+                    .HasDatabaseName("ix_work_items_routine_id_routine_due")
+                    .HasFilter("routine_id IS NOT NULL");
 
                 b.HasIndex("OrgId", "OwnerId", "Status")
                     .HasDatabaseName("ix_work_items_org_id_owner_id_status");
@@ -4821,6 +4934,30 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_recurring_work_asp_net_users_owner_id");
             });
 
+        modelBuilder.Entity("Kept.Core.Planning.Routine", b =>
+            {
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("CreatedById")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_routines_asp_net_users_created_by_id");
+
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_routines_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("OwnerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_routines_asp_net_users_owner_id");
+            });
+
         modelBuilder.Entity("Kept.Core.Planning.ScheduledBlock", b =>
             {
                 b.HasOne("Kept.Core.Organisations.Organisation", null)
@@ -4948,6 +5085,12 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("RecurringWorkId")
                     .OnDelete(DeleteBehavior.SetNull)
                     .HasConstraintName("fk_work_items_recurring_work_recurring_work_id");
+
+                b.HasOne("Kept.Core.Planning.Routine", null)
+                    .WithMany()
+                    .HasForeignKey("RoutineId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_work_items_routines_routine_id");
 
                 b.HasOne("Kept.Core.Policies.TriggerEvent", null)
                     .WithMany()

@@ -53,6 +53,7 @@
     "verb": {
       "unassigned": "Claim",
       "toAccept": "Accept",
+      "routine": "Accept",
       "missed": "Reschedule",
       "team": "Review"
     },

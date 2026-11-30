@@ -168,7 +168,7 @@ public sealed class TaskActionsModule : IEndpointModule
             sources.Add(new SourceDto(TriggerSources.ChipKind(trigger.Source), trigger.Summary, trigger.Url));
         }
 
-        if (item.RecurringWorkId is not null)
+        if (item.RecurringWorkId is not null || item.RoutineId is not null)
         {
             sources.Add(new SourceDto("recurring", null, null));
         }

@@ -29,7 +29,7 @@ public static class KeptTools
         Run(services, "am_i_overloaded", McpCaller.ReadScope, false, (a, c) => a.OverloadAsync(c));
 
     [McpServerTool(Name = "add_task", Title = "Add work", Destructive = false)]
-    [Description("Adds a task; Kept's scheduler places it in working time and the answer says where and what moved. Managers may add it for someone in their org.")]
+    [Description("Adds a one-off task; Kept's scheduler places it in working time and the answer says where and what moved. Managers may add it for someone in their org. For work that comes back every month or week with a due day, use add_routine.")]
     public static Task<string> AddTask(IServiceProvider services,
         [Description("What to do, in the person's words.")] string title,
         [Description("Effort in minutes (the total working time).")] int effort_minutes,

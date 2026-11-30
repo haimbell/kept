@@ -203,7 +203,7 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
             sources.Add(new SourceDto(TriggerSources.ChipKind(e.Source), e.Summary, e.Url));
         }
 
-        if (t.RecurringWorkId is not null)
+        if (t.RecurringWorkId is not null || t.RoutineId is not null)
         {
             sources.Add(new SourceDto("recurring", null, null));
         }
