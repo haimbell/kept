@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DayView } from '../api/plan'
+import { allDayEvent } from '../test/fixtures'
 import { dayItems, hourRange, sourceLabel } from './planCalendar'
 
 const day: DayView = {
@@ -9,8 +10,8 @@ const day: DayView = {
   dayEnd: '2026-12-03T22:00:00Z',
   workingHours: [{ start: '2026-12-03T07:00:00Z', end: '2026-12-03T15:00:00Z' }],
   events: [
-    { id: 'e1', title: 'Client call', start: '2026-12-03T11:00:00Z', end: '2026-12-03T12:00:00Z', allDay: false, kind: 'meeting', fixed: true, audience: 'client', lateness: 'beOnTime', url: null },
-    { id: 'e2', title: 'Standup', start: '2026-12-03T07:00:00Z', end: '2026-12-03T07:30:00Z', allDay: false, kind: 'meeting', fixed: true, audience: 'internal', lateness: 'lateIsOk', url: null },
+    { id: 'e1', title: 'Client call', start: '2026-12-03T11:00:00Z', end: '2026-12-03T12:00:00Z', allDay: false, kind: 'meeting', fixed: true, audience: 'client', lateness: 'beOnTime', url: null, blocksOverride: null },
+    { id: 'e2', title: 'Standup', start: '2026-12-03T07:00:00Z', end: '2026-12-03T07:30:00Z', allDay: false, kind: 'meeting', fixed: true, audience: 'internal', lateness: 'lateIsOk', url: null, blocksOverride: null },
   ],
   blocks: [
     { id: 'b1', start: '2026-12-03T07:40:00Z', end: '2026-12-03T09:30:00Z', blockType: 'focus', pinned: false, part: 1, partCount: 2, task: null, recurring: null },
@@ -35,6 +36,11 @@ describe('dayItems', () => {
   it('shows shoulders only in actual time', () => {
     expect(dayItems(day).some((i) => i.variant === 'shoulder')).toBe(false)
     expect(dayItems(day, { shoulders: true }).filter((i) => i.variant === 'shoulder')).toHaveLength(2)
+  })
+
+  it('keeps all-day events off the hour grid', () => {
+    const withAllDay: DayView = { ...day, events: [...day.events, allDayEvent({ start: '2026-12-02T22:00:00Z', end: '2026-12-03T22:00:00Z' })] }
+    expect(dayItems(withAllDay).map((i) => i.variant)).toEqual(dayItems(day).map((i) => i.variant))
   })
 
   it('can leave free time out', () => {

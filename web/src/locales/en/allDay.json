@@ -1,0 +1,10 @@
+{
+  "label": "All day",
+  "blocks": "Blocks the day",
+  "doesntBlock": "Doesn't block",
+  "blockMyDay": "Blocks my day",
+  "dontBlock": "Doesn't block",
+  "useCalendar": "Use my calendar's setting",
+  "menuLabel": "Does {title} block your day?",
+  "failed": "Couldn't change that. Try again."
+}

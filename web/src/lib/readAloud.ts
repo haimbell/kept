@@ -1,4 +1,5 @@
 import type { DayView } from '../api/plan'
+import { allDayEvents, blocksDay } from './allDay'
 import { formatMinutes, formatTime } from './time'
 
 type Translate = (key: string, values: Record<string, unknown>, plural: number) => string
@@ -24,8 +25,9 @@ export function daySpeech(day: DayView, t: Translate, locale: string, now: strin
   ].sort((a, b) => a.at - b.at)
 
   const intro = lines.length === 0 ? t('today.speech.empty', {}, 1) : t('today.speech.intro', { count: lines.length }, lines.length)
+  const allDay = allDayEvents(day).map((e) => t(blocksDay(e) ? 'today.speech.offAllDay' : 'today.speech.allDay', { title: e.title }, 1))
   const free = day.summary.freeMinutes > 0 ? t('today.speech.free', { duration: formatMinutes(day.summary.freeMinutes, locale) }, 1) : ''
-  return [intro, ...lines.map((l) => l.text), free].filter(Boolean).join(' ')
+  return [intro, ...allDay, ...lines.map((l) => l.text), free].filter(Boolean).join(' ')
 }
 
 const speechLocales: Record<string, string> = { en: 'en-US', he: 'he-IL' }

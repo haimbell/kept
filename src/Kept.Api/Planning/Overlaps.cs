@@ -20,7 +20,7 @@ public static class Overlaps
     {
         var at = new Interval(start, end);
         bool Hits(DateTimeOffset s, DateTimeOffset e) => s < at.End && e > at.Start;
-        var result = inputs.Events.Where(e => Hits(e.Start, e.End)).OrderBy(e => e.Start)
+        var result = inputs.Events.Where(e => e.Kind != CalendarEventKind.Note && Hits(e.Start, e.End)).OrderBy(e => e.Start)
             .Select(e => new OverlapDto(Kind(e.Kind), e.Id, e.Title, e.Start, e.End)).ToList();
 
         foreach (var b in pinned.Where(b => b.Id is { } id && id != except && Hits(b.Start, b.End)).OrderBy(b => b.Start))

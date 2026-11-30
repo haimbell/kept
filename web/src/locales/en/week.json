@@ -9,6 +9,7 @@
   "today": "{day} · today",
   "ofAvailable": "{planned} of {available} planned",
   "outFrom": "out from {time}",
+  "offAllDay": "Off: {title}",
   "tight": "tight",
   "fixed": "Fixed",
   "nothingPlanned": "Nothing planned · no reason needed",

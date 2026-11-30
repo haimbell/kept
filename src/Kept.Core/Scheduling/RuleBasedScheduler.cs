@@ -182,12 +182,12 @@ public sealed class RuleBasedScheduler : IScheduler
 
         private void AddEvents()
         {
-            foreach (var e in _r.Events.Where(e => e.End > _r.WindowStart && e.Start < _r.WindowEnd).OrderBy(e => e.Start).ThenBy(e => e.Id))
+            foreach (var e in _r.Events.Where(e => e.Kind != CalendarEventKind.Note && e.End > _r.WindowStart && e.Start < _r.WindowEnd).OrderBy(e => e.Start).ThenBy(e => e.Id))
             {
                 _items.Add(new Item(e.Kind == CalendarEventKind.Meeting ? K.Meeting : K.Off, e.At) { EventId = e.Id, Audience = e.Audience });
             }
 
-            var busy = _r.Events.Select(e => e.At).ToList();
+            var busy = _r.Events.Where(e => e.Kind != CalendarEventKind.Note).Select(e => e.At).ToList();
             foreach (var e in _r.Events.Where(e => e.Kind == CalendarEventKind.Meeting && e.End > _r.WindowStart && e.Start < _r.WindowEnd))
             {
                 var (prep, wrap) = ShouldersOf(e.Audience);
