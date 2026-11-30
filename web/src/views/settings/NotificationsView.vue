@@ -7,11 +7,13 @@ import { currentEnvironment, pushBlock } from '../../lib/push'
 import { checkPush, subscribeThisBrowser } from '../../composables/usePushGate'
 import { currentUser } from '../../session'
 import { desktopEndpoint, keptDesktop } from '../../lib/desktop'
+import OwnReminderLevel from '../../components/settings/OwnReminderLevel.vue'
 
 /**
  * Notifications (My settings): Web Push to this phone or computer. Turning it on asks the browser's permission only
  * on that click. Then: which kinds to send (Act now, Needs you, the morning message, check-ins), where they go (push,
- * a Slack DM from the Kept bot, or both, with what Slack still needs), the devices that get them with Remove, and a test
+ * a Slack DM from the Kept bot, or both, with what Slack still needs), the person's own reminder level for tasks someone
+ * gives them (read-only: their manager sets it; not shown in a solo workspace), the devices that get them with Remove, and a test
  * push. Pushes wait outside the person's working hours. Where push can't work (no HTTPS, an iPhone outside the Home
  * Screen app, an old iOS) the page says what to do instead.
  */
@@ -202,6 +204,10 @@ const slack = computed(() => (info.value ? slackNote(info.value.slack) : null))
           <RouterLink v-if="slack === 'notConnected'" :to="{ name: 'settings-connections' }">{{ t('settings.connections') }}</RouterLink>
         </span>
       </div>
+    </section>
+
+    <section v-if="currentUser?.org.mode !== 'solo'" class="card mine" aria-labelledby="own-level-h">
+      <OwnReminderLevel :level="info.reminders" />
     </section>
 
     <section class="card mine" aria-labelledby="devices-h">

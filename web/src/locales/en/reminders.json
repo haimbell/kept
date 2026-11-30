@@ -1,7 +1,7 @@
 {
   "title": "Reminders for work someone gives",
   "lead": "When someone gives a person a task, the person replies: accept it, pick a time, or say they can't by then and why. Until they do, Kept reminds them.",
-  "howItWorks": "Reminders are one gentle, bundled push (\"A few things are waiting for you\"), only in working hours and never on leave; each replaces the last. Urgent work keeps using Act now. Managers pick each person's level on their page and see on Team what is waiting; the person never sees their level.",
+  "howItWorks": "Reminders are one gentle, bundled push (\"A few things are waiting for you\"), only in working hours and never on leave; each replaces the last. Urgent work keeps using Act now. Managers pick each person's level on their page and see on Team what is waiting; the person sees their own level in My settings, read-only.",
   "loadFailed": "Couldn't load the reminder levels.",
   "tableLabel": "Reminder levels",
   "level": "Level",

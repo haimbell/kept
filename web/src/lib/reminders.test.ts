@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { levelName, levelSummary, splitInterval, toMinutes, waitedFor } from './reminders'
+import { levelName, levelSummary, ownLevelLines, splitInterval, toMinutes, waitedFor } from './reminders'
 
 const t = (key: string, values?: Record<string, unknown>) => (values ? `${key}(${Object.values(values).join(',')})` : key)
 
@@ -13,6 +13,13 @@ describe('reminder levels', () => {
   it('sums a level up: how often, and whether at block end and on Slack', () => {
     expect(levelSummary({ intervalMinutes: 60, atBlockEnd: true, bySlack: false }, t, 'en')).toBe('reminders.every(1 hr) · reminders.atBlockEndShort')
     expect(levelSummary({ intervalMinutes: 30, atBlockEnd: false, bySlack: true }, t, 'en')).toBe('reminders.every(30 min) · reminders.bySlackShort')
+  })
+
+  it("spells out a person's own level: how often, and yes or no for block end and Slack", () => {
+    expect(ownLevelLines({ intervalMinutes: 60, atBlockEnd: true, bySlack: false }, t, 'en'))
+      .toEqual(['reminders.every(1 hr)', 'notifications.ownLevel.atBlockEnd', 'notifications.ownLevel.notBySlack'])
+    expect(ownLevelLines({ intervalMinutes: 180, atBlockEnd: false, bySlack: true }, t, 'en'))
+      .toEqual(['reminders.every(3 hr)', 'notifications.ownLevel.notAtBlockEnd', 'notifications.ownLevel.bySlack'])
   })
 
   it('edits an interval in the largest unit it divides into, and back', () => {

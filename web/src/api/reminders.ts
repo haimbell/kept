@@ -2,7 +2,7 @@ import { request } from './http'
 
 /**
  * Reminder levels: how persistently Kept reminds people about tasks waiting for their reply. Admins edit them;
- * managers set a person's level and see what is waiting for each member on Team. Nobody sees their own level.
+ * managers set a person's level and see what is waiting for each member on Team. A person sees their own level read-only (in GET /api/notifications).
  */
 
 export type ShippedLevel = 'gentle' | 'firm' | 'relentless'

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Kept.Api.Acceptance;
 using Kept.Api.Platform;
 using Kept.Api.Sources.Slack;
 using Kept.Core.Notifications;
@@ -22,13 +23,20 @@ public sealed record SlackDeliveryDto(bool Bot, bool Connected, bool Interactive
 
 public sealed record PushDeviceDto(Guid Id, string Label, string Endpoint, DateTimeOffset CreatedAt, DateTimeOffset? LastSuccessAt, DateTimeOffset? LastFailureAt, int Failures);
 
-/// <summary>The settings page: the key a browser subscribes with, the person's choices and their devices.</summary>
-public sealed record NotificationsDto(string PublicKey, NotificationSettingsDto Settings, IReadOnlyList<PushDeviceDto> Devices, SlackDeliveryDto Slack);
+/// <summary>
+/// The person's own reminder level, read-only (their manager or an admin sets it). Only what it does: no id, no
+/// default flag, no who-set-it, and nothing of what the manager tracks on Team.
+/// </summary>
+/// <param name="Key">"gentle", "firm" or "relentless" for a shipped level (its name is translated when <paramref name="Name"/> is null).</param>
+public sealed record MyReminderLevelDto(string? Key, string? Name, int IntervalMinutes, bool AtBlockEnd, bool BySlack);
+
+/// <summary>The settings page: the key a browser subscribes with, the person's choices, their devices and their reminder level.</summary>
+public sealed record NotificationsDto(string PublicKey, NotificationSettingsDto Settings, IReadOnlyList<PushDeviceDto> Devices, SlackDeliveryDto Slack, MyReminderLevelDto Reminders);
 
 public sealed record DeviceInput(string? Endpoint, string? P256dh, string? Auth, string? Label);
 
 /// <summary>
-/// My settings → Notifications: GET /api/notifications, PUT /api/notifications/settings (the per-type switches, check-ins
+/// My settings → Notifications: GET /api/notifications (with the person's own reminder level, read-only), PUT /api/notifications/settings (the per-type switches, check-ins
 /// included, and where they go: push, Slack or both),
 /// POST /api/notifications/devices (this browser's push subscription; subscribing again replaces it),
 /// DELETE /api/notifications/devices/{id} and POST /api/notifications/test (a push to every device now).
@@ -43,8 +51,10 @@ public sealed class NotificationsModule : IEndpointModule
         {
             var me = await Actor.LoadAsync(p, users, db);
             var dm = await slack.StatusAsync(me.Id, ct);
+            var level = await ReminderLevels.ForAsync(db, me.Id, ct);
             return Results.Ok(new NotificationsDto((await keys.GetAsync(ct)).PublicKey, ToDto(await notifications.SettingsAsync(me.Id, ct)), await DevicesAsync(db, me.Id, ct),
-                new SlackDeliveryDto(dm.BotReady, dm.Connected, dm.Interactive, dm.PublicUrl)));
+                new SlackDeliveryDto(dm.BotReady, dm.Connected, dm.Interactive, dm.PublicUrl),
+                new MyReminderLevelDto(level.Key, level.Name, level.IntervalMinutes, level.AtBlockEnd, level.BySlack)));
         });
 
         group.MapPut("/settings", async (NotificationSettingsInput input, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, NotificationService notifications, TimeProvider clock, CancellationToken ct) =>

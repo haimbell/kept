@@ -9,7 +9,7 @@ import { levelName, levelSummary, splitInterval, toMinutes, type IntervalUnit } 
  * Reminders (Admin): how persistently Kept reminds people about tasks someone gave them until they reply. Kept ships
  * Gentle, Firm and Relentless; an admin edits them, adds their own, deletes any but the default and picks the default.
  * Per level: how often the bundled reminder repeats, whether it also comes when a block ends, and whether it also goes
- * by Slack DM. Managers set each person's level on their page; the person never sees it.
+ * by Slack DM. Managers set each person's level on their page; the person sees it, read-only, in My settings → Notifications.
  */
 const { t, locale } = useI18n()
 const levels = ref<ReminderLevel[] | null>(null)

@@ -17,6 +17,15 @@ export function levelSummary(level: Pick<ReminderLevel, 'intervalMinutes' | 'atB
   ].filter(Boolean).join(' · ')
 }
 
+/** The person's own level, one line each: how often, at the end of their blocks or not, by Slack or not. */
+export function ownLevelLines(level: Pick<ReminderLevel, 'intervalMinutes' | 'atBlockEnd' | 'bySlack'>, t: T, locale: string): string[] {
+  return [
+    t('reminders.every', { interval: formatMinutes(level.intervalMinutes, locale) }),
+    t(level.atBlockEnd ? 'notifications.ownLevel.atBlockEnd' : 'notifications.ownLevel.notAtBlockEnd'),
+    t(level.bySlack ? 'notifications.ownLevel.bySlack' : 'notifications.ownLevel.notBySlack'),
+  ]
+}
+
 export type IntervalUnit = 'minutes' | 'hours' | 'days'
 
 /** An interval as the form edits it: the largest unit it divides into evenly. */

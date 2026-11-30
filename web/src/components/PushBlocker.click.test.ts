@@ -34,6 +34,7 @@ const device = (over: Partial<PushDevice> = {}): PushDevice => ({
 const info = (devices: PushDevice[]): NotificationsInfo => ({
   publicKey, devices, settings: { actNow: true, needsYou: true, morning: true, checkIns: true, channel: 'push' },
   slack: { bot: false, connected: false, interactive: false, publicUrl: null },
+  reminders: { key: 'firm', name: null, intervalMinutes: 60, atBlockEnd: true, bySlack: false },
 })
 
 /** A browser: its user agent, permission, and the subscription its service worker has (or gets on subscribe). */
