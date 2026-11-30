@@ -238,12 +238,12 @@ public sealed class SlackTests(KeptApiFactory factory) : IClassFixture<KeptApiFa
         Assert.Equal(SlackTs.From(start.AddDays(-7)), firstHistory.Oldest);
         Assert.Empty(await _host.IncomingAsync(client));
 
-        // Second pass: DMs are limited half way (the first DM read, then a 429): the round resumes after it.
+        // Second pass: DMs are limited half way (the first DM read and the messages before it, then a 429): the round resumes after it.
         factory.Clock.Set(Now.AddMinutes(5));
         Slack.Post("D0LIOR1", "U0DANA", "Quick question about Halden", Now.AddMinutes(-1));
         Slack.Post("D0LIOR2", "U0TOM", "Got a minute?", Now.AddMinutes(-1));
         Slack.Calls.Clear();
-        Slack.LimitNth("conversations.history", 2);
+        Slack.LimitNth("conversations.history", 3);
         await _host.SyncAsync(client, connectionId);
         cursor = await CursorAsync(connectionId);
         Assert.Equal("D0LIOR1", cursor.DmAfter);

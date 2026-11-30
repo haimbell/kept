@@ -58,7 +58,7 @@ Each person connects their own Slack (read-only user token). Kept picks up DMs a
 
 ## What Kept reads
 
-Messages that mention you and direct messages to you, whether a thread you're in still waits for your reply, and the channel, sender and time of each. It stores the link back, the sender, the time and a line of up to 280 characters. When you open a task that came from Slack, the message and its reply count are shown to you only, and not stored. It doesn't read channels you're not in, and never posts, reacts or changes anything.
+Messages that mention you and direct messages to you, whether a thread you're in still waits for your reply, and the channel, sender and time of each. It stores the link back, the sender, the time and a line of up to 280 characters. When you open a task that came from Slack, the message and its reply count are shown to you only, and not stored. To judge a new DM, the AI (when one is set up) also reads up to four messages before it, yours included, so a "yes" or "thanks" after your reply isn't planned as a new task; those aren't stored either. It doesn't read channels you're not in, and never posts, reacts or changes anything.
 
 ## Rate-limit caveat
 

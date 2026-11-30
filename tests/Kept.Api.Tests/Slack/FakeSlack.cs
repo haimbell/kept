@@ -154,6 +154,18 @@ internal sealed class FakeSlack : ISlackClient
         }
     }
 
+    public Task<IReadOnlyList<SlackMessage>> BeforeAsync(SlackCall call, string channel, string latest, int limit, CancellationToken ct)
+    {
+        Calling("conversations.history", call, channel);
+        var all = Messages.GetValueOrDefault(channel) ?? [];
+        lock (all)
+        {
+            IReadOnlyList<SlackMessage> before = [.. all.Where(m => (m.ThreadTs is null || m.ThreadTs == m.Ts) && SlackTs.After(latest, m.Ts))
+                .OrderByDescending(m => SlackTs.Value(m.Ts)).Take(limit)];
+            return Task.FromResult(before);
+        }
+    }
+
     public Task<SlackPage<SlackMessage>> RepliesAsync(SlackCall call, string channel, string threadTs, string? oldest, string? cursor, CancellationToken ct)
     {
         Calling("conversations.replies", call, channel + ":" + threadTs, oldest);

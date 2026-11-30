@@ -27,6 +27,7 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
     private const int MaxSearchPages = 3;
     private const int MaxHistoryPages = 3;
     private const int MaxUserLookups = 60;
+    private const int EarlierMessages = 4;
 
     public string Provider => SignalProviders.Slack;
 
@@ -373,11 +374,43 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
             if (unanswered.Count > 0)
             {
                 var first = unanswered[0].Ts;
-                Signals.Add(await DmSignalAsync(dm, $"dm:{dm.Id}:{first}", first, unanswered, ct));
+                var earlier = await EarlierAsync(dm, talk, first, unanswered[^1].Ts, ct);
+                Signals.Add(await DmSignalAsync(dm, $"dm:{dm.Id}:{first}", first, unanswered, ct, earlier));
             }
         }
 
-        private async Task<Signal> DmSignalAsync(SlackConversation dm, string externalId, string firstTs, IReadOnlyList<SlackMessage> unanswered, CancellationToken ct)
+        /// <summary>
+        /// The few messages before the latest one, as "Name: text" lines for the AI: a "yes" after the person's own reply
+        /// reads as the end of the exchange, not a new ask. From this pull's messages, else one short history read.
+        /// </summary>
+        private async Task<IReadOnlyList<string>> EarlierAsync(SlackConversation dm, IReadOnlyList<SlackMessage> talk, string firstTs, string latestTs, CancellationToken ct)
+        {
+            var earlier = talk.Where(m => SlackTs.After(latestTs, m.Ts)).TakeLast(EarlierMessages).ToList();
+            if (earlier.Count < EarlierMessages && !talk.Any(m => SlackTs.After(firstTs, m.Ts)))
+            {
+                try
+                {
+                    var before = await Slack.BeforeAsync(Call, dm.Id, firstTs, EarlierMessages - earlier.Count, ct);
+                    earlier.InsertRange(0, before.Where(m => m.Subtype is null or "thread_broadcast" or "file_share" or "me_message").OrderBy(m => SlackTs.Value(m.Ts)));
+                }
+                catch (SlackApiException)
+                {
+                    // Context is nice to have: the AI still reads the message itself. A rate limit pauses the round as any read does.
+                }
+            }
+
+            var lines = new List<string>();
+            foreach (var m in earlier)
+            {
+                var who = m.User == Self ? "You" : m.User is { } u ? (await UserAsync(u, ct))?.Display ?? "someone" : "someone";
+                lines.Add($"{who}: {SlackText.Clip((await RenderAsync(m.Text, ct)).Text, 200)}");
+            }
+
+            return lines;
+        }
+
+        private async Task<Signal> DmSignalAsync(SlackConversation dm, string externalId, string firstTs, IReadOnlyList<SlackMessage> unanswered, CancellationToken ct,
+            IReadOnlyList<string>? earlier = null)
         {
             var latest = unanswered[^1];
             var author = latest.User is { } u ? await UserAsync(u, ct) : null;
@@ -427,6 +460,7 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
                 OccurredAt = SlackTs.Time(firstTs),
                 LastActivityAt = SlackTs.Time(latest.Ts),
                 RelatedUrls = [.. links.Distinct().Take(20)],
+                Earlier = earlier ?? [],
             };
         }
 
