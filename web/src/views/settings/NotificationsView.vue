@@ -3,7 +3,8 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { notificationsApi, type NotificationChannel, type NotificationSettings, type NotificationsInfo, type PushDevice } from '../../api/notifications'
 import { slackNote } from '../../lib/push'
-import { currentEnvironment, deviceLabel, keyBytes, pushBlock, registerServiceWorker } from '../../lib/push'
+import { currentEnvironment, pushBlock } from '../../lib/push'
+import { checkPush, subscribeThisBrowser } from '../../composables/usePushGate'
 import { currentUser } from '../../session'
 
 /**
@@ -44,7 +45,7 @@ async function load() {
 }
 onMounted(load)
 
-/** Asks permission (only here, on the click), subscribes this browser with the install's key and registers it. */
+/** Asks permission (only on the click), then subscribes this browser with the install's key and registers it. */
 async function enable() {
   if (!info.value || busy.value) return
   busy.value = 'enable'
@@ -52,31 +53,15 @@ async function enable() {
   try {
     permission.value = await Notification.requestPermission()
     if (permission.value !== 'granted') return
-    const registration = (await registerServiceWorker()) && (await navigator.serviceWorker.ready)
-    if (!registration) throw new Error('no service worker')
-    const key = keyBytes(info.value.publicKey)
-    let sub = await registration.pushManager.getSubscription()
-    // A subscription made with another key (a reinstalled server) can't be pushed to: replace it.
-    if (sub && !sameKey(sub.options.applicationServerKey, key)) {
-      await sub.unsubscribe()
-      sub = null
-    }
-    sub ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
-    const json = sub.toJSON()
-    await notificationsApi.addDevice({ endpoint: sub.endpoint, p256dh: json.keys?.p256dh ?? '', auth: json.keys?.auth ?? '', label: deviceLabel(navigator.userAgent) })
+    await subscribeThisBrowser(info.value)
     await load()
+    void checkPush()
     message.value = { kind: 'ok', text: t('notifications.enabled') }
   } catch {
     message.value = { kind: 'error', text: t('notifications.enableFailed') }
   } finally {
     busy.value = null
   }
-}
-
-function sameKey(a: ArrayBuffer | null, b: Uint8Array): boolean {
-  if (!a) return false
-  const x = new Uint8Array(a)
-  return x.length === b.length && x.every((v, i) => v === b[i])
 }
 
 async function remove(device: PushDevice) {
@@ -90,6 +75,8 @@ async function remove(device: PushDevice) {
       await (await registration?.pushManager.getSubscription())?.unsubscribe()
     }
     await load()
+    // Kept needs this browser's notifications: without them the turn-on page comes back.
+    if (device.endpoint === endpoint.value) void checkPush()
   } catch {
     message.value = { kind: 'error', text: t('notifications.removeFailed') }
   } finally {

@@ -1,6 +1,7 @@
 import { defineComponent, h } from 'vue'
 import { describe, expect, it } from 'vitest'
 import type { AttentionList, AttentionTask } from '../../api/member'
+import type { Routine } from '../../api/routines'
 import { attentionEntries, useAttention } from '../../composables/useAttention'
 import { render, text } from '../../test/render'
 import AttentionStrip from './AttentionStrip.vue'
@@ -14,8 +15,15 @@ const list = (over: Partial<AttentionList> = {}): AttentionList => ({
   missed: [{ commitmentId: 'c-1', task: task('t-2', 'Initech follow-up'), dueAt: '2026-11-28T14:00:00Z', fit: null }],
   team: [],
   handledToday: [{ taskId: 't-9', title: 'Globex invoice', kind: 'committed', at: '2026-11-29T07:00:00Z' }],
+  routines: [],
   ...over,
 })
+
+const invoices: Routine = {
+  id: 'r-1', title: 'Issue invoices to all clients', notes: null, cadence: 'monthly', dayOfMonth: 3, weekday: null, leadDays: 3, effortMinutes: 180,
+  ownerEffortMinutes: null, state: 'proposed', ownerId: 'u-michael', owner: 'Michael', createdById: 'u-dana', from: 'Dana', canChange: false,
+  nextDue: '2026-12-03', nextAppears: '2026-11-30', cycles: [],
+}
 
 // The strip with its state already loaded, as TodayView hands it over.
 const withList = (l: AttentionList) => defineComponent({
@@ -75,6 +83,23 @@ describe('AttentionStrip', () => {
     const none = text(await render(withList(list({ unassigned: [], toAccept: [], missed: [] })), {}, 'en', '/today?attention=all'))
     expect(none).toContain('Nothing needs you right now.')
     expect(none).toContain('Handled today')
+  })
+
+  it('asks to accept a routine from a manager once, with its due day and the manager\'s estimate', async () => {
+    const withRoutine = list({ unassigned: [], missed: [], toAccept: [], routines: [invoices] })
+    expect(attentionEntries(withRoutine).map((e) => [e.key, e.kind])).toEqual([['r:r-1', 'routine']])
+    expect(text(await render(withList(withRoutine), {}))).toContain('Accept · Issue invoices to all clients (from Dana)')
+
+    const form = text(await render(withList(withRoutine), {}, 'en', '/today?attention=r:r-1'))
+    expect(form).toContain('To accept')
+    expect(form).toContain('From Dana Routine Issue invoices to all clients')
+    expect(form).toContain('Every month by the 3rd · its task appears 3 days before. Dana\'s estimate: 3 hr each time.')
+    expect(form).toContain('First due Thu, Dec 3. Accept it once: after that each cycle\'s task goes straight into your plan.')
+    expect(form).toContain('Your estimate Accept routine Decline')
+
+    const he = text(await render(withList(withRoutine), {}, 'he', '/today?attention=r:r-1'))
+    expect(he).toContain('כל חודש עד ה-3 בחודש · המשימה מופיעה 3 ימים לפני')
+    expect(he).toContain('אשר שגרה')
   })
 
   it('speaks Hebrew', async () => {

@@ -47,6 +47,7 @@ public sealed class KeptDbContext(DbContextOptions<KeptDbContext> options, ICurr
     public DbSet<Context> Contexts => Set<Context>();
     public DbSet<UserContextSetting> UserContextSettings => Set<UserContextSetting>();
     public DbSet<RecurringWork> RecurringWork => Set<RecurringWork>();
+    public DbSet<Routine> Routines => Set<Routine>();
     public DbSet<Commitment> Commitments => Set<Commitment>();
     public DbSet<ScheduledBlock> ScheduledBlocks => Set<ScheduledBlock>();
     public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();

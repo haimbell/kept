@@ -215,7 +215,7 @@ public sealed class ConnectorAppsModule : IEndpointModule
             redirect,
             def.EventsPath is { } events ? baseUrl + events : null,
             def.Scopes,
-            meta?.Docs ?? "README.md",
+            meta?.Docs ?? "docs/connectors/README.md",
             def.ConsoleUrl,
             app.UpdatedAt,
             ConnectorAppAssistSource.For(def.Key, http, services.GetServices<ConnectorAppAssistSource>()),

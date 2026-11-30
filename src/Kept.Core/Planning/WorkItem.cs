@@ -71,6 +71,10 @@ public sealed class WorkItem : IOrgScoped
     public Guid? ExternalItemId { get; set; }
     public Guid? RecurringWorkId { get; set; }
 
+    /// <summary>The routine this task is one cycle of; <see cref="RoutineDue"/> is that cycle's due day. One task per cycle.</summary>
+    public Guid? RoutineId { get; set; }
+    public DateOnly? RoutineDue { get; set; }
+
     public WorkStatus Status { get; set; }
     public List<string> Tags { get; set; } = [];
 

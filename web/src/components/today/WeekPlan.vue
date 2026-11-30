@@ -7,6 +7,9 @@ import { memberApi } from '../../api/member'
 import { planApi, type DayView, type WeekView } from '../../api/plan'
 import DayCalendar from '../DayCalendar.vue'
 import PlanToast from './PlanToast.vue'
+import RoutineForm from '../routines/RoutineForm.vue'
+import RoutineList from '../routines/RoutineList.vue'
+import { routinesApi, type Routine } from '../../api/routines'
 import { createCalendarDrag, provideCalendarDrag } from '../../composables/useCalendarDrag'
 import { usePlanEdits } from '../../composables/usePlanEdits'
 import { replanMessage } from '../../lib/dragPlan'
@@ -17,7 +20,8 @@ import { selectionQuery } from '../../composables/useDaySelection'
 
 /**
  * Today's week mode (design: Week; D · Today only), at /today?view=week&start=: the working days side by side on the
- * shared calendar, each with its load against the time available, then the week's totals and recurring budgets.
+ * shared calendar, each with its load against the time available, then the week's totals, recurring budgets and your
+ * routines (monthly or weekly work with a due day, with how each cycle went; a manager's arrive through Needs attention).
  * Clicking anything (a block, a meeting, a constant) opens its panel on that day in day mode. Dragging moves it: a
  * task to any time on any day (pinned there), a constant within its day; the bottom edge resizes (composables/
  * usePlanEdits, with Undo). "Replan week" places the week's unpinned work afresh and says what it did.
@@ -32,6 +36,8 @@ const zone = computed(() => currentUser.value?.timeZone ?? Intl.DateTimeFormat()
 const start = computed(() => (typeof route.query.start === 'string' ? route.query.start : todayIn(zone.value)))
 const week = ref<WeekView | null>(null)
 const summary = ref<{ kept: number; due: number; pastWindowTaskIds: string[] } | null>(null)
+const routines = ref<Routine[]>([])
+const addingRoutine = ref(false)
 const failed = ref(false)
 const replanning = ref(false)
 const rtl = computed(() => directionOf(locale.value) === 'rtl')
@@ -39,9 +45,10 @@ const fmt = (m: number) => formatMinutes(m, locale.value)
 
 async function load() {
   try {
-    const [w, s] = await Promise.all([planApi.week(start.value), memberApi.commitmentSummary(start.value).catch(() => null)])
+    const [w, s, r] = await Promise.all([planApi.week(start.value), memberApi.commitmentSummary(start.value).catch(() => null), routinesApi.mine().catch(() => null)])
     week.value = w
     summary.value = s
+    if (r) routines.value = r
     failed.value = false
   } catch {
     failed.value = true
@@ -213,6 +220,13 @@ const budgets = computed(() => {
         <p class="ch">{{ t('week.recurringBudgets') }}</p>
         <div v-for="b in budgets" :key="b.title" class="kv"><span class="muted">{{ b.title }}</span><span>{{ t('week.budget', { planned: fmt(b.planned), min: fmt(b.min), max: fmt(b.max) }) }}</span></div>
       </div>
+      <div class="card" :aria-label="t('routines.title')">
+        <p class="ch">{{ t('routines.title') }}</p>
+        <RoutineList v-if="routines.length" :routines="routines" @changed="reload" />
+        <p v-else class="s">{{ t('routines.mineHint') }}</p>
+        <RoutineForm v-if="addingRoutine" class="add-routine" @saved="reload" @close="addingRoutine = false" />
+        <button v-else class="btn sm add-routine" type="button" @click="addingRoutine = true">{{ t('routines.add') }}</button>
+      </div>
     </div>
   </template>
   <p v-else class="muted">{{ t('common.loading') }}</p>
@@ -220,7 +234,8 @@ const budgets = computed(() => {
 </template>
 
 <style scoped>
-.scroll { overflow-x: auto; padding: 20px 16px; }
+.add-routine { margin-block-start: 12px; }
+.scroll { position: relative; overflow-x: auto; padding: 20px 16px; }
 .wk { display: grid; column-gap: 8px; min-inline-size: 820px; }
 .dh { padding: 0 4px 12px; display: flex; flex-direction: column; gap: 6px; }
 .dh .d { font-weight: 600; }

@@ -15,7 +15,7 @@ public sealed record JobResult(bool Ran, string? Error);
 
 /// <summary>
 /// Runs background jobs under their lease: a connection's sync (credentials decrypted for the run only, the cursor
-/// kept), an org's policy clock tick, its notify pass (Web Push) or its morning messages. Called by <see cref="SyncRunner"/> and by "sync now".
+/// kept), an org's policy clock tick, its notify pass (Web Push), its morning messages or its routines' cycles. Called by <see cref="SyncRunner"/> and by "sync now".
 /// </summary>
 public sealed class SyncService(
     IServiceScopeFactory scopes,
@@ -81,6 +81,7 @@ public sealed class SyncService(
         var policyJob = job.Key.StartsWith("policies:", StringComparison.Ordinal);
         var notifyJob = job.Key.StartsWith("notify:", StringComparison.Ordinal);
         var morningJob = job.Key.StartsWith("morning:", StringComparison.Ordinal);
+        var routinesJob = job.Key.StartsWith("routines:", StringComparison.Ordinal);
         // Everything the job logs, here or in the services it calls, carries which job, org and connection it was.
         using var logScope = log.BeginScope(new Dictionary<string, object?> { ["JobKey"] = job.Key, ["OrgId"] = job.OrgId, ["SourceConnectionId"] = job.ConnectionId });
         await using (var scope = scopes.CreateAsyncScope())
@@ -100,6 +101,10 @@ public sealed class SyncService(
                 else if (morningJob)
                 {
                     await sp.GetRequiredService<MorningService>().TickAsync(ct);
+                }
+                else if (routinesJob)
+                {
+                    await sp.GetRequiredService<Routines.RoutineService>().TickAsync(ct);
                 }
                 else if (job.ConnectionId is { } id)
                 {
@@ -129,6 +134,8 @@ public sealed class SyncService(
                 : policyJob ? now.AddSeconds(options.Value.PolicyTickSeconds)
                 : notifyJob ? now.AddSeconds(Math.Max(1, push.Value.TickSeconds))
                 : morningJob ? now.AddSeconds(60)
+                // A cycle appears on its day; within five minutes of midnight in the owner's zone is soon enough.
+                : routinesJob ? now.AddMinutes(5)
                 : provider == Providers.Twenty && !tasksPoll ? now.AddMinutes(options.Value.CrmSyncIntervalMinutes)
                 : now.AddMinutes(options.Value.SyncIntervalMinutes);
             await leases.CompleteAsync(job.Key, Owner, now, next, error, ct);

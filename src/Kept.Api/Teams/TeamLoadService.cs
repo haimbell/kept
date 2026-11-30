@@ -21,6 +21,17 @@ public sealed record PersonLoad(
 public sealed record ConnectedDto(bool Mailbox, bool Calendar);
 
 /// <summary>
+/// Whether Kept's pushes can reach someone: on a device that works (reachable), no browser or phone turned on yet
+/// (noDevice), or every device's recent pushes failing (failing). Only the fact, never what was sent.
+/// </summary>
+public enum PushReach
+{
+    Reachable = 0,
+    NoDevice = 1,
+    Failing = 2,
+}
+
+/// <summary>
 /// Load for the manager screens, computed from what is stored (ScheduledBlocks, CalendarEvents, TimeEntries) with
 /// <see cref="LoadCalculator"/>, against <see cref="LoadTargets.Resolve"/>. Constants only shrink available time;
 /// their names and times never leave this class.
@@ -123,6 +134,21 @@ public sealed class TeamLoadService(KeptDbContext db, PlanningService planning, 
         {
             var providers = rows.Where(r => r.UserId == id).Select(r => r.Provider.ToLowerInvariant()).ToList();
             return new ConnectedDto(providers.Any(IsMailbox), providers.Any(IsCalendar));
+        });
+    }
+
+    /// <summary>A device counts as failing after this many failed deliveries in a row; one or two can be a push service's hiccup.</summary>
+    public const int FailingAfter = 3;
+
+    /// <summary>Each person's <see cref="PushReach"/>, from their devices and the delivery outcomes NotificationService records.</summary>
+    public async Task<Dictionary<Guid, PushReach>> ReachAsync(IReadOnlyList<Guid> userIds, CancellationToken ct)
+    {
+        var devices = await db.PushDevices.AsNoTracking().Where(d => userIds.Contains(d.UserId)).Select(d => new { d.UserId, d.Failures }).ToListAsync(ct);
+        return userIds.ToDictionary(id => id, id => devices.Where(d => d.UserId == id).ToList() switch
+        {
+            [] => PushReach.NoDevice,
+            var mine when mine.All(d => d.Failures >= FailingAfter) => PushReach.Failing,
+            _ => PushReach.Reachable,
         });
     }
 

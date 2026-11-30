@@ -30,6 +30,9 @@ internal sealed class WorkItemConfiguration : IEntityTypeConfiguration<WorkItem>
         item.HasOne<TriggerEvent>().WithMany().HasForeignKey(i => i.TriggerEventId).OnDelete(DeleteBehavior.SetNull);
         item.HasOne<ExternalItem>().WithMany().HasForeignKey(i => i.ExternalItemId).OnDelete(DeleteBehavior.SetNull);
         item.HasOne<RecurringWork>().WithMany().HasForeignKey(i => i.RecurringWorkId).OnDelete(DeleteBehavior.SetNull);
+        item.HasOne<Routine>().WithMany().HasForeignKey(i => i.RoutineId).OnDelete(DeleteBehavior.SetNull);
+        // One task per routine cycle: the job and an accept racing each other can't make a second.
+        item.HasIndex(i => new { i.RoutineId, i.RoutineDue }).IsUnique().HasFilter("routine_id IS NOT NULL");
         item.Ignore(i => i.EffectiveEffortSeconds);
     }
 }
@@ -103,6 +106,26 @@ internal sealed class RecurringWorkConfiguration : IEntityTypeConfiguration<Recu
         work.HasIndex(w => new { w.OrgId, w.OwnerId });
         work.User(w => w.OwnerId);
         work.HasOne<Context>().WithMany().HasForeignKey(w => w.ContextId).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+internal sealed class RoutineConfiguration : IEntityTypeConfiguration<Routine>
+{
+    public void Configure(EntityTypeBuilder<Routine> routine)
+    {
+        routine.OrgTable("routines", t =>
+        {
+            t.HasCheckConstraint("ck_routines_due", "(cadence = 'Monthly' AND day_of_month BETWEEN 1 AND 31) OR (cadence = 'Weekly' AND weekday IS NOT NULL)");
+            t.HasCheckConstraint("ck_routines_lead", $"lead_days BETWEEN 0 AND {Routine.MaxMonthlyLeadDays}");
+            t.HasCheckConstraint("ck_routines_effort", $"effort_minutes BETWEEN 1 AND {WorkItem.MaxEffortSeconds / 60}");
+        });
+        routine.Property(r => r.Title).HasMaxLength(Routine.MaxTitleLength);
+        routine.Property(r => r.Notes).HasMaxLength(Routine.MaxNotesLength);
+        routine.HasIndex(r => new { r.OrgId, r.OwnerId });
+        routine.HasIndex(r => new { r.OrgId, r.State });
+        routine.User(r => r.OwnerId);
+        routine.User(r => r.CreatedById, DeleteBehavior.Restrict);
+        routine.Ignore(r => r.FromSomeoneElse);
     }
 }
 

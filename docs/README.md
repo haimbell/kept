@@ -1,0 +1,31 @@
+# Kept documentation
+
+## Run it
+
+- [Deploy with Docker Compose](deploy/compose.md)
+- [Deploy on Kubernetes (Helm)](deploy/kubernetes.md)
+- [Configuration](configuration.md): environment, commands, background runner, logs
+- [Single sign-on](sso.md): any OpenID Connect provider
+
+## Connect your tools
+
+- [Overview and connector apps](connectors/README.md)
+- [Google Calendar and Gmail](connectors/google.md)
+- [Slack](connectors/slack.md)
+- [GitHub](connectors/github.md)
+- [Twenty CRM](connectors/twenty.md)
+- [Confluence](connectors/confluence.md)
+- [Inbound webhooks](connectors/webhooks.md)
+
+## Use it
+
+- [Notifications, morning message and check-ins](notifications.md)
+- [Connect your chatbot (MCP)](chatbot-mcp.md)
+- [AI providers and spend](ai-providers.md)
+
+## Work on it
+
+- [Development](development.md)
+- [Screenshots](screenshots/README.md)
+- [Contributing](../CONTRIBUTING.md)
+- [Security policy](../SECURITY.md)

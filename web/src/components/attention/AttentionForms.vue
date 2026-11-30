@@ -5,12 +5,14 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { memberApi, type AttentionList } from '../../api/member'
 import type { Attention } from '../../composables/useAttention'
+import { routinesApi } from '../../api/routines'
 import { formatEffort } from '../../lib/effort'
+import { cadenceLine, dueDate, leadLine } from '../../lib/routines'
 
 /**
  * The Needs attention forms (design: Attention), shown in Today's "need you" drawer: claim or pass on a mission, reply to
  * a task someone gave you (accept it with your estimate at Kept's time, pick a time, or say you can't by then and
- * why: any reply clears it), say what happened to a missed commitment and
+ * why: any reply clears it), accept a manager's routine once (or decline it), say what happened to a missed commitment and
  * when instead, and mark a team move seen. With `only` (an item key such as a:task-id) just that item; without it
  * everything, plus what was handled today.
  */
@@ -24,6 +26,7 @@ const count = computed(() => props.a.count.value)
 const keep = (key: string) => !props.only || props.only === key
 const unassigned = computed(() => (list.value?.unassigned ?? []).filter((u) => keep(`u:${u.task.id}`)))
 const toAccept = computed(() => (list.value?.toAccept ?? []).filter((x) => keep(`a:${x.task.id}`)))
+const routines = computed(() => (list.value?.routines ?? []).filter((r) => keep(`r:${r.id}`)))
 const missedItems = computed(() => (list.value?.missed ?? []).filter((m) => keep(`m:${m.commitmentId}`)))
 const team = computed(() => (list.value?.team ?? []).filter((e) => keep(`t:${e.planEventId}`)))
 
@@ -77,7 +80,7 @@ watch([toAccept, () => route.query.pick], ([items, pick]) => {
         </article>
       </template>
 
-      <template v-if="toAccept.length">
+      <template v-if="toAccept.length || routines.length">
         <p class="sec">{{ t('attention.toAccept') }}</p>
         <article v-for="x in toAccept" :key="x.task.id" class="card item-card">
           <div class="line">
@@ -113,6 +116,25 @@ watch([toAccept, () => route.query.pick], ([items, pick]) => {
             <div v-if="f.cant" class="s">{{ x.from ? t('attention.cantNote', { name: x.from }) : t('attention.cantNoteNoFrom') }}</div>
           </div>
           <span v-if="a.messages[`a:${x.task.id}`]" class="error s" role="alert">{{ a.messages[`a:${x.task.id}`] }}</span>
+        </article>
+        <article v-for="r in routines" :key="r.id" class="card item-card">
+          <div class="line">
+            <span v-if="r.from" class="chip">{{ t('calendar.source.person', { name: r.from }) }}</span>
+            <span class="chip">{{ t('routines.accept.chip') }}</span>
+          </div>
+          <div class="t big-t">{{ r.title }}</div>
+          <div class="s">
+            {{ t('routines.accept.line', { cadence: cadenceLine(r, t, locale), lead: leadLine(r.leadDays, t) }) }}
+            {{ r.from ? t('routines.accept.theirEstimate', { name: r.from, effort: formatEffort(r.effortMinutes * 60, locale) }) : t('routines.each', { effort: formatEffort(r.effortMinutes * 60, locale) }) }}
+            <template v-if="r.nextDue">{{ t('routines.accept.first', { date: dueDate(r.nextDue, locale) }) }}</template>
+          </div>
+          <div v-if="r.notes" class="s">{{ r.notes }}</div>
+          <div v-for="f in [a.routineAccept[r.id]!]" :key="r.id" class="line bottom">
+            <label class="fld">{{ t('attention.yourEstimate') }}<input v-model="f.estimate" type="text" class="w-est" /></label>
+            <button class="btn pri" type="button" :disabled="a.busy.value === `r:${r.id}`" @click="a.acceptRoutine(r.id)">{{ t('routines.accept.button') }}</button>
+            <button class="btn" type="button" :disabled="a.busy.value === `r:${r.id}`" @click="a.run(`r:${r.id}`, () => routinesApi.decline(r.id))">{{ t('routines.accept.decline') }}</button>
+          </div>
+          <span v-if="a.messages[`r:${r.id}`]" class="error s" role="alert">{{ a.messages[`r:${r.id}`] }}</span>
         </article>
       </template>
 

@@ -10,10 +10,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kept.Api.Teams;
 
-/// <summary>One row of the Team table: load per day and for the week against the range, moves past the window, slips, connections.</summary>
+/// <summary>
+/// One row of the Team table: load per day and for the week against the range, moves past the window, slips,
+/// connections and whether Kept's pushes reach them.
+/// </summary>
 public sealed record MemberLoadDto(
     Guid UserId, string Name, string? JobRole, bool PartTime, LoadSummaryDto Load, IReadOnlyList<DayLoadDto> Days,
-    int PastWindow, int SilentSlips, ConnectedDto Connected);
+    int PastWindow, int SilentSlips, ConnectedDto Connected, PushReach Push);
 
 /// <summary>An unassigned mission. pastHalfWindow: nobody claimed it by half its window, so Kept suggests someone.</summary>
 public sealed record MissionDto(Guid Id, string Title, DateTimeOffset CreatedAt, DateTimeOffset? TargetAt, DateTimeOffset? DeadlineAt, bool PastHalfWindow, string? Source);
@@ -55,6 +58,7 @@ public sealed class TeamLoadModule : IEndpointModule
             var people = memberIds.Count == 0 ? [] : await loads.LoadAsync(memberIds, weekStart, TeamLoadService.StandingWeeks, ct);
             var label = await loads.LabelsAsync(me.OrgId, ct);
             var connected = await loads.ConnectionsAsync(memberIds, ct);
+            var reach = await loads.ReachAsync(memberIds, ct);
             var moved = await ManagerReports.MovedPastWindowAsync(db, memberIds, from, to, ct);
             var slips = await ManagerReports.SilentSlipsAsync(db, memberIds, from, to, now, ct);
             var org = await db.Organisations.AsNoTracking().SingleAsync(o => o.Id == me.OrgId, ct);
@@ -65,7 +69,7 @@ public sealed class TeamLoadModule : IEndpointModule
                 ManagerReports.Summary(p, TeamLoadService.Range(p, label)),
                 [.. p.Current.Days.Select(ManagerReports.Day)],
                 moved.Count(m => m.UserId == p.UserId), slips.GetValueOrDefault(p.UserId),
-                connected.GetValueOrDefault(p.UserId) ?? new ConnectedDto(false, false))).ToList();
+                connected.GetValueOrDefault(p.UserId) ?? new ConnectedDto(false, false), reach.GetValueOrDefault(p.UserId, PushReach.NoDevice))).ToList();
 
             // Show the days anyone works (Mon–Fri for most teams, Sun–Thu for some).
             var days = Enumerable.Range(0, 7).Select(i => weekStart.AddDays(i))

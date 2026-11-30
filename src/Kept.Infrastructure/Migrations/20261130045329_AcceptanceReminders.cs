@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Kept.Infrastructure.Migrations;
 
 /// <inheritdoc />
-public partial class _20261130041344_AcceptanceReminders : Migration
+public partial class _20261130045329_AcceptanceReminders : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

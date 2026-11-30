@@ -10,6 +10,7 @@ afterEach(() => vi.restoreAllMocks())
 
 const list = (): AttentionList => ({
   unassigned: [],
+  routines: [],
   toAccept: [{
     task: { id: 't-1', title: 'Q1 partner report', horizon: 'thisWeek', rank: 50, tags: [], effectiveEffortSeconds: 3600, managerEffortSeconds: null, targetAt: null, deadlineAt: '2026-12-04T15:00:00Z', trigger: null, policy: null },
     from: 'Dana',
