@@ -3,12 +3,13 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../../api/http'
 import { mcpApi, type AccessToken, type ConnectedClient, type McpInfo, type TokenScope } from '../../api/mcp'
+import AddToChatbot from '../../components/AddToChatbot.vue'
 import Icon from '../../components/Icon.vue'
 import { ago } from '../../lib/connections'
 
 /**
- * Connect your chatbot (content from the design's Chat board): Kept's MCP URL, how to add it to Claude Code,
- * claude.ai and other MCP clients, personal access tokens for clients without OAuth, and the chatbots already
+ * Connect your chatbot (content from the design's Chat board): Kept's MCP URL, a button per chatbot to add it (Claude,
+ * Cursor, VS Code, Claude Code), how other MCP clients use it, personal access tokens for clients without OAuth, and the chatbots already
  * connected. Each person manages only their own; revoking takes effect on the next call.
  */
 const { t, locale } = useI18n()
@@ -29,7 +30,6 @@ async function load() {
 onMounted(load)
 
 const url = computed(() => info.value?.mcpUrl ?? '')
-const oauthCommand = computed(() => `claude mcp add --transport http kept ${url.value}`)
 const tokenCommand = computed(() => `claude mcp add --transport http kept ${url.value} --header "Authorization: Bearer ${created.value?.token ?? 'kept_pat_…'}"`)
 
 // ---- Tokens ----
@@ -89,21 +89,12 @@ const date = (iso: string) => new Intl.DateTimeFormat(locale.value, { day: 'nume
 
         <section class="card block">
           <p class="ch">{{ t('chatbot.howTitle') }}</p>
+          <AddToChatbot :url="url" @connected="load" />
+
           <h3 class="h3">{{ t('chatbot.claudeCode') }}</h3>
-          <ol class="steps">
-            <li>{{ t('chatbot.claudeCodeStep1') }}<div class="code-row"><div class="code">{{ oauthCommand }}</div><button class="btn sm" type="button" :aria-label="t('chatbot.copy')" @click="copy(oauthCommand)"><Icon name="copy" /></button></div></li>
-            <li>{{ t('chatbot.claudeCodeStep2') }}</li>
-          </ol>
+          <p class="s">{{ t('chatbot.claudeCodeStep2') }}</p>
           <p class="s">{{ t('chatbot.claudeCodeToken') }}</p>
           <div class="code-row"><div class="code">{{ tokenCommand }}</div><button class="btn sm" type="button" :aria-label="t('chatbot.copy')" @click="copy(tokenCommand)"><Icon name="copy" /></button></div>
-
-          <h3 class="h3">{{ t('chatbot.claudeAi') }}</h3>
-          <ol class="steps">
-            <li>{{ t('chatbot.claudeAiStep1') }}</li>
-            <li>{{ t('chatbot.claudeAiStep2') }}</li>
-            <li>{{ t('chatbot.claudeAiStep3') }}</li>
-          </ol>
-          <p class="s">{{ t('chatbot.claudeAiPublic') }}</p>
 
           <h3 class="h3">{{ t('chatbot.others') }}</h3>
           <p class="s">{{ t('chatbot.othersText') }}</p>
