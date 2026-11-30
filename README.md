@@ -10,6 +10,19 @@ Kept is an open-source, self-hosted, agent-first time and commitment planner for
 
 Status: milestone M0 (foundations).
 
+![Today: the day's plan, what needs you before it fits, and work coming in from your tools](docs/screenshots/today-desktop.png)
+
+<p>
+  <img src="docs/screenshots/today-phone.png" alt="Today on a phone" width="24%">
+  <img src="docs/screenshots/today-task-phone.png" alt="A task opened from Today on a phone" width="24%">
+  <img src="docs/screenshots/needs-attention-phone.png" alt="Needs attention on a phone" width="24%">
+  <img src="docs/screenshots/person-phone.png" alt="A person's week, as their manager sees it, on a phone" width="24%">
+</p>
+
+![Team: each person's load against what's expected, and what moved past its window](docs/screenshots/team-desktop.png)
+
+More in [docs/screenshots](docs/screenshots), all from the demo org (`seed-demo`).
+
 ## Run it
 
 ```sh
@@ -246,6 +259,10 @@ cd web && npm ci && npm run dev                # web on http://localhost:5173, p
 Tests: `dotnet test --solution Kept.slnx` (needs Docker for Postgres) and `cd web && npm test`.
 
 New migration: `dotnet ef migrations add <Name> -p src/Kept.Infrastructure -s src/Kept.Infrastructure -o Migrations`.
+
+Demo org: `dotnet run --project src/Kept.Api -- seed-demo` fills an empty database with Halden Group (six people, a Sales team and a busy week) and prints the password. Add `Demo__Now=2026-12-03T08:30:00Z` to stop the server clock at that instant; never on a real install.
+
+Screenshots: `scripts/screenshots.sh` retakes [docs/screenshots](docs/screenshots) from the demo org at that same instant, desktop and phone, the same pictures on every run (`scripts/screenshots.sh today` for just the Today ones). It runs on its own Postgres and ports, and fails when a page errors or is wider than the screen. Add a page to the list in `web/scripts/screenshots.mjs`.
 
 ## License
 
