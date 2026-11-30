@@ -26,7 +26,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
-use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
+use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -500,10 +500,8 @@ pub fn run() {
         // A second launch (a click on the app while it runs in the tray) opens the window instead.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| open_kept(app)))
         .plugin(
-            tauri_plugin_autostart::Builder::new()
-                .macos_launcher(MacosLauncher::LaunchAgent)
-                .arg(HIDDEN)
-                .build(),
+            // macOS: a LaunchAgent (the builder's default). Windows: the Run key of the user.
+            tauri_plugin_autostart::Builder::new().arg(HIDDEN).build(),
         )
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
