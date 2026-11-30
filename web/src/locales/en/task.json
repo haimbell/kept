@@ -171,5 +171,10 @@
     },
     "notes": "Notes",
     "nothingYet": "Kept has nothing more on this task than its title. Add notes, or open where it came from."
+  },
+  "waiting": {
+    "line": "{name} gave you this: it waits for your reply. Its time is held for you until then.",
+    "lineNoFrom": "This was given to you: it waits for your reply. Its time is held for you until then.",
+    "reply": "Reply"
   }
 }

@@ -13,7 +13,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Kept.Api.Member;
 
 /// <param name="Picked">The person picked the time themselves ("Pick a time") rather than taking the one Kept proposed.</param>
-public sealed record CommitRequest(DateTimeOffset DueAt, int? EstimateSeconds = null, bool Picked = false);
+/// <param name="Start">Pick a time: when they will do it. The task moves there and is due when it ends (<paramref name="DueAt"/> is then ignored).</param>
+public sealed record CommitRequest(DateTimeOffset DueAt, int? EstimateSeconds = null, bool Picked = false, DateTimeOffset? Start = null);
 
 public sealed record DeclineRequest(string? Note = null);
 
@@ -37,7 +38,8 @@ public sealed class CommitmentsModule : IEndpointModule
             AcceptanceService acceptance, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
-            var result = await acceptance.CommitAsync(me, id, request.DueAt, request.EstimateSeconds, request.Picked ? AcceptanceReply.PickedTime : AcceptanceReply.Accepted, ct);
+            var result = await acceptance.CommitAsync(me, id, request.DueAt, request.EstimateSeconds,
+                request.Picked || request.Start is not null ? AcceptanceReply.PickedTime : AcceptanceReply.Accepted, ct, request.Start);
             return result.ToHttp();
         }).RequireAuthorization();
 

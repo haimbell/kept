@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Kept.Api.Attention;
+using Kept.Api.Platform;
 using Kept.Core.Calendar;
 using Kept.Core.Organisations;
 using Kept.Core.People;
@@ -26,6 +28,9 @@ public sealed class PlanInputs
     public required Dictionary<Guid, Constant> Constants { get; init; }
     public required Dictionary<Guid, Context> Contexts { get; init; }
     public required List<ScheduledBlock> Blocks { get; init; }
+
+    /// <summary>Tasks someone gave the person that wait for their reply (and aren't urgent): their time is held, tentatively.</summary>
+    public IReadOnlySet<Guid> Tentative { get; init; } = new HashSet<Guid>();
 }
 
 public sealed record PlanOutcome(PlanInputs Inputs, SchedulePlan Plan);
@@ -137,6 +142,10 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
             .ToListAsync(ct);
         var commitmentByTask = commitments.GroupBy(c => c.WorkItemId).ToDictionary(g => g.Key, g => g.OrderBy(c => c.CreatedAt).First());
 
+        // Waiting for the person's reply: planned like any task, so its time is held, but shown as tentative until they answer.
+        var tentative = (await AttentionItems.Tentative(db, new Actor(userId, user.OrgId, user.TimeZone, IsManager: false, IsAdmin: false))
+            .Select(i => i.Id).ToListAsync(ct)).ToHashSet();
+
         var contexts = await db.Contexts.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
         var overrides = await db.UserContextSettings.AsNoTracking().Where(s => s.UserId == userId).ToListAsync(ct);
         var switchCosts = contexts.Values.ToDictionary(c => c.Id, c => c.SwitchCostMinutes);
@@ -224,6 +233,7 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
             Constants = constants.ToDictionary(c => c.Id),
             Contexts = contexts,
             Blocks = blocks,
+            Tentative = tentative,
         };
     }
 

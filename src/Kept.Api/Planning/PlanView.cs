@@ -17,10 +17,11 @@ public sealed record EventDto(
 /// <param name="Account">The person's own label of the account it came through ("Work", "Personal"), when they have several.</param>
 public sealed record SourceDto(string Kind, string? Label, string? Url, string? Account = null);
 
+/// <param name="Waiting">Someone gave it to the person and it waits for their reply: its time is held tentatively (drawn dashed, "waiting for you").</param>
 public sealed record BlockTaskDto(
     Guid Id, string Title, TimeClass TimeClass, Horizon Horizon, int Rank, IReadOnlyList<string> Tags,
     IReadOnlyList<SourceDto> Sources, DateTimeOffset? TargetAt, DateTimeOffset? DeadlineAt,
-    string? Context, int EffortSeconds, Guid? GoalId);
+    string? Context, int EffortSeconds, Guid? GoalId, bool Waiting = false);
 
 public sealed record BlockRecurringDto(Guid Id, string Title, int MinMinutes, int TargetMinutes, int MaxMinutes, int PlannedMinutes, IReadOnlyList<string> Tags);
 
@@ -175,7 +176,7 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
             return new BlockDto(b.ExistingId, b.Start, b.End, deadlineBound ? "deadline" : "focus", b.Pinned, b.Part, b.PartCount,
                 new BlockTaskDto(t.Id, t.Title, deadlineBound ? TimeClass.DeadlineBound : t.TimeClass, t.Horizon, t.Rank, t.Tags,
                     Sources(t), t.TargetAt ?? inputs.Request.Tasks.First(x => x.Id == taskId).TargetAt, t.DeadlineAt,
-                    ContextName(t.ContextId, inputs), t.EffectiveEffortSeconds, t.GoalId),
+                    ContextName(t.ContextId, inputs), t.EffectiveEffortSeconds, t.GoalId, inputs.Tentative.Contains(taskId)),
                 null);
         }
 

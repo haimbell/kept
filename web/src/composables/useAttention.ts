@@ -46,7 +46,7 @@ export function useAttention() {
 
   /** Shows a list, with a form for each item to accept and each missed commitment (prefilled from its fit). */
   function set(next: AttentionList) {
-    for (const a of next.toAccept) acceptForm(a.task.id, a.fit, a.task.managerEffortSeconds ?? a.task.effectiveEffortSeconds)
+    for (const a of next.toAccept) acceptForm(a.task.id, a.held?.at(-1)?.end ?? a.fit?.placement.at(-1)?.end ?? '', a.task.managerEffortSeconds ?? a.task.effectiveEffortSeconds)
     for (const m of next.missed) missedForm(m.commitmentId, m.fit)
     list.value = next
     now.value = new Date().toISOString()
@@ -109,8 +109,9 @@ export function useAttention() {
 
   // ---- To accept: your estimate and Kept's time, a time of your own, or can't by then (with why) ----
   const accept = reactive<Record<string, { estimate: string; when: string; custom: string; proposing: boolean; cant: boolean; reason: string }>>({})
-  function acceptForm(id: string, fit: FitSummary | null, effortSeconds: number) {
-    return (accept[id] ??= { estimate: formatEffort(effortSeconds, locale.value), when: fit?.placement.at(-1)?.end ?? '', custom: '', proposing: !fit?.placement.length, cant: false, reason: '' })
+  /** when: the end of the time Kept holds (or would find) for it; Accept makes it firm there. None: straight to Pick a time. */
+  function acceptForm(id: string, when: string, effortSeconds: number) {
+    return (accept[id] ??= { estimate: formatEffort(effortSeconds, locale.value), when, custom: '', proposing: !when, cant: false, reason: '' })
   }
   function commit(id: string) {
     const f = accept[id]!
@@ -119,9 +120,16 @@ export function useAttention() {
       messages[`a:${id}`] = t('add.effortUnclear')
       return
     }
-    const due = f.proposing ? (f.custom ? fromLocalInput(f.custom, zone.value) : '') : f.when
-    if (!due) return
-    return run(`a:${id}`, () => memberApi.commit(id, due, seconds, f.proposing))
+    if (f.proposing) {
+      // Pick a time: it moves to when you'll do it, and is due when that ends.
+      const start = f.custom ? fromLocalInput(f.custom, zone.value) : ''
+      if (!start) return
+      const due = new Date(Date.parse(start) + seconds * 1000).toISOString()
+      return run(`a:${id}`, () => memberApi.commit(id, due, seconds, true, start), (e) =>
+        e instanceof ApiError && e.status === 400 ? Object.values(e.fieldErrors)[0]?.[0] ?? t('attention.failed') : t('attention.failed'))
+    }
+    if (!f.when) return
+    return run(`a:${id}`, () => memberApi.commit(id, f.when, seconds, false))
   }
   function cantByThen(id: string) {
     const reason = accept[id]!.reason.trim()

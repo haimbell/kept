@@ -10,7 +10,7 @@ import PlanToast from './PlanToast.vue'
 import { createCalendarDrag, provideCalendarDrag } from '../../composables/useCalendarDrag'
 import { usePlanEdits } from '../../composables/usePlanEdits'
 import { replanMessage } from '../../lib/dragPlan'
-import { dayItems, hourRange, type CalendarItem } from '../../lib/planCalendar'
+import { dayItems, hourRange, isTentative, type CalendarItem } from '../../lib/planCalendar'
 import { addDays, formatMinutes, formatTime, todayIn } from '../../lib/time'
 import { currentUser } from '../../session'
 import { selectionQuery } from '../../composables/useDaySelection'
@@ -195,6 +195,7 @@ const budgets = computed(() => {
             <template #block="{ item, oneline }">
               <span class="t">{{ itemTitle(item) }}</span>
               <span v-if="pastWindow(item)" class="s"><span class="chip warn mini">{{ t('week.pastWindow') }}</span></span>
+              <span v-else-if="isTentative(item)" class="s"><span class="chip waiting mini">{{ t('calendar.waitingForYou') }}</span></span>
               <span v-else-if="!oneline && blockSub(item)" class="s">{{ blockSub(item) }}</span>
             </template>
           </DayCalendar>

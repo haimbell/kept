@@ -21,19 +21,45 @@ public sealed class AcceptanceService(KeptDbContext db, PlanningService planning
     /// <summary>The push's Accept button works this long after the push went out.</summary>
     public static readonly TimeSpan TokenLifetime = TimeSpan.FromHours(12);
 
-    /// <summary>Accepts (or picks a time for) a task of the person's: a commitment due then, with their estimate if they gave one.</summary>
-    public async Task<TaskActionResult<CommitmentRefDto>> CommitAsync(Actor me, Guid id, DateTimeOffset dueAt, int? estimateSeconds, AcceptanceReply reply, CancellationToken ct)
+    /// <summary>
+    /// Accepts a task of the person's: a commitment due then, with their estimate if they gave one. Its tentative time
+    /// becomes firm. With <paramref name="start"/> (Pick a time) the task moves there instead: placed by hand from then
+    /// for its estimate, due when that ends, which must be before the task is needed (else it is "can't by then").
+    /// </summary>
+    public async Task<TaskActionResult<CommitmentRefDto>> CommitAsync(Actor me, Guid id, DateTimeOffset dueAt, int? estimateSeconds, AcceptanceReply reply, CancellationToken ct,
+        DateTimeOffset? start = null)
     {
         var now = clock.GetUtcNow();
-        if (dueAt <= now || dueAt > now.AddDays(90) || estimateSeconds is <= 0 or > WorkItem.MaxEffortSeconds)
+        if (estimateSeconds is <= 0 or > WorkItem.MaxEffortSeconds)
         {
-            return new(TaskActionStatus.Invalid, Errors: new() { ["dueAt"] = ["Pick a time from now up to 90 days ahead, and an estimate up to 7 days."] });
+            return new(TaskActionStatus.Invalid, Errors: new() { ["estimateSeconds"] = ["Give an estimate up to 7 days."] });
         }
 
         var item = await db.WorkItems.SingleOrDefaultAsync(i => i.Id == id && i.OwnerId == me.Id && i.Status == WorkStatus.Open, ct);
         if (item is null)
         {
             return new(TaskActionStatus.NotFound);
+        }
+
+        var minutes = (int)Math.Ceiling((estimateSeconds ?? item.EffectiveEffortSeconds) / 60.0);
+        if (start is { } from)
+        {
+            from = from.ToUniversalTime();
+            if (from < now.AddMinutes(-1) || from > now.AddDays(60) || minutes > 24 * 60)
+            {
+                return new(TaskActionStatus.Invalid, Errors: new() { ["start"] = ["Pick a time from now up to 60 days ahead, for at most a day's work."] });
+            }
+
+            dueAt = from.AddMinutes(minutes);
+            if (item.DeadlineAt is { } deadline && dueAt > deadline)
+            {
+                return new(TaskActionStatus.Invalid, Errors: new() { ["start"] = ["That ends after it's needed. Pick an earlier time, or say you can't by then."] });
+            }
+        }
+
+        if (dueAt <= now || dueAt > now.AddDays(90))
+        {
+            return new(TaskActionStatus.Invalid, Errors: new() { ["dueAt"] = ["Pick a time from now up to 90 days ahead, and an estimate up to 7 days."] });
         }
 
         if (await db.Commitments.AnyAsync(c => c.WorkItemId == id && c.State == CommitmentState.Open, ct))
@@ -61,7 +87,20 @@ public sealed class AcceptanceService(KeptDbContext db, PlanningService planning
         });
         await RepliedAsync(me, id, reply, now, ct);
         await db.SaveChangesAsync(ct);
-        await MemberWork.ReplanAsync(planning, me.Id, ct, me.Today(clock), MemberWork.LocalDate(commitment.DueAt, me.TimeZone));
+        if (start is { } at)
+        {
+            // Pick a time: the held time is let go and the task is placed by hand where they chose (the move replans).
+            var moved = await TaskActions.MoveAsync(me, id, new MoveRequest(at, minutes), db, planning, clock, ct, extend: true);
+            if (!moved.Ok)
+            {
+                await MemberWork.ReplanAsync(planning, me.Id, ct, me.Today(clock), MemberWork.LocalDate(commitment.DueAt, me.TimeZone));
+            }
+        }
+        else
+        {
+            await MemberWork.ReplanAsync(planning, me.Id, ct, me.Today(clock), MemberWork.LocalDate(commitment.DueAt, me.TimeZone));
+        }
+
         return new(TaskActionStatus.Ok, new CommitmentRefDto(commitment.Id, commitment.DueAt, commitment.EstimateSeconds, commitment.State));
     }
 

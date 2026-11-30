@@ -61,8 +61,8 @@ describe('AttentionStrip', () => {
     const t = text(html)
     expect(html).toContain('role="dialog"')
     expect(t).toContain('Your estimate')
-    // No room found for it: straight to "Done by".
-    expect(t).toContain("Your estimate Done by Accept Can't by then")
+    // No time held or found for it: straight to when you'll do it.
+    expect(t).toContain("Your estimate When you'll do it Accept Can't by then")
     expect(t).not.toContain('Hooli migration Not me')
     expect(t).not.toContain('Handled today')
   })

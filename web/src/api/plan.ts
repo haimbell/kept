@@ -42,6 +42,8 @@ export interface BlockTask {
   context: string | null
   effortSeconds: number
   goalId: string | null
+  /** Waiting for your reply: its time is held tentatively (drawn dashed, "waiting for you"). */
+  waiting?: boolean
 }
 
 export interface BlockRecurring {

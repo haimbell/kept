@@ -3,7 +3,7 @@ import { shownTitle } from '../../lib/privateTitle'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { memberApi } from '../../api/member'
+import { memberApi, type AttentionList } from '../../api/member'
 import type { Attention } from '../../composables/useAttention'
 import { formatEffort } from '../../lib/effort'
 
@@ -26,6 +26,13 @@ const unassigned = computed(() => (list.value?.unassigned ?? []).filter((u) => k
 const toAccept = computed(() => (list.value?.toAccept ?? []).filter((x) => keep(`a:${x.task.id}`)))
 const missedItems = computed(() => (list.value?.missed ?? []).filter((m) => keep(`m:${m.commitmentId}`)))
 const team = computed(() => (list.value?.team ?? []).filter((e) => keep(`t:${e.planEventId}`)))
+
+/** The time Accept takes: what Kept holds for it in your plan, else where the dry run would put it. */
+const slotOf = (x: AttentionList['toAccept'][number]) => {
+  if (x.held?.length) return { start: x.held[0]!.start, end: x.held.at(-1)!.end }
+  const p = x.fit?.placement
+  return p?.length ? { start: p[0]!.start, end: p.at(-1)!.end } : null
+}
 
 /** "By then": the task's target, else its deadline. */
 const dueOf = (x: { task: { targetAt: string | null; deadlineAt: string | null } }) => x.task.targetAt ?? x.task.deadlineAt
@@ -81,16 +88,16 @@ watch([toAccept, () => route.query.pick], ([items, pick]) => {
           <div class="t big-t">{{ x.task.title }}</div>
           <div class="s">
             {{ x.task.managerEffortSeconds && x.from ? t('attention.theirEstimate', { name: x.from, effort: formatEffort(x.task.managerEffortSeconds, locale) }) : '' }}
-            {{ a.fitLine(x.fit) }}
+            {{ x.held?.length ? t('attention.heldFor', { when: a.when(x.held[0]!.start) }) : a.fitLine(x.fit) }}
           </div>
           <div v-for="f in [a.accept[x.task.id]!]" :key="x.task.id" class="reply">
             <div v-if="!f.cant" class="line bottom">
               <label class="fld">{{ t('attention.yourEstimate') }}<input v-model="f.estimate" type="text" class="w-est" /></label>
               <label v-if="!f.proposing" class="fld">
                 {{ t('attention.when') }}
-                <select v-model="f.when" class="w-when"><option v-for="p in x.fit?.placement.slice(-1) ?? []" :key="p.end" :value="p.end">{{ a.when(x.fit!.placement[0]!.start) }}</option></select>
+                <select v-model="f.when" class="w-when"><option v-if="slotOf(x)" :value="slotOf(x)!.end">{{ a.when(slotOf(x)!.start) }}</option></select>
               </label>
-              <label v-else class="fld">{{ t('attention.byWhen') }}<input v-model="f.custom" type="datetime-local" class="w-when" /></label>
+              <label v-else class="fld">{{ t('attention.startAt') }}<input v-model="f.custom" type="datetime-local" class="w-when" /></label>
               <button class="btn pri" type="button" :disabled="a.busy.value === `a:${x.task.id}`" @click="a.commit(x.task.id)">{{ t('attention.accept') }}</button>
               <button v-if="!f.proposing" class="btn" type="button" @click="f.proposing = true">{{ t('attention.pickTime') }}</button>
               <button class="btn" type="button" @click="f.cant = true">{{ t('attention.cantByThen') }}</button>

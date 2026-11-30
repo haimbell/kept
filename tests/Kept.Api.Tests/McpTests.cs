@@ -182,6 +182,10 @@ public sealed class McpTests : IClassFixture<KeptApiFactory>
         Assert.Contains("\"Halden board deck\" from Dana Levi, held for you until", waiting);
         Assert.Contains("\"Ostra price sheet\" from Dana Levi, not in your plan yet", waiting);
 
+        // The plan says which time is only held.
+        var (plan, _) = await mcp.CallAsync("get_plan");
+        Assert.Contains("Halden board deck (held for you, waiting for your reply)", plan);
+
         var (noReason, noReasonError) = await mcp.CallAsync("reply_to_task", new { task = "Ostra price sheet", reply = "cant_by_then" });
         Assert.True(noReasonError, noReason);
         var (back, backError) = await mcp.CallAsync("reply_to_task", new { task = "Ostra price sheet", reply = "cant_by_then", reason = "Waiting on Ostra's volumes" });

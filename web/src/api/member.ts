@@ -95,6 +95,8 @@ export interface TaskPanel {
   people?: TaskPerson[]
   /** Yours, with a source Kept can read live: GET /details has something to show. */
   detailsAvailable?: boolean
+  /** Someone gave it to you and it waits for your reply: its time is held tentatively. */
+  waiting?: boolean
 }
 
 export type TierSource = 'none' | 'rule' | 'crm' | 'kept'
@@ -205,7 +207,8 @@ export interface AttentionTask {
 
 export interface AttentionList {
   unassigned: { task: AttentionTask; fit: FitSummary | null }[]
-  toAccept: { task: AttentionTask; from: string | null; fit: FitSummary | null }[]
+  /** held: the time Kept holds for it, tentatively, until you reply (Accept takes it). */
+  toAccept: { task: AttentionTask; from: string | null; fit: FitSummary | null; held?: Span[] }[]
   missed: { commitmentId: string; task: AttentionTask; dueAt: string; fit: FitSummary | null }[]
   team: {
     planEventId: string
@@ -292,8 +295,9 @@ export const memberApi = {
   move: (id: string, body: MoveRequest) => request<{ pastWindow: boolean; windowEnd: string | null; placed: Span }>('POST', `/api/tasks/${id}/move`, body),
   setTags: (id: string, tags: string[]) => request<{ tags: string[] }>('PUT', `/api/tasks/${id}/tags`, { tags }),
 
-  /** Accept (at the time Kept proposed) or, with picked, take it at a time of your own ("Pick a time"). */
-  commit: (id: string, dueAt: string, estimateSeconds?: number, picked = false) => request<CommitmentRef>('POST', `/api/tasks/${id}/commit`, { dueAt, estimateSeconds, picked }),
+  /** Accept (at the time Kept holds or proposes) or, with start, "Pick a time": it moves there and is due when it ends. */
+  commit: (id: string, dueAt: string, estimateSeconds?: number, picked = false, start?: string) =>
+    request<CommitmentRef>('POST', `/api/tasks/${id}/commit`, { dueAt, estimateSeconds, picked, start }),
   /** Can't by then: the reason goes to your manager, the task back to whoever gave it. */
   cantByThen: (id: string, reason: string) => request<void>('POST', `/api/tasks/${id}/cant-by-then`, { reason }),
   /** You opened a task waiting for your reply (from its push, or in Kept): logged for your manager, clears nothing. */
