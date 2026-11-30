@@ -178,10 +178,11 @@ public sealed class RoutineTests(KeptApiFactory factory) : IClassFixture<KeptApi
     [Fact]
     public async Task Cycles_follow_the_owners_time_zone_and_are_never_made_late()
     {
+        // Signed in at the test's own time: another test may have left the clock later than this.
+        factory.Clock.Set(At(Malta, 2027, 3, 1, "10:00"));
         var (yael, yaelId) = await factory.MemberAsync("yael.routine@example.com");
         await ZoneAsync(yaelId, Jerusalem);
         var (mark, _) = await factory.MemberAsync("mark.routine@example.com");
-        factory.Clock.Set(At(Malta, 2027, 3, 1, "10:00"));
         var hers = Id(await CreateAsync(yael, new { title = "VAT report", cadence = "monthly", dayOfMonth = 10, leadDays = 0, effortMinutes = 60 }));
         var his = Id(await CreateAsync(mark, new { title = "VAT report", cadence = "monthly", dayOfMonth = 10, leadDays = 0, effortMinutes = 60 }));
 
