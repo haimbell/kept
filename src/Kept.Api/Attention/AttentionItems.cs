@@ -11,7 +11,7 @@ namespace Kept.Api.Attention;
 /// <item>unassigned missions in the org they haven't set aside ("Not me");</item>
 /// <item>tasks someone else gave them that they haven't accepted or declined;</item>
 /// <item>their commitments that came due without being done, until they answer "when instead?";</item>
-/// <item>for managers, their team's moves past the window and answered misses from the last week, until seen.</item>
+/// <item>for managers, their team's moves past the window, answered misses and "can't by then" replies from the last week, until seen.</item>
 /// </list>
 /// </summary>
 internal static class AttentionItems
@@ -22,9 +22,14 @@ internal static class AttentionItems
         .Where(i => i.OwnerId == null && i.Status == WorkStatus.Open
             && !db.AttentionDismissals.Any(d => d.UserId == me.Id && d.WorkItemId == i.Id));
 
+    /// <summary>
+    /// Given to me by someone else and not answered by me yet: no commitment of mine (Accept or Pick a time), and not a
+    /// mission I claimed myself. Can't by then hands it back, so it leaves the list too.
+    /// </summary>
     public static IQueryable<WorkItem> ToAccept(KeptDbContext db, Actor me) => db.WorkItems
         .Where(i => i.OwnerId == me.Id && i.CreatedById != me.Id && i.Status == WorkStatus.Open
-            && !db.Commitments.Any(c => c.WorkItemId == i.Id));
+            && !db.Commitments.Any(c => c.WorkItemId == i.Id && c.CommittedById == me.Id)
+            && !db.PlanEvents.Any(e => e.WorkItemId == i.Id && e.Kind == PlanEventKind.Claimed && e.ActorId == me.Id));
 
     /// <summary>The latest commitment per open task of mine, when it came due undone.</summary>
     public static IQueryable<Commitment> Missed(KeptDbContext db, Actor me, DateTimeOffset now) => db.Commitments
@@ -48,7 +53,7 @@ internal static class AttentionItems
         var since = now - TeamLookback;
         var reports = Reports(db, me);
         return db.PlanEvents.Where(e => e.At >= since && e.WorkItemId != null && e.UserId != null && reports.Contains(e.UserId.Value)
-            && (e.Kind == PlanEventKind.MovedPastWindow || (e.Kind == PlanEventKind.Missed && e.ActorId == e.UserId))
+            && (e.Kind == PlanEventKind.MovedPastWindow || e.Kind == PlanEventKind.CantByThen || (e.Kind == PlanEventKind.Missed && e.ActorId == e.UserId))
             && !db.AttentionDismissals.Any(d => d.UserId == me.Id && d.PlanEventId == e.Id));
     }
 }

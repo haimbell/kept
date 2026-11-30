@@ -35,7 +35,7 @@ public sealed class McpTests : IClassFixture<KeptApiFactory>
 
         var tools = await mcp.ListToolsAsync(cancellationToken: Ct);
         Assert.Superset(
-            new HashSet<string> { "get_plan", "am_i_overloaded", "add_task", "check_capacity", "reschedule", "update_status", "claim_mission", "search", "team_load", "recap", "explain", "list_missions" },
+            new HashSet<string> { "get_plan", "am_i_overloaded", "add_task", "check_capacity", "reschedule", "update_status", "claim_mission", "search", "team_load", "recap", "explain", "list_missions", "waiting_for_me", "reply_to_task" },
             tools.Select(t => t.Name).ToHashSet());
 
         var (fit, fitError) = await mcp.CallAsync("check_capacity", new { effort_minutes = 60 });
@@ -157,6 +157,48 @@ public sealed class McpTests : IClassFixture<KeptApiFactory>
         var (team, teamError) = await mcp.CallAsync("team_load");
         Assert.True(teamError, team);
         Assert.Equal(HttpStatusCode.BadRequest, (await member.PostAsJsonAsync("/api/mcp/tokens", new { name = "x", scopes = new[] { "plan:read", "manager" } }, Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_task_someone_gave_you_can_be_seen_and_answered_from_the_chatbot()
+    {
+        await factory.ManagerAsync();
+        var (member, memberId) = await factory.MemberAsync("mcp-given@example.com");
+        Guid deck = Guid.Empty, sheet = Guid.Empty;
+        await factory.AsOrgAsync(async (db, _) =>
+        {
+            var dana = await db.Users.Where(u => u.Email == "dana@example.com").Select(u => u.Id).SingleAsync(Ct);
+            var a = new WorkItem { Title = "Halden board deck", OwnerId = memberId, CreatedById = dana, EffortSeconds = 3600, CreatedAt = now, UpdatedAt = now };
+            var b = new WorkItem { Title = "Ostra price sheet", OwnerId = memberId, CreatedById = dana, EffortSeconds = 1800, CreatedAt = now, UpdatedAt = now };
+            db.WorkItems.AddRange(a, b);
+            db.ScheduledBlocks.Add(new ScheduledBlock { UserId = memberId, WorkItemId = a.Id, Start = now.AddHours(3), End = now.AddHours(4) });
+            (deck, sheet) = (a.Id, b.Id);
+        });
+        await using var mcp = await factory.McpAsync(await member.TokenAsync());
+
+        var (waiting, error) = await mcp.CallAsync("waiting_for_me");
+        Assert.False(error, waiting);
+        Assert.StartsWith("2 tasks waiting for your reply:", waiting);
+        Assert.Contains("\"Halden board deck\" from Dana Levi, held for you until", waiting);
+        Assert.Contains("\"Ostra price sheet\" from Dana Levi, not in your plan yet", waiting);
+
+        var (noReason, noReasonError) = await mcp.CallAsync("reply_to_task", new { task = "Ostra price sheet", reply = "cant_by_then" });
+        Assert.True(noReasonError, noReason);
+        var (back, backError) = await mcp.CallAsync("reply_to_task", new { task = "Ostra price sheet", reply = "cant_by_then", reason = "Waiting on Ostra's volumes" });
+        Assert.False(backError, back);
+        Assert.Equal("Okay: \"Ostra price sheet\" goes back to Dana Levi with your reason.", back);
+        var (accepted, acceptError) = await mcp.CallAsync("reply_to_task", new { task = "Halden board deck", reply = "accept" });
+        Assert.False(acceptError, accepted);
+        Assert.StartsWith("Accepted \"Halden board deck\", by ", accepted);
+
+        var (none, _) = await mcp.CallAsync("waiting_for_me");
+        Assert.Equal("Nothing is waiting for your reply.", none);
+        await factory.AsOrgAsync(async (db, _) =>
+        {
+            Assert.Equal("chat", (await db.TaskAcceptances.SingleAsync(x => x.WorkItemId == deck, Ct)).SeenVia);
+            Assert.Equal(now.AddHours(4), (await db.Commitments.SingleAsync(c => c.WorkItemId == deck, Ct)).DueAt);
+            Assert.NotEqual(memberId, (await db.WorkItems.SingleAsync(w => w.Id == sheet, Ct)).OwnerId);
+        });
     }
 
     [Fact]

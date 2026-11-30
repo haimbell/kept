@@ -40,6 +40,13 @@ watch([only, attention.entries], ([key, entries]) => {
   if (key && attention.list.value && !entries.some((e) => e.key === key)) close()
 })
 
+// A task waiting for your reply that the drawer shows has been seen: logged once (from its push when the link came from one).
+watch([open, attention.list], ([key, list]) => {
+  if (!key || !list) return
+  const ids = list.toAccept.map((x) => x.task.id).filter((id) => key === 'all' || key === `a:${id}`)
+  attention.markSeen(ids, route.query.from === 'push' ? 'push' : 'app')
+}, { immediate: true })
+
 function what(e: AttentionEntry) {
   if (e.kind === 'toAccept' && e.from) return t('today.needs.fromWho', { title: e.title, name: e.from })
   if (e.kind === 'missed') return t('today.needs.missedWhat', { title: e.title })

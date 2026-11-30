@@ -4,6 +4,8 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { teamApi, type ManagerDay, type ManagerItem, type PersonHistory, type PersonWeek } from '../api/team'
+import { remindersApi, type PersonReminderLevel, type ReminderLevel } from '../api/reminders'
+import { levelName, levelSummary } from '../lib/reminders'
 import DayCalendar from '../components/DayCalendar.vue'
 import AssignWork from '../components/team/AssignWork.vue'
 import { isoWeek, percent, statusChip, workingSummary } from '../lib/load'
@@ -13,7 +15,8 @@ import { addDays, formatMinutes, formatTime } from '../lib/time'
 /**
  * Person (design: Person): one member's week as their manager sees it, on the shared day calendar. Work you
  * assigned shows by name; the rest is busy; constants appear only as known room, never at a time of day.
- * Then load history, commitments kept or missed, moves past the window and "does it fit?" before assigning.
+ * Then load history, commitments kept or missed, moves past the window and "does it fit?" before assigning. The
+ * manager also sets how persistently Kept reminds them about work waiting for their reply (never shown to them).
  */
 const props = defineProps<{ userId: string }>()
 const { t, locale } = useI18n()
@@ -36,6 +39,33 @@ async function load() {
   }
 }
 watch(() => [props.userId, start.value], load, { immediate: true })
+
+// Their reminder level: how persistently Kept reminds them about work waiting for their reply. Hidden when it isn't yours to set.
+const levels = ref<ReminderLevel[]>([])
+const level = ref<PersonReminderLevel | null>(null)
+const levelMessage = ref('')
+async function loadLevel() {
+  level.value = null
+  try {
+    const [all, mine] = await Promise.all([remindersApi.levels(), remindersApi.person(props.userId)])
+    levels.value = all
+    level.value = mine
+  } catch {
+    level.value = null
+  }
+}
+watch(() => props.userId, loadLevel, { immediate: true })
+const defaultLevel = computed(() => levels.value.find((l) => l.isDefault))
+const effectiveLevel = computed(() => levels.value.find((l) => l.id === level.value?.effectiveLevelId))
+async function setLevel(value: string) {
+  levelMessage.value = ''
+  try {
+    level.value = await remindersApi.setPerson(props.userId, value === 'default' ? null : value)
+    levelMessage.value = t('person.reminders.saved')
+  } catch {
+    levelMessage.value = t('person.reminders.failed')
+  }
+}
 
 const go = (s: string | undefined) => void router.replace({ query: { ...route.query, start: s } })
 const zone = computed(() => week.value?.timeZone ?? 'UTC')
@@ -121,6 +151,19 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
       <span class="muted">{{ [week.person.jobRole, workingSummary(week.person.workingHours, locale)].filter(Boolean).join(' · ') }}</span>
       <span class="chip" :class="{ ok: week.person.connected.mailbox }">{{ week.person.connected.mailbox ? t('person.mailboxConnected') : t('person.mailboxNotConnected') }}</span>
       <span class="chip" :class="{ ok: week.person.connected.calendar }">{{ week.person.connected.calendar ? t('person.calendarConnected') : t('person.calendarNotConnected') }}</span>
+    </div>
+
+    <div v-if="level" class="card reminders">
+      <label class="rl">
+        <span class="t">{{ t('person.reminders.label') }}</span>
+        <select :value="level.levelId ?? 'default'" @change="setLevel(($event.target as HTMLSelectElement).value)">
+          <option value="default">{{ t('person.reminders.default', { level: defaultLevel ? levelName(defaultLevel, t) : '' }) }}</option>
+          <option v-for="l in levels" :key="l.id" :value="l.id">{{ levelName(l, t) }}</option>
+        </select>
+      </label>
+      <span v-if="effectiveLevel" class="s">{{ levelSummary(effectiveLevel, t, locale) }}</span>
+      <span class="s hint">{{ t('person.reminders.hint', { name: week.person.name }) }}</span>
+      <span v-if="levelMessage" class="s" role="status">{{ levelMessage }}</span>
     </div>
 
     <div v-if="week.load.flagged" class="note" role="note">
@@ -243,6 +286,10 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
 </template>
 
 <style scoped>
+.reminders { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 16px; margin-block-end: 16px; }
+.rl { display: inline-flex; align-items: center; gap: 8px; }
+.rl select { block-size: 32px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding-inline: 8px; font: inherit; font-size: 13px; background: var(--surface); }
+.reminders .hint { flex-basis: 100%; color: var(--faint); }
 :global([dir='rtl']) .arr { display: inline-block; transform: scaleX(-1); }
 .crumb { font-size: 13px; color: var(--muted); margin-block-end: 8px; }
 .crumb a { color: var(--muted); }

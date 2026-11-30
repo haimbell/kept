@@ -1,6 +1,8 @@
 using System.Security.Claims;
+using Kept.Api.Acceptance;
 using Kept.Api.Planning;
 using Kept.Api.Platform;
+using Kept.Core.Notifications;
 using Kept.Core.Planning;
 using Kept.Core.Scheduling;
 using Kept.Infrastructure.Identity;
@@ -10,7 +12,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kept.Api.Member;
 
-public sealed record CommitRequest(DateTimeOffset DueAt, int? EstimateSeconds = null);
+/// <param name="Picked">The person picked the time themselves ("Pick a time") rather than taking the one Kept proposed.</param>
+public sealed record CommitRequest(DateTimeOffset DueAt, int? EstimateSeconds = null, bool Picked = false);
 
 public sealed record DeclineRequest(string? Note = null);
 
@@ -21,8 +24,9 @@ public sealed record RescheduleRequest(DateTimeOffset DueAt, string? Note = null
 public sealed record CommitmentSummaryDto(int Kept, int Due, IReadOnlyList<Guid> PastWindowTaskIds);
 
 /// <summary>
-/// Commitments: accept a task with your own estimate and time (POST /api/tasks/{id}/commit), decline it back to
-/// whoever asked (…/decline), answer a missed one with a new time (POST /api/commitments/{id}/reschedule), and the
+/// Commitments: accept a task with your own estimate and time (POST /api/tasks/{id}/commit, rules in
+/// <see cref="AcceptanceService"/>), decline it back to whoever asked (…/decline; Needs attention offers "Can't by
+/// then" with a reason instead), answer a missed one with a new time (POST /api/commitments/{id}/reschedule), and the
 /// week's tally (GET /api/commitments/summary?start=).
 /// </summary>
 public sealed class CommitmentsModule : IEndpointModule
@@ -30,47 +34,11 @@ public sealed class CommitmentsModule : IEndpointModule
     public void Map(IEndpointRouteBuilder app)
     {
         app.MapPost("/api/tasks/{id:guid}/commit", async (Guid id, CommitRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db,
-            PlanningService planning, TimeProvider clock, CancellationToken ct) =>
+            AcceptanceService acceptance, CancellationToken ct) =>
         {
-            var now = clock.GetUtcNow();
-            if (request.DueAt <= now || request.DueAt > now.AddDays(90) || request.EstimateSeconds is <= 0 or > WorkItem.MaxEffortSeconds)
-            {
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["dueAt"] = ["Pick a time from now up to 90 days ahead, and an estimate up to 7 days."] });
-            }
-
             var me = await Actor.LoadAsync(principal, users, db);
-            var item = await db.WorkItems.SingleOrDefaultAsync(i => i.Id == id && i.OwnerId == me.Id && i.Status == WorkStatus.Open, ct);
-            if (item is null)
-            {
-                return Results.NotFound();
-            }
-
-            if (await db.Commitments.AnyAsync(c => c.WorkItemId == id && c.State == CommitmentState.Open, ct))
-            {
-                return Results.Conflict();
-            }
-
-            if (request.EstimateSeconds is { } estimate)
-            {
-                item.EffortSeconds = estimate;
-            }
-
-            item.UpdatedAt = now;
-            var commitment = new Commitment
-            {
-                OrgId = me.OrgId, WorkItemId = id, CommittedById = me.Id, DueAt = request.DueAt.ToUniversalTime(),
-                EstimateSeconds = item.EffectiveEffortSeconds, State = CommitmentState.Open, CreatedAt = now,
-            };
-            db.Commitments.Add(commitment);
-            db.PlanEvents.Add(new PlanEvent
-            {
-                OrgId = me.OrgId, WorkItemId = id, UserId = me.Id, ActorId = me.Id, Kind = PlanEventKind.Committed, At = now,
-                Changed = request.EstimateSeconds is null ? [] : ["effortSeconds"],
-                After = MemberWork.Spans([new SpanDto(commitment.DueAt, commitment.DueAt)]),
-            });
-            await db.SaveChangesAsync(ct);
-            await MemberWork.ReplanAsync(planning, me.Id, ct, me.Today(clock), MemberWork.LocalDate(commitment.DueAt, me.TimeZone));
-            return Results.Ok(new CommitmentRefDto(commitment.Id, commitment.DueAt, commitment.EstimateSeconds, commitment.State));
+            var result = await acceptance.CommitAsync(me, id, request.DueAt, request.EstimateSeconds, request.Picked ? AcceptanceReply.PickedTime : AcceptanceReply.Accepted, ct);
+            return result.ToHttp();
         }).RequireAuthorization();
 
         app.MapPost("/api/tasks/{id:guid}/decline", async (Guid id, DeclineRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db,

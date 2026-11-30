@@ -65,6 +65,48 @@ internal sealed class CheckInConfiguration : IEntityTypeConfiguration<CheckIn>
     }
 }
 
+internal sealed class ReminderLevelConfiguration : IEntityTypeConfiguration<ReminderLevel>
+{
+    public void Configure(EntityTypeBuilder<ReminderLevel> l)
+    {
+        l.OrgTable("reminder_levels", t => t.HasCheckConstraint("ck_reminder_levels_interval",
+            $"interval_minutes BETWEEN {ReminderLevel.MinIntervalMinutes} AND {ReminderLevel.MaxIntervalMinutes}"));
+        l.Property(x => x.Key).HasMaxLength(20);
+        l.Property(x => x.Name).HasMaxLength(ReminderLevel.MaxNameLength);
+        // One default per org; the shipped levels are added once.
+        l.HasIndex(x => x.OrgId).IsUnique().HasFilter("is_default");
+        l.HasIndex(x => new { x.OrgId, x.Key }).IsUnique().HasFilter("key IS NOT NULL");
+    }
+}
+
+internal sealed class ReminderAssignmentConfiguration : IEntityTypeConfiguration<ReminderAssignment>
+{
+    public void Configure(EntityTypeBuilder<ReminderAssignment> a)
+    {
+        a.OrgTable("reminder_assignments");
+        a.HasKey(x => x.UserId);
+        a.User(x => x.UserId);
+        a.User(x => x.SetById, DeleteBehavior.SetNull);
+        // A deleted level sends its people back to the org's default.
+        a.HasOne<ReminderLevel>().WithMany().HasForeignKey(x => x.LevelId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class TaskAcceptanceConfiguration : IEntityTypeConfiguration<TaskAcceptance>
+{
+    public void Configure(EntityTypeBuilder<TaskAcceptance> a)
+    {
+        a.OrgTable("task_acceptances");
+        a.Property(x => x.SeenVia).HasMaxLength(TaskAcceptance.MaxViaLength);
+        a.Property(x => x.TokenHash).HasMaxLength(64);
+        a.HasIndex(x => new { x.WorkItemId, x.UserId }).IsUnique();
+        a.HasIndex(x => x.UserId);
+        a.HasIndex(x => x.TokenHash).IsUnique().HasFilter("token_hash IS NOT NULL");
+        a.User(x => x.UserId);
+        a.HasOne<Kept.Core.Planning.WorkItem>().WithMany().HasForeignKey(x => x.WorkItemId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 internal sealed class VapidKeysConfiguration : IEntityTypeConfiguration<VapidKeys>
 {
     public void Configure(EntityTypeBuilder<VapidKeys> v)

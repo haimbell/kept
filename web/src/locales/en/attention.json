@@ -47,6 +47,17 @@
     "claimed": "claimed",
     "committed": "accepted",
     "declined": "declined",
-    "missed": "new time set"
-  }
+    "missed": "new time set",
+    "cantByThen": "sent back with a reason"
+  },
+  "pickTime": "Pick a time",
+  "cantByThen": "Can't by then",
+  "cantWhy": "Why can't you take it?",
+  "cantWhyBy": "Why can't you by {when}?",
+  "send": "Send",
+  "cancel": "Cancel",
+  "cantNote": "Your manager will see why, and it goes back to {name}.",
+  "cantNoteNoFrom": "Your manager will see why, and it goes back to whoever gave it to you.",
+  "dueBy": "Needed by {when}",
+  "teamCantByThen": "Can't by then"
 }

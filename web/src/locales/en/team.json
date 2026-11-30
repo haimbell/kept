@@ -98,5 +98,19 @@
     "done": "Added to {name}'s plan. They accept it with their own estimate.",
     "close": "Close"
   },
-  "error": "Couldn't load the team."
+  "error": "Couldn't load the team.",
+  "waiting": {
+    "title": "Waiting for a reply",
+    "lead": "One task given to someone hasn't been accepted yet. | {n} tasks given to people haven't been accepted yet.",
+    "level": "Reminders",
+    "orgDefault": "Default ({level})",
+    "for": "waiting {time}",
+    "reminders": "no reminders yet | 1 reminder | {n} reminders",
+    "seen": "seen {when}",
+    "notSeen": "not seen yet",
+    "due": "needed by {when}",
+    "cantTitle": "Can't by then · last 7 days",
+    "when": "When",
+    "failed": "Couldn't load what is waiting for a reply."
+  }
 }

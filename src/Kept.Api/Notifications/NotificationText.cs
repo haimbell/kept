@@ -12,6 +12,9 @@ public sealed record PushPayload(string Title, string Body, string Url, string T
 
     /// <summary>Check-ins: the single-use token the service worker posts back with the chosen action.</summary>
     public string? Token { get; init; }
+
+    /// <summary>Where the service worker posts the answer; the check-ins endpoint when not set.</summary>
+    public string? AnswerPath { get; init; }
 }
 
 /// <param name="Action">The action id posted back ("start", "later15"…).</param>
@@ -24,6 +27,9 @@ public sealed record PushAction(string Action, string Title, string? Open = null
 /// </summary>
 public sealed class NotificationText(string language, TimeZoneInfo zone)
 {
+    /// <summary>Pushes about tasks waiting for a reply share this tag, so each replaces the last instead of stacking.</summary>
+    public const string WaitingTag = "kept-waiting";
+
     private bool He { get; } = language == "he";
 
     private static readonly Dictionary<string, (string En, string He)> Strings = new()
@@ -41,8 +47,12 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
         ["unclaimed"] = ("Nobody has claimed it yet", "אף אחד עוד לא לקח את זה"),
         ["mission"] = ("A mission to claim", "משימה פתוחה לקחת"),
         ["missionDue"] = ("A mission to claim, due {0}", "משימה פתוחה לקחת, עד {0}"),
-        ["accept"] = ("From {0}: accept or decline", "מאת {0}: לקבל או לדחות"),
-        ["acceptNoFrom"] = ("Given to you: accept or decline", "הועבר אליך: לקבל או לדחות"),
+        ["accept"] = ("From {0}: accept it, pick a time, or say if you can't by then", "מאת {0}: לקבל, לבחור זמן, או לומר אם לא מספיקים עד אז"),
+        ["acceptNoFrom"] = ("Given to you: accept it, pick a time, or say if you can't by then", "הועבר אליך: לקבל, לבחור זמן, או לומר אם לא מספיקים עד אז"),
+        ["waitingMany"] = ("A few things are waiting for you", "כמה דברים מחכים לך"),
+        ["waitingOne"] = ("Still waiting for you · {0}", "עדיין מחכה לך · {0}"),
+        ["waitingFrom"] = ("From {0}, whenever you have a moment: accept, pick a time, or say if you can't by then", "מאת {0}, כשיש לך רגע: לקבל, לבחור זמן, או לומר אם לא מספיקים עד אז"),
+        ["waitingNoFrom"] = ("Whenever you have a moment: accept, pick a time, or say if you can't by then", "כשיש לך רגע: לקבל, לבחור זמן, או לומר אם לא מספיקים עד אז"),
         ["missed"] = ("Was due {0}: when instead?", "היה אמור להסתיים ב-{0}: מתי במקום?"),
         ["morning"] = ("Good morning", "בוקר טוב"),
         ["firstBlock"] = ("Good morning — your first block is at {0} ({1}).", "בוקר טוב — הבלוק הראשון שלך ב-{0} ({1})."),
@@ -78,6 +88,8 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
         ["a:later"] = ("Move to later", "להזיז למאוחר יותר"),
         ["a:push"] = ("Yes", "כן"),
         ["a:pick"] = ("Pick another time", "לבחור זמן אחר"),
+        ["a:accept"] = ("Accept", "לקבל"),
+        ["a:pickTime"] = ("Pick a time", "לבחור זמן"),
         ["openKept"] = ("Open in Kept", "לפתוח ב-Kept"),
         ["answerInKept"] = ("Answer in Kept", "לענות ב-Kept"),
         ["r:start"] = ("✓ Started {0}", "✓ התחלת ב-{0}"),
@@ -88,6 +100,7 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
         ["r:more30"] = ("✓ 30 more minutes, until {0}", "✓ עוד 30 דקות, עד {0}"),
         ["r:later"] = ("✓ Moved to later", "✓ הוזז למאוחר יותר"),
         ["r:push"] = ("✓ {0} pushed to {1}", "✓ {0} נדחה ל-{1}"),
+        ["r:accepted"] = ("✓ Accepted, by {0}", "✓ התקבל, עד {0}"),
         ["r:couldNot"] = ("Couldn't do that from here — open Kept to choose.", "לא הצלחנו לעשות את זה מכאן — פתחו את Kept כדי לבחור."),
         ["r:used"] = ("Already answered.", "כבר נענה."),
         ["r:closed"] = ("No longer needed.", "כבר לא רלוונטי."),
@@ -140,8 +153,9 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
         {
             var head = first.Type == NotificationType.ActNow ? S("actNow") : S("needsYou");
             var body = rest == 0 ? first.Body : $"{first.Body} · {S("andMore", rest)}";
-            // A lone Needs you replaces the previous one; each Act now stays on screen until handled.
-            var tag = first.Type == NotificationType.ActNow ? $"kept-act-{first.Key}" : "kept-needs";
+            // A lone Needs you replaces the previous one (a task to accept, the last reminder); each Act now stays on screen until handled.
+            var tag = first.Type == NotificationType.ActNow ? $"kept-act-{first.Key}"
+                : first.Key.StartsWith("accept:", StringComparison.Ordinal) ? WaitingTag : "kept-needs";
             return new PushPayload(Clip($"{head} · {first.Title}", 120), Clip(body, 240), first.Url, tag, first.Type);
         }
 

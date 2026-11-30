@@ -62,7 +62,7 @@ describe('AttentionStrip', () => {
     expect(html).toContain('role="dialog"')
     expect(t).toContain('Your estimate')
     // No room found for it: straight to "Done by".
-    expect(t).toContain('Your estimate Done by Accept Decline')
+    expect(t).toContain("Your estimate Done by Accept Can't by then")
     expect(t).not.toContain('Hooli migration Not me')
     expect(t).not.toContain('Handled today')
   })
