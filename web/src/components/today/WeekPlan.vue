@@ -219,7 +219,7 @@ const budgets = computed(() => {
 </template>
 
 <style scoped>
-.scroll { overflow-x: auto; padding: 20px 16px; }
+.scroll { position: relative; overflow-x: auto; padding: 20px 16px; }
 .wk { display: grid; column-gap: 8px; min-inline-size: 820px; }
 .dh { padding: 0 4px 12px; display: flex; flex-direction: column; gap: 6px; }
 .dh .d { font-weight: 600; }

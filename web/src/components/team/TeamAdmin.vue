@@ -198,7 +198,7 @@ async function resetPassword(p: Person) {
 .members { display: flex; flex-direction: column; gap: 8px; }
 .members fieldset { display: flex; flex-flow: row wrap; gap: 6px 16px; }
 .check { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
-.scroll { overflow-x: auto; }
+.scroll { position: relative; overflow-x: auto; }
 .tbl { inline-size: 100%; border-collapse: collapse; min-inline-size: 560px; }
 .tbl th { text-align: start; font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 10px; border-block-end: 1px solid var(--line); }
 .tbl td { padding: 8px 10px; border-block-end: 1px solid var(--line-soft); vertical-align: middle; }

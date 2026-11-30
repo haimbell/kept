@@ -278,7 +278,7 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
 .hb span { position: absolute; inset-inline: 5px; inset-block-end: 0; background: var(--muted); border-radius: 2px 2px 0 0; }
 .hb span.hot { background: var(--risk); }
 .hb span.cool { background: #6366f1; }
-.scroll { overflow-x: auto; }
+.scroll { position: relative; overflow-x: auto; }
 .tbl { inline-size: 100%; border-collapse: collapse; min-inline-size: 480px; }
 .tbl th { text-align: start; font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 10px; border-block-end: 1px solid var(--line); }
 .tbl td { padding: 10px; border-block-end: 1px solid var(--line-soft); font-size: 13px; }
