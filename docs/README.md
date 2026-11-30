@@ -26,5 +26,6 @@
 ## Work on it
 
 - [Development](development.md)
+- [Screenshots](screenshots/README.md)
 - [Contributing](../CONTRIBUTING.md)
 - [Security policy](../SECURITY.md)

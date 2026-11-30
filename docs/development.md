@@ -20,6 +20,10 @@ cd web && npx vitest run && npm run build  # unit tests, then type-check and bui
 
 CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs the same, plus `helm lint` on the chart and a Docker image build.
 
+## Screenshots
+
+[docs/screenshots](screenshots) holds every main page at desktop and phone size, taken from the demo org; the README and the guides use them. Retake them after a UI change with `scripts/screenshots.sh` from the repo root (`scripts/screenshots.sh today` retakes only the Today ones). It runs its own Postgres and its own API and web ports, seeds the demo org with the server clock stopped at Thursday 3 December 2026, 10:30 in Jerusalem (`Demo__Now=2026-12-03T08:30:00Z`; never set it on a real install), and gives the same pictures on every run. It fails when a page throws or is wider than the screen. To add a page, add a line to the list in [web/scripts/screenshots.mjs](../web/scripts/screenshots.mjs).
+
 ## Migrations
 
 ```sh

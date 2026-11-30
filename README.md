@@ -12,7 +12,7 @@
 
 [Quick start](#quick-start) · [Integrations](#integrations) · [Deploy](#deploy) · [Docs](docs/README.md) · [Roadmap](https://github.com/haimbell/kept/issues/42)
 
-<img src="docs/assets/today.png" alt="Kept's Today view: a planned day with meetings, constants and tasks on the left, incoming work from GitHub and Slack on the right" width="900">
+<img src="docs/screenshots/today-desktop.png" alt="Kept's Today view: what needs you before it fits, the planned day with meetings, constants and tasks on the left, and incoming work from your tools on the right" width="900">
 
 </div>
 
@@ -28,9 +28,9 @@
 
 | | |
 |---|---|
-| <img src="docs/assets/item-details.png" alt="An item's details panel: start and length, a pin, the Slack reminder it came from, and who it is assigned to" width="440"> | **Today, Day and Week.** Drag to move, resize to change length, Undo. Pin a block to keep it in place. Click any item for its details: the live content from its source (read when you open it, not stored), the client, links and people. |
-| <img src="docs/assets/week.png" alt="Week view: five days planned, with load bars per day and a Replan week button" width="440"> | **Replan that explains itself.** Week mode shows each day's load against your hours. **Replan week** moves what no longer fits and lists what it did. Routines (weekly or monthly work with a due day) land on your next working day. |
-| <img src="docs/assets/connections.png" alt="My connections: Try with sample data, MCP chatbots, and connected Google Calendar, Gmail, Confluence, GitHub and Slack" width="440"> | **Connect in minutes, or try it first.** Each person connects their own accounts after a consent screen that says what Kept reads. **Try with sample data** fills your own day with realistic sample work before you connect anything. |
+| <img src="docs/screenshots/today-task-desktop.png" alt="An item's details panel beside the day: Start, Done and Move, its start and length, a pin, and who it is assigned to" width="440"> | **Today, Day and Week.** Drag to move, resize to change length, Undo. Pin a block to keep it in place. Click any item for its details: the live content from its source (read when you open it, not stored), the client, links and people. |
+| <img src="docs/screenshots/today-week-desktop.png" alt="Week view: five days planned, with load bars per day and a Replan week button" width="440"> | **Replan that explains itself.** Week mode shows each day's load against your hours. **Replan week** moves what no longer fits and lists what it did. Routines (weekly or monthly work with a due day) land on your next working day. |
+| <img src="docs/screenshots/settings-connections-desktop.png" alt="My connections: Try with sample data, MCP chatbots, and connected Google Calendar, Gmail, Confluence, GitHub and Slack" width="440"> | **Connect in minutes, or try it first.** Each person connects their own accounts after a consent screen that says what Kept reads. **Try with sample data** fills your own day with realistic sample work before you connect anything. |
 
 Also included:
 
