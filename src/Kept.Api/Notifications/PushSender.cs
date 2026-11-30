@@ -39,6 +39,12 @@ public sealed class WebPushSender(HttpClient http, VapidKeyStore keys, IServiceS
 
     public async Task<PushResult> SendAsync(KeptDevice device, PushPayload payload, bool urgent, CancellationToken ct)
     {
+        // The desktop app has no push service to call: it collects what was sent from /api/desktop/inbox.
+        if (Desktop.DesktopDevices.Is(device))
+        {
+            return PushResult.Delivered;
+        }
+
         var pair = await keys.GetAsync(ct);
         using var vapid = new VapidAuthentication(pair.PublicKey, pair.PrivateKey) { Subject = await SubjectAsync(ct) };
         var client = new PushServiceClient(http) { AutoRetryAfter = false };
