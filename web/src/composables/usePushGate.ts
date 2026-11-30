@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { notificationsApi, type NotificationsInfo } from '../api/notifications'
 import { currentEnvironment, deviceLabel, FAILING_AFTER, keyBytes, pushBlock, pushGate, registerServiceWorker, sameKey, type PushGate } from '../lib/push'
+import { desktopEndpoint, keptDesktop, pairDesktop } from '../lib/desktop'
 
 /**
  * Push is required to use Kept: App holds every page except sign-in, password and setup behind PushBlocker until
@@ -27,6 +28,7 @@ export async function checkPush(): Promise<PushGate> {
     if (mine === run) pushState.value = state
     return pushState.value
   }
+  if (keptDesktop()) return set(await checkDesktop())
   const block = pushBlock(currentEnvironment(), navigator.maxTouchPoints > 1)
   const permission = block ? 'unsupported' : permissionNow()
   const early = pushGate({ block, permission, subscribed: null, registered: null })
@@ -47,6 +49,32 @@ export async function checkPush(): Promise<PushGate> {
   } catch {
     return set('off')
   }
+}
+
+/**
+ * In the Kept desktop app the app is the device: it pairs itself once someone is signed in and shows Kept's
+ * notifications natively, so the browser's permission and subscription don't apply. The same rule as a browser: let
+ * in when its device is among the person's devices and not failing (the server marks it failing when the app stopped
+ * collecting), otherwise wait while it pairs (again).
+ */
+async function checkDesktop(again = false): Promise<PushGate> {
+  const endpoint = again ? await pairDesktop() : await desktopEndpoint()
+  if (!endpoint) return 'desktopPairing'
+  let info: NotificationsInfo
+  try {
+    info = await notificationsApi.get()
+  } catch {
+    return null
+  }
+  return working(info, endpoint) ? null : 'desktopPairing'
+}
+
+/** While the desktop app is pairing: asks it to pair now, then checks again. */
+export async function checkDesktopAgain(): Promise<PushGate> {
+  const mine = ++run
+  const state = await checkDesktop(true)
+  if (mine === run) pushState.value = state
+  return pushState.value
 }
 
 /**

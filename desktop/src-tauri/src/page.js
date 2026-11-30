@@ -42,7 +42,7 @@
   }
 
   var timer = null
-  async function attempt() {
+  async function run() {
     var endpoint = null
     try {
       endpoint = await pair()
@@ -58,9 +58,18 @@
       // Not signed in yet: the sign-in page is part of the single-page app, so check again now and then.
       timer = setInterval(attempt, 15000)
     }
+    return endpoint
   }
 
-  // lib.rs calls this when the server stopped knowing the device (removed in My settings).
+  // One pairing at a time, however often it is asked for.
+  var inflight = null
+  function attempt() {
+    if (!inflight) inflight = run().finally(function () { inflight = null })
+    return inflight
+  }
+
+  // lib.rs calls this when the server stopped knowing the device (removed in My settings); the web app's blocker
+  // calls it while it waits for the app to pair (web/src/lib/desktop.ts).
   window.__keptDesktopPair = attempt
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attempt)
   else attempt()

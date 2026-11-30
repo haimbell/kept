@@ -28,7 +28,9 @@ The tray menu has **Open Kept**, **Reload**, **Change server…**, **Start at lo
 Web Push, which the browser uses, does not work inside the app's window: neither WKWebView (macOS) nor WebView2 (Windows) gives an embedding app the Push API. So the app is its own push service:
 
 - When you sign in, the page pairs the app as a device of yours (`POST /api/desktop/devices`). It is a normal row in your devices, so the notify job treats it like a browser: the same kinds, working hours, leave, burst handling and Slack/push choice.
-- Sending to that device just marks the notification sent. The app asks the server every 15 seconds for what was sent to it (`GET /api/desktop/inbox`, with the device's own token) and shows each as a native notification with the system sound. Missed while the computer was off: shown when the app comes back, up to 12 hours later.
+- The app asks the server every 15 seconds for what went out to you (`GET /api/desktop/inbox`, with the device's own token) and shows each as a native notification with the system sound. Missed while the computer was off: shown when the app comes back, up to 12 hours later.
+- Sending to the app counts as delivered while it has asked in the last 10 minutes, and as failed otherwise. So, as for a browser, a few sends during your working hours while the app is closed or the computer asleep show you as "not arriving" on Team; the app's next check makes you reachable again.
+- Inside the app, Kept's "turn on notifications" page says "Connecting the desktop app…" until the app has paired, instead of the browser steps.
 - A click opens the notification's page in the Kept window. Check-ins have no answer buttons on the desktop; a click opens the question in Kept.
 - Removing the device in My settings stops it; the app pairs again the next time someone is signed in.
 

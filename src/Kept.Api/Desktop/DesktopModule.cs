@@ -32,8 +32,9 @@ public sealed record DesktopInboxDto(DateTimeOffset Cursor, IReadOnlyList<Deskto
 /// <item><c>GET /api/desktop/hello</c>, anonymous: identifies a Kept server.</item>
 /// <item><c>POST /api/desktop/devices</c>, signed in (the app's window posts it once): adds the app as one of the person's
 /// devices and returns its token; <c>replaces</c> (the previous token) removes the app's previous device.</item>
-/// <item><c>GET /api/desktop/inbox?after=</c> with <c>X-Kept-Device: {token}</c>: what was sent to the person since
-/// <c>after</c> (at most <see cref="Hold"/> back), composed per push the way the notify job composed it. 401 once the
+/// <item><c>GET /api/desktop/inbox?after=</c> with <c>X-Kept-Device: {token}</c>: what went out to the person since
+/// <c>after</c> (at most <see cref="Hold"/> back), composed per push the way the notify job composed it, including
+/// what reached none of their devices because the app wasn't running. Each call records that the app is collecting. 401 once the
 /// device was removed (My settings → Notifications, or signing in as someone else), so the app pairs again.</item>
 /// </list>
 /// Removing the device is the settings page's own DELETE /api/notifications/devices/{id}.
@@ -59,7 +60,7 @@ public sealed class DesktopModule : IEndpointModule
                 // Holding the token is the proof it is this app's device, whoever it belonged to.
                 var oldHash = DesktopDevices.Hash(old);
                 await db.PushDevices.IgnoreQueryFilters([KeptDbContext.OrgFilter])
-                    .Where(d => d.Auth == oldHash && d.P256dh == DesktopDevices.Marker).ExecuteDeleteAsync(ct);
+                    .Where(d => d.Auth == oldHash && d.P256dh.StartsWith(DesktopDevices.Marker)).ExecuteDeleteAsync(ct);
             }
 
             var label = string.IsNullOrWhiteSpace(input.Label) ? "Kept desktop" : input.Label.Trim();
@@ -68,7 +69,8 @@ public sealed class DesktopModule : IEndpointModule
             {
                 UserId = me.Id,
                 Endpoint = DesktopDevices.NewEndpoint(),
-                P256dh = DesktopDevices.Marker,
+                // Just paired from the running app: it is collecting.
+                P256dh = DesktopDevices.Seen(clock.GetUtcNow()),
                 Auth = DesktopDevices.Hash(token),
                 Label = label.Length > PushDevice.MaxLabelLength ? label[..PushDevice.MaxLabelLength] : label,
                 CreatedAt = clock.GetUtcNow(),
@@ -88,7 +90,7 @@ public sealed class DesktopModule : IEndpointModule
 
             var hash = DesktopDevices.Hash(token);
             var device = await db.PushDevices.IgnoreQueryFilters([KeptDbContext.OrgFilter])
-                .SingleOrDefaultAsync(d => d.Auth == hash && d.P256dh == DesktopDevices.Marker, ct);
+                .SingleOrDefaultAsync(d => d.Auth == hash && d.P256dh.StartsWith(DesktopDevices.Marker), ct);
             if (device is null || !DesktopDevices.Is(device))
             {
                 return Results.Unauthorized();
@@ -96,13 +98,15 @@ public sealed class DesktopModule : IEndpointModule
 
             using var _ = currentOrg.Use(device.OrgId);
             var now = clock.GetUtcNow();
+            DesktopDevices.Collected(device, now);
+            await db.SaveChangesAsync(ct);
             // First call: start from now, not from history. Never further back than the hold or the device itself.
             var from = after ?? now;
             from = Max(from, Max(now - Hold, device.CreatedAt));
             var route = await notifications.RouteAsync(device.UserId, await notifications.SettingsAsync(device.UserId, ct), ct);
             var rows = route.Push
                 ? await db.Notifications.AsNoTracking()
-                    .Where(n => n.UserId == device.UserId && n.Outcome == NotificationOutcome.Sent && n.SentAt > from)
+                    .Where(n => n.UserId == device.UserId && (n.Outcome == NotificationOutcome.Sent || n.Outcome == NotificationOutcome.NotDelivered) && n.SentAt > from)
                     .OrderBy(n => n.SentAt).ThenBy(n => n.Id).Take(200).ToListAsync(ct)
                 : [];
             if (rows.Count == 0)

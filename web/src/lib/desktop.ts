@@ -28,3 +28,19 @@ export async function desktopEndpoint(): Promise<string | null> {
     return null
   }
 }
+
+/**
+ * Asks the desktop app to pair now (it otherwise retries every 15 seconds after signing in) and returns this window's
+ * device endpoint, or null when it couldn't yet.
+ */
+export async function pairDesktop(): Promise<string | null> {
+  const pair = (globalThis as { __keptDesktopPair?: () => Promise<unknown> }).__keptDesktopPair
+  if (typeof pair === 'function') {
+    try {
+      await pair()
+    } catch {
+      // The app retries by itself.
+    }
+  }
+  return desktopEndpoint()
+}

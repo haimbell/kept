@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { h, nextTick } from 'vue'
 import { authApi, type CurrentUser } from '../api/auth'
 import { notificationsApi, type NotificationsInfo, type PushDevice } from '../api/notifications'
-import { checkPush, pushProblem, pushState } from '../composables/usePushGate'
+import { checkDesktopAgain, checkPush, pushProblem, pushState } from '../composables/usePushGate'
 import { currentUser } from '../session'
 import { mount, textOf } from '../test/mount'
 import PushBlocker from './PushBlocker.vue'
@@ -199,5 +199,65 @@ describe('PushBlocker (clicks)', () => {
     expect(logout).toHaveBeenCalledOnce()
     expect(currentUser.value).toBeNull()
     expect(m.router.currentRoute.value.name).toBe('login')
+  })
+})
+
+describe('in the Kept desktop app', () => {
+  const desktopEndpoint = 'https://desktop.kept.invalid/0123abcd'
+  const desktopDevice = (over: Partial<PushDevice> = {}) => device({ id: 'dd', label: 'Kept desktop on macOS', endpoint: desktopEndpoint, ...over })
+
+  /** The app's page script (desktop/src-tauri/src/page.js): window.keptDesktop, and the pairing it runs. */
+  function desktopApp(paired: string | null, pairsTo: string | null = paired, until: Promise<unknown> = Promise.resolve()) {
+    // A WebView2/WKWebView page: no PushManager, so the browser checks would say "unsupported".
+    browser({ permission: 'default' })
+    vi.stubGlobal('window', { isSecureContext: true, location: { host: 'kept.halden.example' }, matchMedia: () => ({ matches: false }) })
+    const app = { version: '0.1.0', platform: 'macos', ready: Promise.resolve({ endpoint: paired }) }
+    const pair = vi.fn(async () => {
+      await until
+      app.ready = Promise.resolve({ endpoint: pairsTo })
+      return pairsTo
+    })
+    vi.stubGlobal('keptDesktop', app)
+    vi.stubGlobal('__keptDesktopPair', pair)
+    return { app, pair }
+  }
+
+  it('lets Kept in when the app is paired and its device is on the list', async () => {
+    desktopApp(desktopEndpoint)
+    vi.spyOn(notificationsApi, 'get').mockResolvedValue(info([desktopDevice()]))
+    expect(await checkPush()).toBeNull()
+  })
+
+  it('waits while the app pairs, then lets Kept in, without the browser steps', async () => {
+    let paired = () => {}
+    const { pair } = desktopApp(null, desktopEndpoint, new Promise<void>((r) => (paired = r)))
+    vi.spyOn(notificationsApi, 'get').mockResolvedValue(info([desktopDevice()]))
+    expect(await checkPush()).toBe('desktopPairing')
+    const m = await open()
+    const text = textOf(m.root)
+    expect(text).toContain('Connecting the desktop app…')
+    expect(text).not.toContain('Turn on notifications')
+    expect(m.find('button').map(textOf)).toEqual(['Sign out'])
+    expect(pair).toHaveBeenCalled()
+    paired()
+    await flush()
+    await flush()
+    expect(pushState.value).toBeNull()
+  })
+
+  it('holds Kept while its device is gone from the list or failing (the app stopped collecting)', async () => {
+    desktopApp(desktopEndpoint)
+    const get = vi.spyOn(notificationsApi, 'get').mockResolvedValue(info([]))
+    expect(await checkPush()).toBe('desktopPairing')
+    get.mockResolvedValue(info([desktopDevice({ failures: 3 })]))
+    expect(await checkDesktopAgain()).toBe('desktopPairing')
+    get.mockResolvedValue(info([desktopDevice({ failures: 0 })]))
+    expect(await checkDesktopAgain()).toBeNull()
+  })
+
+  it('lets people in when the server cannot be asked', async () => {
+    desktopApp(desktopEndpoint)
+    vi.spyOn(notificationsApi, 'get').mockRejectedValue(new Error('offline'))
+    expect(await checkPush()).toBeNull()
   })
 })

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { authApi } from '../api/auth'
-import { pushBusy, pushProblem, pushState, turnOnPush } from '../composables/usePushGate'
+import { checkDesktopAgain, pushBusy, pushProblem, pushState, turnOnPush } from '../composables/usePushGate'
 import { siteSettings, type PushGate } from '../lib/push'
 import { currentUser, signedOut } from '../session'
 import Icon from './Icon.vue'
@@ -26,7 +26,7 @@ const steps = computed(() => {
 })
 const title = computed(() => (props.state === 'off' ? t('pushGate.title') : t(`pushGate.${props.state}.title`)))
 const lead = computed(() => (props.state === 'off' ? t('pushGate.lead') : t(`pushGate.${props.state}.lead`)))
-const tile = computed(() => (props.state === 'off' ? '' : 'warn'))
+const tile = computed(() => (props.state === 'off' || props.state === 'desktopPairing' ? '' : 'warn'))
 
 async function checkAgain() {
   // Allowed in site settings: the permission is granted (or back to "ask"), so this turns on in one go.
@@ -35,6 +35,18 @@ async function checkAgain() {
 }
 
 const reload = () => window.location.reload()
+
+// The desktop app pairs itself a moment after signing in: nudge it and look again every few seconds until it has.
+let timer: ReturnType<typeof setInterval> | null = null
+onMounted(() => {
+  if (props.state === 'desktopPairing') {
+    void checkDesktopAgain()
+    timer = setInterval(() => void checkDesktopAgain(), 3000)
+  }
+})
+onBeforeUnmount(() => {
+  if (timer) clearInterval(timer)
+})
 
 async function signOut() {
   await authApi.logout()
@@ -55,6 +67,7 @@ async function signOut() {
         <li v-for="(s, i) in steps" :key="i">{{ s }}</li>
       </ol>
 
+      <p v-if="state === 'desktopPairing'" class="s quiet" role="status">{{ t('pushGate.desktopPairing.wait') }}</p>
       <p v-if="state === 'off' || state === 'denied'" class="s quiet">{{ t('pushGate.quiet') }}</p>
 
       <div v-if="state === 'off'" class="acts">
