@@ -53,6 +53,7 @@
     "verb": {
       "unassigned": "לקחת",
       "toAccept": "לאשר",
+      "routine": "לאשר",
       "missed": "לתזמן מחדש",
       "team": "לעיין"
     },

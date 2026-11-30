@@ -573,7 +573,7 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
     }
 
     /// <summary>Yourself, or (managers) someone in your org by email or name.</summary>
-    private async Task<(Guid Id, string Name)> OwnerAsync(McpContext c, string? person)
+    internal async Task<(Guid Id, string Name)> OwnerAsync(McpContext c, string? person)
     {
         if (string.IsNullOrWhiteSpace(person) || person is "me" or "myself")
         {

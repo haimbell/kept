@@ -38,7 +38,7 @@ const empty = computed(() => !showWhat.value && !client.value && !links.value.le
 </script>
 
 <template>
-  <section v-if="showWhat" class="sec" data-section="what">
+  <section v-if="showWhat" class="dsec" data-section="what">
     <p class="ch">{{ t('task.details.what') }}</p>
     <p v-if="loading && !what.length" class="s muted">{{ t('task.details.whatLoading', { source: nameOf(panel.links?.[0]?.provider ?? panel.sources[0]?.kind ?? '') }) }}</p>
     <article v-for="(src, i) in what" :key="i" class="src" :data-status="src.status">
@@ -71,7 +71,7 @@ const empty = computed(() => !showWhat.value && !client.value && !links.value.le
     </article>
   </section>
 
-  <section v-if="client" class="sec" data-section="client">
+  <section v-if="client" class="dsec" data-section="client">
     <p class="ch">{{ t('task.details.client') }}</p>
     <div class="kvs">
       <div class="kv"><span class="muted">{{ t('task.details.client') }}</span><b dir="auto">{{ client.name }}<span v-if="client.domain && client.domain !== client.name" class="s muted"> · {{ client.domain }}</span></b></div>
@@ -84,7 +84,7 @@ const empty = computed(() => !showWhat.value && !client.value && !links.value.le
     <a v-else-if="client.url" class="btn sm" :href="client.url" target="_blank" rel="noopener noreferrer"><ProviderIcon provider="twenty" icon="crm" size="xs" /> {{ t('task.details.openInCrm') }} ↗</a>
   </section>
 
-  <section v-if="links.length" class="sec" data-section="links">
+  <section v-if="links.length" class="dsec" data-section="links">
     <p class="ch">{{ t('task.details.links') }}</p>
     <div class="links">
       <template v-for="l in links" :key="l.url">
@@ -94,14 +94,14 @@ const empty = computed(() => !showWhat.value && !client.value && !links.value.le
     </div>
   </section>
 
-  <section v-if="people.length" class="sec" data-section="people">
+  <section v-if="people.length" class="dsec" data-section="people">
     <p class="ch">{{ t('task.details.people') }}</p>
     <div class="kvs">
       <div v-for="(p, i) in people" :key="i" class="kv"><span class="muted">{{ t(`task.details.role.${p.role}`) }}</span><span dir="auto">{{ p.name }}<span v-if="p.detail" class="s muted"> · {{ p.detail }}</span></span></div>
     </div>
   </section>
 
-  <section v-if="panel.notes" class="sec" data-section="notes">
+  <section v-if="panel.notes" class="dsec" data-section="notes">
     <p class="ch">{{ t('task.details.notes') }}</p>
     <p class="body" dir="auto">{{ panel.notes }}</p>
   </section>
@@ -110,9 +110,9 @@ const empty = computed(() => !showWhat.value && !client.value && !links.value.le
 </template>
 
 <style scoped>
-.sec { display: flex; flex-direction: column; gap: 8px; }
-.sec .ch { margin: 0; }
-.sec p { margin: 0; }
+.dsec { display: flex; flex-direction: column; gap: 8px; }
+.dsec .ch { margin: 0; }
+.dsec p { margin: 0; }
 .src { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .src[data-status='failed'] { border-style: dashed; }
 .src-head { display: flex; align-items: flex-start; gap: 10px; }
@@ -126,5 +126,5 @@ const empty = computed(() => !showWhat.value && !client.value && !links.value.le
 .links { display: flex; flex-wrap: wrap; gap: 8px; }
 .lk { display: inline-flex; align-items: center; gap: 6px; min-block-size: 26px; padding-inline: 8px; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; color: var(--ink-2); font-size: 12px; max-inline-size: 100%; }
 .lk span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sec > .btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
+.dsec > .btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
 </style>

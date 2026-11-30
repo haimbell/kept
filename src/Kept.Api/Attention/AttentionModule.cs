@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Kept.Api.Member;
 using Kept.Api.Planning;
 using Kept.Api.Platform;
+using Kept.Api.Routines;
 using Kept.Core.Planning;
 using Kept.Infrastructure.Identity;
 using Kept.Infrastructure.Persistence;
@@ -29,13 +30,13 @@ public sealed record TeamItemDto(Guid PlanEventId, PlanEventKind Kind, Guid Task
 public sealed record HandledDto(Guid TaskId, string Title, PlanEventKind Kind, DateTimeOffset At);
 
 public sealed record AttentionDto(IReadOnlyList<UnassignedDto> Unassigned, IReadOnlyList<ToAcceptDto> ToAccept, IReadOnlyList<MissedDto> Missed,
-    IReadOnlyList<TeamItemDto> Team, IReadOnlyList<HandledDto> HandledToday);
+    IReadOnlyList<TeamItemDto> Team, IReadOnlyList<HandledDto> HandledToday, IReadOnlyList<RoutineDto> Routines);
 
 public sealed record DismissRequest(Guid? WorkItemId = null, Guid? PlanEventId = null);
 
 /// <summary>
 /// Needs attention: GET /api/attention lists the items (rules in <see cref="AttentionItems"/>), each with the
-/// capacity check for you. POST /api/attention/missions/{id}/claim takes an unassigned mission: first claim wins,
+/// capacity check for you; routines to accept come in Routines (accepted at /api/routines/{id}/accept). POST /api/attention/missions/{id}/claim takes an unassigned mission: first claim wins,
 /// and only with room for it in its window. POST /api/attention/dismiss sets one aside ("Not me", "Seen").
 /// </summary>
 public sealed class AttentionModule : IEndpointModule
@@ -44,7 +45,7 @@ public sealed class AttentionModule : IEndpointModule
 
     public void Map(IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/attention", async (ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, PlanningService planning, TimeProvider clock, CancellationToken ct) =>
+        app.MapGet("/api/attention", async (ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, PlanningService planning, RoutineService routines, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
             var now = clock.GetUtcNow();
@@ -107,8 +108,11 @@ public sealed class AttentionModule : IEndpointModule
                 .Join(db.WorkItems, e => e.WorkItemId!.Value, i => i.Id, (e, i) => new { i.Id, i.Title, e.Kind, e.At })
                 .ToListAsync(ct);
 
+            var routinesToAccept = await AttentionItems.RoutinesToAccept(db, me).AsNoTracking().OrderByDescending(r => r.CreatedAt).Take(30).ToListAsync(ct);
+
             return Results.Ok(new AttentionDto(unassignedDtos, acceptDtos, missedDtos, teamDtos,
-                [.. handled.OrderByDescending(h => h.At).Select(h => new HandledDto(h.Id, h.Title, h.Kind, h.At))]));
+                [.. handled.OrderByDescending(h => h.At).Select(h => new HandledDto(h.Id, h.Title, h.Kind, h.At))],
+                await routines.DtosAsync(me, routinesToAccept, ct)));
         }).RequireAuthorization();
 
         app.MapPost("/api/attention/missions/{id:guid}/claim", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db,
