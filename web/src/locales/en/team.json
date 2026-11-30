@@ -27,7 +27,8 @@
     "load": "Load vs expected",
     "targets": "targets",
     "pastWindow": "Past window",
-    "connected": "Mailbox · calendar"
+    "connected": "Mailbox · calendar",
+    "push": "Notifications"
   },
   "partTime": "part-time",
   "dayLoad": "{day}: {percent}",
@@ -98,5 +99,13 @@
     "done": "Added to {name}'s plan. They accept it with their own estimate.",
     "close": "Close"
   },
-  "error": "Couldn't load the team."
+  "error": "Couldn't load the team.",
+  "push": {
+    "reachable": "On",
+    "noDevice": "Not turned on",
+    "failing": "Not arriving",
+    "noDeviceHint": "No browser or phone has Kept's notifications on yet.",
+    "failingHint": "Recent notifications to every device of theirs failed.",
+    "unreachable": "Kept can't reach {names} with notifications right now. Kept asks them to turn them on again the next time they open it."
+  }
 }

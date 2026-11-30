@@ -80,7 +80,12 @@ export async function mount(component: Component, props: Record<string, unknown>
   const app = createApp({ render: () => h(component, props) })
   app.use(createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages: mergeLocaleFiles(localeFiles) }))
   const stub = { render: () => null }
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/today', name: 'today', component: stub }, { path: '/settings/constants', name: 'settings-constants', component: stub }] })
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/today', name: 'today', component: stub },
+    { path: '/settings/constants', name: 'settings-constants', component: stub },
+    { path: '/password', name: 'password', component: stub },
+    { path: '/login', name: 'login', component: stub },
+  ] })
   app.use(router)
   await router.push(path)
   app.mount(root)
