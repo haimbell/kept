@@ -72,10 +72,10 @@ public static class DemoSeed
         var zone = TimeZoneInfo.FindSystemTimeZoneById(TimeZone);
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone).DateTime);
         // On a weekend, show the coming week so there is a week to look at.
-        var weekStart = PlanningCalendar.WeekStart(today.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? today.AddDays(2) : today);
+        var weekStart = PlanningCalendar.WeekStart(today.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? today.AddDays(2) : today, DayOfWeek.Monday);
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var org = new Organisation { Name = "Halden Group", Mode = OrgMode.Organisation, TimeZone = TimeZone, DefaultLanguage = "en" };
+        var org = new Organisation { Name = "Halden Group", Mode = OrgMode.Organisation, TimeZone = TimeZone, DefaultLanguage = "en", WeekStartsOn = DayOfWeek.Monday };
         db.Organisations.Add(org);
         await db.SaveChangesAsync(ct);
 

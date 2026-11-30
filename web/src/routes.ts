@@ -51,6 +51,7 @@ export const routes: RouteRecordRaw[] = [
       { path: 'connector-apps', name: 'settings-connector-apps', component: () => import('./views/settings/ConnectionsView.vue'), props: { scope: 'org' }, meta: { role: 'admin', group: 'admin' } },
       { path: 'ai-spend', name: 'settings-ai-spend', component: () => import('./views/settings/AiSpendView.vue'), meta: { role: 'admin', group: 'admin' } },
       { path: 'targets', name: 'settings-targets', component: () => import('./views/settings/TargetsView.vue'), meta: { role: 'admin', group: 'admin' } },
+      { path: 'week', name: 'settings-week', component: () => import('./views/settings/CompanyWeekView.vue'), meta: { role: 'admin', group: 'admin' } },
       { path: 'reminders', name: 'settings-reminders', component: () => import('./views/settings/RemindersView.vue'), meta: { role: 'admin', group: 'admin' } },
     ],
   },

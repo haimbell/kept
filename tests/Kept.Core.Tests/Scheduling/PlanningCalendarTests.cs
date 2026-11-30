@@ -9,12 +9,17 @@ public sealed class PlanningCalendarTests
     private static readonly TimeZoneInfo Malta = TimeZoneInfo.FindSystemTimeZoneById("Europe/Malta");
 
     [Theory]
-    [InlineData("2026-12-03", "2026-11-30")]
-    [InlineData("2026-11-30", "2026-11-30")]
-    [InlineData("2026-12-06", "2026-11-30")]
-    [InlineData("2026-12-07", "2026-12-07")]
-    public void The_planning_week_starts_on_monday(string date, string monday) =>
-        Assert.Equal(DateOnly.Parse(monday), PlanningCalendar.WeekStart(DateOnly.Parse(date)));
+    [InlineData("2026-12-03", DayOfWeek.Monday, "2026-11-30")]
+    [InlineData("2026-11-30", DayOfWeek.Monday, "2026-11-30")]
+    [InlineData("2026-12-06", DayOfWeek.Monday, "2026-11-30")]
+    [InlineData("2026-12-07", DayOfWeek.Monday, "2026-12-07")]
+    [InlineData("2026-12-03", DayOfWeek.Sunday, "2026-11-29")]
+    [InlineData("2026-11-29", DayOfWeek.Sunday, "2026-11-29")]
+    [InlineData("2026-12-05", DayOfWeek.Sunday, "2026-11-29")]
+    [InlineData("2026-12-06", DayOfWeek.Sunday, "2026-12-06")]
+    [InlineData("2026-12-03", DayOfWeek.Saturday, "2026-11-28")]
+    public void The_planning_week_starts_on_the_chosen_day(string date, DayOfWeek first, string start) =>
+        Assert.Equal(DateOnly.Parse(start), PlanningCalendar.WeekStart(DateOnly.Parse(date), first));
 
     [Fact]
     public void Working_hours_follow_the_persons_time_zone()

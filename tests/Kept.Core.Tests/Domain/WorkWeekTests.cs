@@ -10,6 +10,14 @@ public sealed class WorkWeekTests
     private static readonly DayOfWeek[] MondayToFriday = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday];
 
     [Fact]
+    public void The_company_week_starts_on_its_first_working_day_unless_an_admin_picks_another()
+    {
+        Assert.Equal(DayOfWeek.Sunday, new Organisation { Name = "Halden", TimeZone = "Asia/Jerusalem", DefaultLanguage = "he" }.FirstDay());
+        Assert.Equal(DayOfWeek.Monday, new Organisation { Name = "Halden", TimeZone = "Europe/Malta", DefaultLanguage = "en" }.FirstDay());
+        Assert.Equal(DayOfWeek.Monday, new Organisation { Name = "Halden", TimeZone = "Asia/Jerusalem", DefaultLanguage = "he", WeekStartsOn = DayOfWeek.Monday }.FirstDay());
+    }
+
+    [Fact]
     public void The_default_week_follows_the_time_zone()
     {
         Assert.Equal(SundayToThursday, WorkingPeriod.OrderedDays(WorkingPeriod.DefaultWeek("Asia/Jerusalem")));

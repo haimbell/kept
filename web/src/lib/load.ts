@@ -40,6 +40,16 @@ export function dayBar(percent: number | null, range: Pick<Range, 'maxPercent'> 
   return { height: `${Math.min(100, Math.max(0, percent ?? 0))}%`, hot: percent !== null && range !== null && percent > range.maxPercent }
 }
 
+/**
+ * The number of the week starting on <weekStart>, whichever day weeks start on: the ISO week of its middle day, so a
+ * Sunday-to-Saturday week gets the number of the Monday-to-Sunday week it mostly shares.
+ */
+export function weekNumber(weekStart: string): number {
+  const d = new Date(`${weekStart}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 3)
+  return isoWeek(d.toISOString().slice(0, 10))
+}
+
 /** ISO week number of a yyyy-MM-dd date (the week of its Thursday). */
 export function isoWeek(date: string): number {
   const d = new Date(`${date}T00:00:00Z`)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayBar, isoWeek, percent, rangeBar, statusChip, workingSummary } from './load'
+import { dayBar, isoWeek, percent, weekNumber, rangeBar, statusChip, workingSummary } from './load'
 
 describe('statusChip', () => {
   it('colours only flagged weeks', () => {
@@ -29,6 +29,14 @@ describe('dayBar', () => {
     expect(dayBar(130, { maxPercent: 85 })).toEqual({ height: '100%', hot: true })
     expect(dayBar(60, { maxPercent: 85 })).toEqual({ height: '60%', hot: false })
     expect(dayBar(null, null)).toEqual({ height: '0%', hot: false })
+  })
+})
+
+describe('weekNumber', () => {
+  it('numbers a week by its middle day, whichever day it starts on', () => {
+    expect(weekNumber('2026-11-30')).toBe(49)
+    expect(weekNumber('2026-11-29')).toBe(49)
+    expect(weekNumber('2026-11-28')).toBe(49)
   })
 })
 

@@ -14,6 +14,7 @@ import { createCalendarDrag, provideCalendarDrag } from '../../composables/useCa
 import { usePlanEdits } from '../../composables/usePlanEdits'
 import { replanMessage } from '../../lib/dragPlan'
 import { dayItems, hourRange, isTentative, type CalendarItem } from '../../lib/planCalendar'
+import { weekNumber } from '../../lib/load'
 import { addDays, formatMinutes, formatTime, todayIn } from '../../lib/time'
 import { currentUser } from '../../session'
 import { selectionQuery } from '../../composables/useDaySelection'
@@ -93,12 +94,6 @@ const hours = computed(() => Array.from({ length: range.value[1] - range.value[0
 
 const items = (d: DayView) => dayItems(d, { free: false })
 
-function isoWeek(date: string) {
-  const d = new Date(`${date}T00:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7))
-  const yearStart = Date.UTC(d.getUTCFullYear(), 0, 1)
-  return Math.ceil(((d.getTime() - yearStart) / 86_400_000 + 1) / 7)
-}
 const dayLabel = (date: string) => new Intl.DateTimeFormat(locale.value, { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
 const rangeLabel = computed(() => {
   const d = days.value
@@ -111,7 +106,7 @@ const heading = computed(() => {
   if (!week.value) return t('week.title')
   const all = week.value.days.map((d) => d.date)
   if (all.includes(today.value)) return rangeLabel.value ? t('week.thisWeekRange', { range: rangeLabel.value }) : t('week.thisWeek')
-  const n = isoWeek(week.value.start)
+  const n = weekNumber(week.value.start)
   return rangeLabel.value ? t('week.numberRange', { n, range: rangeLabel.value }) : t('week.number', { n })
 })
 

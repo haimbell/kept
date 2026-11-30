@@ -40,7 +40,7 @@ describe('ProfileMenu', () => {
     currentUser.value = user(['admin'])
     const t = text(await render(ProfileMenu, {}))
     expect(t).toContain('Haim Bell Admin · Support')
-    expect(t).toMatch(/Language Admin Policies Clients Connector apps AI and spend Teams and targets Reminders Change password Sign out/)
+    expect(t).toMatch(/Language Admin Policies Clients Connector apps AI and spend Teams and targets Company week Reminders Change password Sign out/)
   })
 
   it('speaks Hebrew', async () => {

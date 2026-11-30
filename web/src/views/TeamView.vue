@@ -8,7 +8,7 @@ import { ApiError } from '../api/http'
 import { teamApi, type MemberLoad, type Mission, type Suggestion, type Team, type TeamLoad } from '../api/team'
 import AssignWork from '../components/team/AssignWork.vue'
 import WaitingReplies from '../components/team/WaitingReplies.vue'
-import { dayBar, isoWeek, percent, rangeBar, statusChip } from '../lib/load'
+import { dayBar, weekNumber, percent, rangeBar, statusChip } from '../lib/load'
 import { addDays, formatMinutes, formatTime } from '../lib/time'
 import { currentUser } from '../session'
 
@@ -56,7 +56,7 @@ const shortDate = (date: string) => new Intl.DateTimeFormat(locale.value, { day:
 const weekLine = computed(() => {
   const d = data.value
   if (!d || d.days.length === 0) return ''
-  return t('team.week', { n: isoWeek(d.weekStart), range: `${shortDate(d.days[0]!)} – ${shortDate(d.days[d.days.length - 1]!)}` })
+  return t('team.week', { n: weekNumber(d.weekStart), range: `${shortDate(d.days[0]!)} – ${shortDate(d.days[d.days.length - 1]!)}` })
 })
 const pct = (v: number | null) => percent(v, locale.value)
 const when = (iso: string) =>

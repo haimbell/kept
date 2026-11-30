@@ -131,9 +131,9 @@ public sealed class CommitmentsModule : IEndpointModule
         app.MapGet("/api/commitments/summary", async (DateOnly? start, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
-            var monday = PlanningCalendar.WeekStart(start ?? me.Today(clock));
-            var from = PlanningCalendar.At(monday, TimeOnly.MinValue, me.TimeZone);
-            var to = PlanningCalendar.At(monday.AddDays(7), TimeOnly.MinValue, me.TimeZone);
+            var first = await db.WeekStartAsync(me.Id, start ?? me.Today(clock), ct);
+            var from = PlanningCalendar.At(first, TimeOnly.MinValue, me.TimeZone);
+            var to = PlanningCalendar.At(first.AddDays(7), TimeOnly.MinValue, me.TimeZone);
             var now = clock.GetUtcNow();
             var due = await db.Commitments.AsNoTracking()
                 .Where(c => c.CommittedById == me.Id && c.DueAt >= from && c.DueAt < to && c.State != CommitmentState.Renegotiated && (c.State != CommitmentState.Open || c.DueAt < now))

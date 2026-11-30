@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261130064245_RoutineAcceptToken";
+    public override string LastMigrationId => "20261130154440_WeekStartsOn";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2184,6 +2184,11 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(64)")
                     .HasColumnName("time_zone");
 
+                b.Property<string>("WeekStartsOn")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("week_starts_on");
+
                 b.HasKey("Id")
                     .HasName("pk_organisations");
 
@@ -3963,6 +3968,11 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(256)
                     .HasColumnType("character varying(256)")
                     .HasColumnName("user_name");
+
+                b.Property<string>("WeekStartsOn")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("week_starts_on");
 
                 b.HasKey("Id")
                     .HasName("pk_asp_net_users");

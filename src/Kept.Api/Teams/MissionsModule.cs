@@ -44,7 +44,7 @@ public sealed class MissionsModule : IEndpointModule
             }
 
             var eligible = await EligibleAsync(db, teamId, task, ct);
-            var people = eligible.Count == 0 ? [] : await loads.LoadAsync(eligible, me.Today(clock), 1, ct);
+            var people = eligible.Count == 0 ? [] : await loads.LoadAsync(eligible, me.Today(clock), await db.FirstDayAsync(me.Id, ct), 1, ct);
             var candidates = new List<CandidateDto>();
             foreach (var p in people)
             {

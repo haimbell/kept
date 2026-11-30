@@ -8,7 +8,7 @@ import { settingsSections } from '../../lib/settingsMenu'
 /**
  * Settings, opened from the profile menu (design: D · Today only), in two groups with a tab row each: My settings
  * (hours, constants, connections, chatbot, notifications, language) and, for admins, Admin (policies, clients, connector apps, AI and
- * spend, teams and targets, reminders). The route's meta.group picks the group.
+ * spend, teams and targets, company week, reminders). The route's meta.group picks the group.
  */
 const { t } = useI18n()
 const route = useRoute()
