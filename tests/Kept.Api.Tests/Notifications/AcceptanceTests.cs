@@ -290,6 +290,37 @@ public sealed class ReminderLevelTests(KeptApiFactory factory) : IClassFixture<K
     }
 
     [Fact]
+    public async Task People_see_their_own_level_read_only_in_their_notification_settings()
+    {
+        var admin = await factory.ManagerAsync();
+        var (lior, liorId) = await _host.MemberAsync("lior.ownlevel@example.com");
+
+        // No level of their own: the org's default, whatever it is now.
+        var levels = (await Json(await admin.GetAsync("/api/reminder-levels", Ct))).EnumerateArray().ToList();
+        var byDefault = levels.Single(l => l.GetProperty("isDefault").GetBoolean());
+        var mine = (await Json(await lior.GetAsync("/api/notifications", Ct))).GetProperty("reminders");
+        Assert.Equal(byDefault.GetProperty("intervalMinutes").GetInt32(), mine.GetProperty("intervalMinutes").GetInt32());
+        Assert.Equal(byDefault.GetProperty("atBlockEnd").GetBoolean(), mine.GetProperty("atBlockEnd").GetBoolean());
+
+        // Their manager sets one (shipped Relentless, left as Kept ships it): they see it, with what it does.
+        var relentless = levels.Single(l => l.GetProperty("key").GetString() == "relentless").GetProperty("id").GetGuid();
+        (await admin.PutAsJsonAsync($"/api/people/{liorId}/reminder-level", new { levelId = relentless }, Ct)).EnsureSuccessStatusCode();
+        mine = (await Json(await lior.GetAsync("/api/notifications", Ct))).GetProperty("reminders");
+        Assert.Equal("relentless", mine.GetProperty("key").GetString());
+        Assert.Equal(JsonValueKind.Null, mine.GetProperty("name").ValueKind);
+        Assert.Equal(30, mine.GetProperty("intervalMinutes").GetInt32());
+        Assert.True(mine.GetProperty("atBlockEnd").GetBoolean());
+        Assert.True(mine.GetProperty("bySlack").GetBoolean());
+
+        // Only what the level does: no ids, default flag, head counts or who set it, and nothing the manager tracks.
+        Assert.Equal(["key", "name", "intervalMinutes", "atBlockEnd", "bySlack"], mine.EnumerateObject().Select(p => p.Name));
+
+        // Still read-only: they can't change their level or see the org's.
+        Assert.Equal(HttpStatusCode.NotFound, (await lior.PutAsJsonAsync($"/api/people/{liorId}/reminder-level", new { levelId = (Guid?)null }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lior.GetAsync("/api/reminder-levels", Ct)).StatusCode);
+    }
+
+    [Fact]
     public async Task Admins_edit_the_levels_and_managers_set_a_persons_level_and_see_what_waits()
     {
         var dana = await DanaAsync();
@@ -302,7 +333,7 @@ public sealed class ReminderLevelTests(KeptApiFactory factory) : IClassFixture<K
         Assert.Equal("firm", shipped.Single(l => l.GetProperty("isDefault").GetBoolean()).GetProperty("key").GetString());
         Assert.Equal(60, shipped[1].GetProperty("intervalMinutes").GetInt32());
 
-        // Members don't manage levels, nor see anyone's (their own included).
+        // Members don't manage levels, nor see anyone else's (their own shows in their notification settings).
         Assert.Equal(HttpStatusCode.Forbidden, (await sam.GetAsync("/api/reminder-levels", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await sam.GetAsync($"/api/people/{samId}/reminder-level", Ct)).StatusCode);
 

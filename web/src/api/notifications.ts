@@ -1,6 +1,8 @@
 import { request } from './http'
+import type { ShippedLevel } from './reminders'
 
-/** My settings → Notifications: the per-type switches, where they go, this person's devices and the key browsers subscribe with. */
+/** My settings → Notifications: the per-type switches, where they go, this person's devices, the key browsers
+ * subscribe with, and their own reminder level (read-only). */
 
 /** Push to devices, a Slack DM from the Kept bot, or both. */
 export type NotificationChannel = 'push' | 'slack' | 'both'
@@ -35,12 +37,26 @@ export interface PushDevice {
   failures: number
 }
 
+/**
+ * The person's own reminder level for tasks someone gives them, read-only: their manager (or an admin) sets it.
+ * Only what it does; nothing of what the manager tracks on Team.
+ */
+export interface MyReminderLevel {
+  /** A level Kept shipped: its name is translated while name is null. */
+  key: ShippedLevel | null
+  name: string | null
+  intervalMinutes: number
+  atBlockEnd: boolean
+  bySlack: boolean
+}
+
 export interface NotificationsInfo {
   /** The install's VAPID public key, base64url. */
   publicKey: string
   settings: NotificationSettings
   devices: PushDevice[]
   slack: SlackDelivery
+  reminders: MyReminderLevel
 }
 
 export interface DeviceInput {

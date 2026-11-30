@@ -66,7 +66,7 @@
   "reminders": {
     "label": "Reminders",
     "default": "Default ({level})",
-    "hint": "How persistently Kept reminds {name} about work waiting for their reply. Only managers see this.",
+    "hint": "How persistently Kept reminds {name} about work waiting for their reply. {name} sees it in their settings but can't change it.",
     "saved": "Saved.",
     "failed": "Couldn't save. Try again."
   }
