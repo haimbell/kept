@@ -18,6 +18,13 @@ export const FREE_LABEL_PX = 22
 export const FREE_MIN_PX = 10
 /** Below this height a block is one line: its title and at most one key chip. */
 export const ONELINE_PX = 44
+/** A day column narrower than this (a phone's week) stacks short back-to-back blocks instead of putting them side by side. */
+export const NARROW_PX = 180
+
+/** A block as drawn (`bottom`, at least MIN_BLOCK_PX below its top) and where its time ends (`end`), in pixels. */
+export interface Drawn extends Box {
+  end: number
+}
 
 /**
  * Lays out blocks that overlap on screen side by side, like a calendar app: each group of blocks that overlap one
@@ -54,4 +61,16 @@ export function columns(boxes: Box[]): Column[] {
   }
   close()
   return out
+}
+
+/**
+ * For a narrow column: a block drawn taller than its time stops where the next block starts, so short back-to-back
+ * blocks sit one under the other at full width instead of overlapping on screen and going side by side. Blocks that
+ * overlap in time keep their height (and still share columns). Returns one Box per block, in the order given.
+ */
+export function stack(boxes: Drawn[]): Box[] {
+  return boxes.map((box) => {
+    const next = Math.min(...boxes.filter((b) => b.top >= box.end).map((b) => b.top))
+    return next < box.bottom ? { top: box.top, bottom: Math.max(box.end, next - 2) } : { top: box.top, bottom: box.bottom }
+  })
 }
