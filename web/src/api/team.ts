@@ -129,6 +129,14 @@ export interface Suggestion {
   candidates: Candidate[]
 }
 
+export type Horizon = 'today' | 'thisWeek' | 'whenThereIsRoom'
+
+export interface Priority {
+  taskId: string
+  horizon: Horizon
+  rank: number
+}
+
 /** assigned: work you gave them (named); busy: everything else; off: leave; free. Constants are never placed in time. */
 export interface ManagerItem extends Span {
   kind: 'assigned' | 'busy' | 'off' | 'free'
@@ -231,6 +239,10 @@ export const teamApi = {
   assign: (teamId: string, taskId: string, userId: string) => request<void>('POST', `/api/teams/${teamId}/missions/${taskId}/assign`, { userId }),
 
   week: (userId: string, start?: string) => request<PersonWeek>('GET', `/api/people/${userId}/week${query({ start })}`),
+  /** Horizon and rank of work you gave them (Person screen); anything else is 404. Saving pins the rank and replans their week. */
+  priority: (userId: string, taskId: string) => request<Priority>('GET', `/api/people/${userId}/tasks/${taskId}/priority`),
+  setPriority: (userId: string, taskId: string, body: { horizon: Horizon; rank: number }) =>
+    request<Priority>('PUT', `/api/people/${userId}/tasks/${taskId}/priority`, body),
   history: (userId: string, weeks?: number) => request<PersonHistory>('GET', `/api/people/${userId}/history${query({ weeks })}`),
 
   targets: () => request<Targets>('GET', '/api/targets'),

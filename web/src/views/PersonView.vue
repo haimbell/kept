@@ -8,6 +8,7 @@ import { remindersApi, type PersonReminderLevel, type ReminderLevel } from '../a
 import { levelName, levelSummary } from '../lib/reminders'
 import DayCalendar from '../components/DayCalendar.vue'
 import AssignWork from '../components/team/AssignWork.vue'
+import PriorityEditor from '../components/team/PriorityEditor.vue'
 import RoutineForm from '../components/routines/RoutineForm.vue'
 import RoutineList from '../components/routines/RoutineList.vue'
 import { routinesApi, type Routine } from '../api/routines'
@@ -19,7 +20,8 @@ import { addDays, formatMinutes, formatTime } from '../lib/time'
  * Person (design: Person): one member's week as their manager sees it, on the shared day calendar. Work you
  * assigned shows by name; the rest is busy; constants appear only as known room, never at a time of day.
  * Then load history, commitments kept or missed, moves past the window, "does it fit?" before assigning, and their
- * routines: monthly or weekly work with a due day, how each cycle went, and giving them a new one. The manager also
+ * routines: monthly or weekly work with a due day, how each cycle went, and giving them a new one. Clicking work you gave
+ * them opens its priority (horizon and rank) to change; their own work stays busy and theirs to order. The manager also
  * sets how persistently Kept reminds them about work waiting for their reply (never shown to them).
  */
 const props = defineProps<{ userId: string }>()
@@ -109,6 +111,17 @@ function items(day: ManagerDay): CalendarItem[] {
     byKey.set(key, i)
     return { key, variant: variant[i.kind], start: i.start, end: i.end, source: { type: 'free', span: { start: i.start, end: i.end } } }
   })
+}
+// The work you gave them whose priority is open, from a click on its block.
+const picked = ref<{ taskId: string; title: string } | null>(null)
+watch(() => props.userId, () => (picked.value = null))
+const pickable = (key: string) => {
+  const i = byKey.get(key)
+  return i?.kind === 'assigned' && i.taskId ? i : null
+}
+function pick(key: string) {
+  const i = pickable(key)
+  if (i?.taskId) picked.value = { taskId: i.taskId, title: i.title ?? '' }
 }
 const label = (key: string) => {
   const i = byKey.get(key)
@@ -219,7 +232,18 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
           <div v-for="d in days" :key="d.date" class="col">
             <div class="dh"><span class="dn">{{ dayHead(d.date) }}</span><span class="s">{{ d.load.off ? t('person.week.off') : pct(d.load.percent) }}</span></div>
             <DayCalendar :day-start="d.dayStart" :time-zone="zone" :items="items(d)" :range="hours" :hour-height="40" :working-hours="d.workingHours" compact :legend="false" :label="dayHead(d.date)">
-              <template #block="{ item }"><span class="t">{{ label(item.key) }}</span></template>
+              <template #block="{ item }">
+                <button
+                  v-if="pickable(item.key)"
+                  class="pick"
+                  :class="{ on: picked?.taskId === pickable(item.key)?.taskId }"
+                  type="button"
+                  :aria-label="t('person.priority.open', { title: label(item.key) })"
+                  :aria-pressed="picked?.taskId === pickable(item.key)?.taskId"
+                  @click="pick(item.key)"
+                ><span class="t">{{ label(item.key) }}</span></button>
+                <span v-else class="t">{{ label(item.key) }}</span>
+              </template>
             </DayCalendar>
             <div class="room">
               <span v-for="(c, i) in d.constants" :key="i" class="const">
@@ -239,6 +263,12 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
       </section>
 
       <div class="side">
+        <section v-if="picked" class="card" :aria-label="t('person.priority.title')">
+          <p class="ch">{{ t('person.priority.title') }}</p>
+          <p class="s hint">{{ t('person.priority.hint', { name: week.person.name }) }}</p>
+          <PriorityEditor :user-id="userId" :task-id="picked.taskId" :title="picked.title" :person-name="week.person.name" @saved="load" @close="picked = null" />
+        </section>
+
         <section class="card" :aria-label="t('person.fit.title')">
           <p class="ch">{{ t('person.fit.title') }}</p>
           <p class="s hint">{{ t('person.fit.hint') }}</p>
@@ -333,6 +363,9 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
 .legend { padding-inline-start: 0; }
 .sq.off { background: repeating-linear-gradient(135deg, var(--off-a) 0 3px, var(--off-b) 3px 6px); border: 1px solid var(--line); }
 .foot { margin: 8px 0 0; }
+.pick { all: unset; box-sizing: border-box; display: block; inline-size: 100%; block-size: 100%; cursor: pointer; border-radius: inherit; }
+.pick:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 1px; }
+.pick.on { text-decoration: underline; }
 .hint { margin: -4px 0 12px; }
 .add-routine { margin-block-start: 12px; }
 .hist { display: flex; gap: 8px; align-items: flex-end; overflow-x: auto; }

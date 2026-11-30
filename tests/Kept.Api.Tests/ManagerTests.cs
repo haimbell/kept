@@ -286,4 +286,41 @@ public sealed class ManagerTests(KeptApiFactory factory) : IClassFixture<KeptApi
         Assert.Equal(HttpStatusCode.NoContent, (await dana.DeleteAsync($"/api/teams/{team}", Ct)).StatusCode);
         await factory.AsOrgAsync(async (db, _) => Assert.False(await db.Set<Team>().AnyAsync(t => t.Id == team, Ct)));
     }
+
+    [Fact]
+    public async Task A_manager_changes_the_priority_of_work_they_gave_and_nothing_else()
+    {
+        factory.Clock.Set(NineLocal);
+        var dana = await factory.ManagerAsync();
+        var oren = await ManagerOnlyAsync("oren.priority@example.com");
+        var maya = await factory.MemberAsync("maya.priority@example.com");
+        await CreateTeamAsync(dana, "Sales priority", oren.Id, maya.Id);
+        async Task<Guid> Created(HttpResponseMessage r) => (await r.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        var given = await Created(await oren.Client.PostAsJsonAsync("/api/tasks", new { title = "Q1 forecast", ownerId = maya.Id, effortSeconds = 3600 }, Ct));
+        var fromDana = await Created(await dana.PostAsJsonAsync("/api/tasks", new { title = "Renewal plan · Ostra", ownerId = maya.Id, effortSeconds = 3600 }, Ct));
+        var own = await Created(await maya.Client.PostAsJsonAsync("/api/tasks", new { title = "Own side work", effortSeconds = 3600 }, Ct));
+        string Path(Guid task) => $"/api/people/{maya.Id}/tasks/{task}/priority";
+
+        var current = await oren.Client.GetFromJsonAsync<JsonElement>(Path(given), Ct);
+        Assert.Equal("thisWeek", current.GetProperty("horizon").GetString());
+        var saved = await oren.Client.PutAsJsonAsync(Path(given), new { horizon = "today", rank = 90 }, Ct);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        await factory.AsOrgAsync(async (db, _) =>
+        {
+            var item = await db.WorkItems.SingleAsync(i => i.Id == given, Ct);
+            Assert.Equal((Horizon.Today, 90, true), (item.Horizon, item.Rank, item.RankPinned));
+            var e = await db.PlanEvents.SingleAsync(e => e.WorkItemId == given && e.Kind == PlanEventKind.Reprioritised, Ct);
+            Assert.Equal((maya.Id, oren.Id), (e.UserId, e.ActorId));
+            Assert.Equal(["horizon", "rank"], e.Changed);
+        });
+
+        // Their own work, someone else's, and anything for a person you don't manage is "not found"; a member can't at all.
+        Assert.Equal(HttpStatusCode.NotFound, (await oren.Client.PutAsJsonAsync(Path(own), new { horizon = "today", rank = 90 }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await oren.Client.GetAsync(Path(own), Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await oren.Client.PutAsJsonAsync(Path(fromDana), new { horizon = "today", rank = 90 }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await maya.Client.PutAsJsonAsync($"/api/people/{oren.Id}/tasks/{given}/priority", new { horizon = "today", rank = 1 }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await maya.Client.PutAsJsonAsync(Path(given), new { horizon = "today", rank = 1 }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await oren.Client.PutAsJsonAsync(Path(given), new { horizon = "today", rank = 101 }, Ct)).StatusCode);
+        await factory.AsOrgAsync(async (db, _) => Assert.Equal(WorkItem.DefaultRank, (await db.WorkItems.SingleAsync(i => i.Id == own, Ct)).Rank));
+    }
 }

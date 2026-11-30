@@ -211,6 +211,17 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
                 .ToListAsync(ct);
             found.AddRange(missed.Select(m => New(userId, NotificationType.NeedsYou, $"missed:{m.Id}", m.Title,
                 text.S("missed", text.When(m.DueAt, now)), $"/today?attention=m:{m.Id}", m.DueAt)));
+
+            // Work someone gave them, re-prioritised by that person: the latest change per task, while it is still open. Not
+            // while it still waits for their reply: the push asking them to accept it already takes them there.
+            var reprioritised = (await db.PlanEvents.AsNoTracking()
+                    .Where(e => e.Kind == PlanEventKind.Reprioritised && e.UserId == userId && e.ActorId != userId && e.At >= from)
+                    .Join(db.WorkItems.Where(i => i.OwnerId == userId && i.Status == WorkStatus.Open && !AttentionItems.ToAccept(db, me).Any(a => a.Id == i.Id)), e => e.WorkItemId, i => (Guid?)i.Id,
+                        (e, i) => new { e.Id, e.At, TaskId = i.Id, i.Title, i.Horizon, From = db.Users.Where(u => u.Id == e.ActorId).Select(u => u.DisplayName).FirstOrDefault() })
+                    .OrderByDescending(e => e.At).Take(50).ToListAsync(ct))
+                .DistinctBy(e => e.TaskId);
+            found.AddRange(reprioritised.Select(r => New(userId, NotificationType.NeedsYou, $"reprioritised:{r.Id}", r.Title,
+                text.Reprioritised(r.From, r.Horizon), $"/today?task={r.TaskId}", r.At)));
         }
 
         if (found.Count == 0)
@@ -449,6 +460,9 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
             "accept" => await AttentionItems.ToAccept(db, me).AnyAsync(i => i.Id == id, ct),
             "routine" => await AttentionItems.RoutinesToAccept(db, me).AnyAsync(r => r.Id == id, ct),
             "missed" => await AttentionItems.Missed(db, me, now).AnyAsync(c => c.Id == id, ct),
+            // Only the latest change to a task is worth a push, and only while the task is open and already accepted.
+            "reprioritised" => await db.PlanEvents.Where(e => e.Id == id).Join(db.WorkItems, e => e.WorkItemId, i => (Guid?)i.Id, (e, i) => new { e, i })
+                .AnyAsync(x => x.i.Status == WorkStatus.Open && !AttentionItems.ToAccept(db, me).Any(a => a.Id == x.i.Id) && !db.PlanEvents.Any(o => o.WorkItemId == x.e.WorkItemId && o.Kind == PlanEventKind.Reprioritised && o.At > x.e.At), ct),
             "checkin" => await db.CheckIns.AnyAsync(c => c.Id == id && c.State == CheckInState.Pending, ct),
             _ => true,
         };

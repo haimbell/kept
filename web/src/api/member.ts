@@ -7,7 +7,7 @@ import type { MoveKind, Source, Span } from './plan'
 
 export type PlanEventKind =
   | 'created' | 'updated' | 'claimed' | 'completed' | 'reopened' | 'dropped' | 'scheduled' | 'moved' | 'movedPastWindow'
-  | 'split' | 'shrunk' | 'unscheduled' | 'missed' | 'escalated' | 'started' | 'notDone' | 'committed' | 'declined' | 'cantByThen'
+  | 'split' | 'shrunk' | 'unscheduled' | 'missed' | 'escalated' | 'started' | 'notDone' | 'committed' | 'declined' | 'cantByThen' | 'reprioritised'
 
 export type MoveReasonCode = 'outOfOffice' | 'waitingOnSomeone' | 'agreedWithManager' | 'other'
 export const moveReasonCodes: MoveReasonCode[] = ['outOfOffice', 'waitingOnSomeone', 'agreedWithManager', 'other']

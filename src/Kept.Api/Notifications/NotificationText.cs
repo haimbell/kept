@@ -61,6 +61,11 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
         ["waitingOne"] = ("Still waiting for you · {0}", "עדיין מחכה לך · {0}"),
         ["waitingFrom"] = ("From {0}, whenever you have a moment: accept, pick a time, or say if you can't by then", "מאת {0}, כשיש לך רגע: לקבל, לבחור זמן, או לומר אם לא מספיקים עד אז"),
         ["waitingNoFrom"] = ("Whenever you have a moment: accept, pick a time, or say if you can't by then", "כשיש לך רגע: לקבל, לבחור זמן, או לומר אם לא מספיקים עד אז"),
+        ["reprioritised"] = ("{0} changed its priority: {1}. Kept replanned your week", "{0} שינה/תה את העדיפות: {1}. Kept תכנן מחדש את השבוע שלך"),
+        ["reprioritisedNoFrom"] = ("Its priority changed: {0}. Kept replanned your week", "העדיפות השתנתה: {0}. Kept תכנן מחדש את השבוע שלך"),
+        ["h:today"] = ("today", "היום"),
+        ["h:thisWeek"] = ("this week", "השבוע"),
+        ["h:whenThereIsRoom"] = ("when there's room", "כשיש מקום"),
         ["missed"] = ("Was due {0}: when instead?", "היה אמור להסתיים ב-{0}: מתי במקום?"),
         ["morning"] = ("Good morning", "בוקר טוב"),
         ["firstBlock"] = ("Good morning — your first block is at {0} ({1}).", "בוקר טוב — הבלוק הראשון שלך ב-{0} ({1})."),
@@ -142,6 +147,13 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
             : effortMinutes % 60 == 0 ? S("hours", effortMinutes / 60)
             : S("hoursMinutes", effortMinutes / 60, effortMinutes % 60);
         return from is { Length: > 0 } who ? S("routine", who, when, effort) : S("routineNoFrom", when, effort);
+    }
+
+    /// <summary>Under a task someone re-prioritised: "Dana Levi changed its priority: today. Kept replanned your week".</summary>
+    public string Reprioritised(string? from, Horizon horizon)
+    {
+        var when = S(horizon switch { Horizon.Today => "h:today", Horizon.ThisWeek => "h:thisWeek", _ => "h:whenThereIsRoom" });
+        return from is { Length: > 0 } who ? S("reprioritised", who, when) : S("reprioritisedNoFrom", when);
     }
 
     /// <summary>1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st, 22nd, 23rd … 31st.</summary>

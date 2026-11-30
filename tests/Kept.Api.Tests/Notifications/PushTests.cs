@@ -229,4 +229,42 @@ public sealed class PushTests(KeptApiFactory factory) : IClassFixture<KeptApiFac
         Assert.Equal("2 דברים מחכים לך", many.Title);
         Assert.Equal("/today?attention=all", many.Url);
     }
+
+    [Fact]
+    public async Task A_priority_change_by_the_manager_who_gave_it_tells_the_person_once()
+    {
+        factory.Clock.Set(L(3, "11:00"));
+        var (ori, oriId) = await _host.MemberAsync("ori.priority@example.com");
+        var dana = await _host.LoginAsync("dana@example.com");
+        var endpoint = await PushHost.DeviceAsync(ori, "ori-priority");
+        var task = (await (await dana.PostAsJsonAsync("/api/tasks", new { title = "Q1 forecast", ownerId = oriId, effortSeconds = 3600 }, Ct))
+            .Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        string Path() => $"/api/people/{oriId}/tasks/{task}/priority";
+        List<PushPayload> NeedsYou() => [.. _host.Push.To(endpoint).Where(p => p.Type == NotificationType.NeedsYou)];
+
+        // Still waiting for Ori's reply: the push asking them to accept it is enough.
+        factory.Clock.Set(L(3, "11:05"));
+        (await dana.PutAsJsonAsync(Path(), new { horizon = "today", rank = 70 }, Ct)).EnsureSuccessStatusCode();
+        await _host.TickAsync();
+        factory.Clock.Set(L(3, "11:10"));
+        await _host.TickAsync();
+        Assert.StartsWith("From Dana Levi", Assert.Single(NeedsYou()).Body);
+
+        // Accepted, then two quick changes: one push, about the latest.
+        await _host.AsOrgAsync((_, db) =>
+        {
+            db.PlanEvents.Add(new PlanEvent { OrgId = db.CurrentOrgId!.Value, WorkItemId = task, UserId = oriId, ActorId = oriId, Kind = PlanEventKind.Claimed });
+            return Task.CompletedTask;
+        });
+        factory.Clock.Set(L(3, "11:20"));
+        (await dana.PutAsJsonAsync(Path(), new { horizon = "thisWeek", rank = 80 }, Ct)).EnsureSuccessStatusCode();
+        (await dana.PutAsJsonAsync(Path(), new { horizon = "today", rank = 90 }, Ct)).EnsureSuccessStatusCode();
+        await _host.TickAsync();
+        factory.Clock.Set(L(3, "11:25"));
+        await _host.TickAsync();
+        var push = Assert.Single(NeedsYou().Skip(1));
+        Assert.Equal("Needs you · Q1 forecast", push.Title);
+        Assert.Equal("Dana Levi changed its priority: today. Kept replanned your week", push.Body);
+        Assert.Equal($"/today?task={task}", push.Url);
+    }
 }
