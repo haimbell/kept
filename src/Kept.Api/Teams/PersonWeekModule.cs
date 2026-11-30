@@ -50,7 +50,7 @@ public sealed class PersonWeekModule : IEndpointModule
             var zone = TeamLoadService.Zone(user.TimeZone);
             var date = start ?? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone).DateTime);
             var outcome = await planning.PlanAsync(id, date, ReplanMode.Week, ct);
-            var load = (await loads.LoadAsync([id], date, TeamLoadService.StandingWeeks, ct)).Single();
+            var load = (await loads.LoadAsync([id], outcome.Inputs.WeekStart, outcome.Inputs.WeekStart.DayOfWeek, TeamLoadService.StandingWeeks, ct)).Single();
             var label = await loads.LabelsAsync(me.OrgId, ct);
 
             var days = outcome.Inputs.Days.Select(d => Day(outcome, d, me.Id, load.Current.Days.Single(x => x.Date == d.Date))).ToList();

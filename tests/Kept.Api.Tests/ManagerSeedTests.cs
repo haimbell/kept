@@ -31,7 +31,7 @@ public sealed partial class ManagerSeedTests(KeptApiFactory factory) : IClassFix
         // The week before the demo week is all actuals, so it doesn't depend on the day the test runs.
         var zone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Jerusalem");
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).DateTime);
-        var demoWeek = PlanningCalendar.WeekStart(today.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? today.AddDays(2) : today);
+        var demoWeek = PlanningCalendar.WeekStart(today.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? today.AddDays(2) : today, DayOfWeek.Monday);
         var load = await dana.GetFromJsonAsync<JsonElement>($"/api/teams/{team.GetProperty("id").GetGuid()}/load?start={demoWeek.AddDays(-7):yyyy-MM-dd}", Ct);
         var rows = load.GetProperty("members").EnumerateArray().ToDictionary(m => m.GetProperty("name").GetString()!, m => m);
 

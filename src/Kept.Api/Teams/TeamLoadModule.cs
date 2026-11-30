@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Kept.Api.Planning;
 using Kept.Api.Platform;
 using Kept.Core.Planning;
 using Kept.Core.Policies;
@@ -50,12 +51,14 @@ public sealed class TeamLoadModule : IEndpointModule
             }
 
             var now = clock.GetUtcNow();
-            var weekStart = PlanningCalendar.WeekStart(start ?? me.Today(clock));
+            // The manager's weeks: one grid, so everyone's row runs on the same days.
+            var first = await db.FirstDayAsync(me.Id, ct);
+            var weekStart = PlanningCalendar.WeekStart(start ?? me.Today(clock), first);
             var from = PlanningCalendar.At(weekStart, TimeOnly.MinValue, me.TimeZone);
             var to = PlanningCalendar.At(weekStart.AddDays(7), TimeOnly.MinValue, me.TimeZone);
             var memberIds = team.Members.Select(m => m.UserId).ToList();
 
-            var people = memberIds.Count == 0 ? [] : await loads.LoadAsync(memberIds, weekStart, TeamLoadService.StandingWeeks, ct);
+            var people = memberIds.Count == 0 ? [] : await loads.LoadAsync(memberIds, weekStart, first, TeamLoadService.StandingWeeks, ct);
             var label = await loads.LabelsAsync(me.OrgId, ct);
             var connected = await loads.ConnectionsAsync(memberIds, ct);
             var reach = await loads.ReachAsync(memberIds, ct);

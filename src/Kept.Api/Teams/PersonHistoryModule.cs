@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Kept.Api.Planning;
 using Kept.Api.Platform;
 using Kept.Core.Load;
 using Kept.Core.People;
@@ -39,12 +40,12 @@ public sealed class PersonHistoryModule : IEndpointModule
             var user = await db.Users.AsNoTracking().SingleAsync(u => u.Id == id, ct);
             var zone = TeamLoadService.Zone(user.TimeZone);
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
-            var load = (await loads.LoadAsync([id], today, count, ct)).Single();
+            var load = (await loads.LoadAsync([id], today, await db.FirstDayAsync(id, ct), count, ct)).Single();
             var targets = await db.LoadTargets.AsNoTracking().ToListAsync(ct);
             var teamIds = await db.TeamMembers.Where(m => m.UserId == id).Select(m => m.TeamId).ToListAsync(ct);
             var points = load.Weeks.Select(w =>
             {
-                var range = LoadTargets.Resolve(targets, id, user.JobRole, teamIds, w.WeekStart == PlanningCalendar.WeekStart(today) ? today : w.WeekStart);
+                var range = LoadTargets.Resolve(targets, id, user.JobRole, teamIds, TeamLoadService.Holds(w.WeekStart, today) ? today : w.WeekStart);
                 return new WeekPointDto(w.WeekStart, w.Percent, range?.MinPercent, range?.MaxPercent, LoadCalculator.Classify(w, range));
             }).ToList();
 

@@ -1,17 +1,41 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Weekday } from '../../api/member'
+import { weekStartApi, type WeekStart } from '../../api/weekStart'
 import { useMyWeek } from '../../composables/useMyWeek'
+import { weekdayName, weekdays } from '../../lib/weekdays'
 
 /**
  * Hours and working days (design: D · Today only, My settings): the days and hours Kept plans inside, and the time
- * zone they're in. The same fields as the wizard's "Your week", editable any time.
+ * zone they're in. The same fields as the wizard's "Your week", editable any time. Also the day your week starts on:
+ * the company's unless you work where the week starts on another day.
  */
 const { t, locale } = useI18n()
 const week = useMyWeek()
 const { form, errors } = week
-onMounted(week.load)
+const start = ref<WeekStart | null>(null)
+// '' is "as the company".
+const startsOn = ref<Weekday | ''>('')
+onMounted(async () => {
+  await week.load()
+  try {
+    start.value = await weekStartApi.get()
+    startsOn.value = start.value.mine ?? ''
+  } catch {
+    // The field stays hidden; hours still save.
+  }
+})
+
+async function save() {
+  if (!(await week.save()) || !start.value || (startsOn.value || null) === start.value.mine) return
+  try {
+    start.value = await weekStartApi.setMine(startsOn.value || null)
+  } catch {
+    week.saved.value = false
+    week.saveFailed.value = true
+  }
+}
 
 const order: Weekday[] = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 // 2026-11-29 is a Sunday: weekday names come from it.
@@ -29,7 +53,7 @@ const timeZones = computed(() => {
 <template>
   <p v-if="week.failed.value" class="card error" role="alert">{{ t('settings.loadFailed') }} <button class="link" type="button" @click="week.load">{{ t('common.retry') }}</button></p>
   <p v-else-if="!week.loaded.value" class="muted">{{ t('common.loading') }}</p>
-  <form v-else class="card mine" @submit.prevent="week.save">
+  <form v-else class="card mine" @submit.prevent="save">
     <div>
       <h2 class="h2">{{ t('settings.hours') }}</h2>
       <p class="s">{{ t('settings.hoursLead') }}</p>
@@ -50,6 +74,13 @@ const timeZones = computed(() => {
     </div>
     <small v-if="errors.start" class="error">{{ errors.start[0] }}</small>
     <small v-if="errors.timeZone" class="error">{{ errors.timeZone[0] }}</small>
+    <label v-if="start" class="field">{{ t('settings.weekStartsOn') }}
+      <select v-model="startsOn">
+        <option value="">{{ t('settings.weekStartsOnCompany', { day: weekdayName(start.organisationInUse, locale) }) }}</option>
+        <option v-for="d in weekdays" :key="d" :value="d">{{ weekdayName(d, locale) }}</option>
+      </select>
+      <small class="s">{{ t('settings.weekStartsOnHint') }}</small>
+    </label>
     <div class="acts">
       <button class="btn pri" type="submit" :disabled="week.saving.value">{{ t('settings.save') }}</button>
       <span v-if="week.saved.value" class="s ok" role="status">{{ t('settings.saved') }}</span>

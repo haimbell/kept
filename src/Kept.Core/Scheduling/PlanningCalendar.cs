@@ -5,8 +5,8 @@ namespace Kept.Core.Scheduling;
 /// <summary>Turns weekly schedules and constants into concrete instants in a person's time zone.</summary>
 public static class PlanningCalendar
 {
-    /// <summary>The Monday on or before <paramref name="date"/>: the start of the planning week.</summary>
-    public static DateOnly WeekStart(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
+    /// <summary>The <paramref name="first"/> day on or before <paramref name="date"/>: the start of the planning week.</summary>
+    public static DateOnly WeekStart(DateOnly date, DayOfWeek first) => date.AddDays(-(((int)date.DayOfWeek - (int)first + 7) % 7));
 
     /// <summary>Local days from <paramref name="first"/>, each bounded by local midnights (DST-safe).</summary>
     public static List<PlanDay> Days(DateOnly first, int count, TimeZoneInfo zone) =>

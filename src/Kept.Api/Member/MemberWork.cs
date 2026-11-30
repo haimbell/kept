@@ -80,7 +80,8 @@ internal static class MemberWork
     /// <summary>Brings the person's plan up to date after a change, for the week of each date given.</summary>
     public static async Task ReplanAsync(PlanningService planning, Guid userId, CancellationToken ct, params DateOnly[] dates)
     {
-        foreach (var week in dates.Select(PlanningCalendar.WeekStart).Distinct())
+        var first = await planning.FirstDayAsync(userId, ct);
+        foreach (var week in dates.Select(d => PlanningCalendar.WeekStart(d, first)).Distinct())
         {
             await planning.PlanAsync(userId, week, ReplanMode.Week, ct);
         }

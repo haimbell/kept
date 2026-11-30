@@ -70,6 +70,9 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
         return new PlanOutcome(inputs, plan);
     }
 
+    /// <summary>The day the person's weeks start on (<see cref="WeekStarts"/>).</summary>
+    public Task<DayOfWeek> FirstDayAsync(Guid userId, CancellationToken ct = default) => db.FirstDayAsync(userId, ct);
+
     /// <summary>Dry run for a candidate task on someone's week: nothing is saved.</summary>
     public async Task<(PlanInputs Inputs, FitResult Fit)> FitAsync(Guid userId, DateOnly date, SchedTask candidate, CancellationToken ct = default)
     {
@@ -84,7 +87,7 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
         var org = await db.Organisations.AsNoTracking().SingleAsync(o => o.Id == user.OrgId, ct);
         var zone = TimeZoneInfo.TryFindSystemTimeZoneById(user.TimeZone, out var z) ? z : TimeZoneInfo.Utc;
 
-        var weekStart = PlanningCalendar.WeekStart(date);
+        var weekStart = PlanningCalendar.WeekStart(date, user.WeekStartsOn ?? org.FirstDay());
         var days = PlanningCalendar.Days(weekStart, 7, zone);
         var window = new Interval(days[0].Start, days[^1].End);
 

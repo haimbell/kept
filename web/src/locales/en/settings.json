@@ -20,5 +20,11 @@
   "save": "Save",
   "saved": "Saved.",
   "saveFailed": "Couldn't save. Try again.",
-  "loadFailed": "Couldn't load your settings."
+  "loadFailed": "Couldn't load your settings.",
+  "weekStartsOn": "Week starts on",
+  "weekStartsOnCompany": "As the company: {day}",
+  "weekStartsOnHint": "Week view, Team and weekly load run from this day. Change it if you work where the week starts on another day.",
+  "companyWeek": "Company week",
+  "companyWeekLead": "The day weeks start on for everyone, unless someone sets their own in Hours and working days.",
+  "companyWeekAuto": "The company week's first working day: {day}"
 }

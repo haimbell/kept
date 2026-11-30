@@ -11,6 +11,12 @@ public sealed class KeptUser : IdentityUser<Guid>
     public required string Language { get; set; }
     public required string TimeZone { get; set; }
 
+    /// <summary>
+    /// The day this person's week starts on, for someone who works where the week starts on another day than the
+    /// company's. Null: the organisation's (<see cref="Kept.Core.Organisations.Organisation.FirstDay"/>).
+    /// </summary>
+    public DayOfWeek? WeekStartsOn { get; set; }
+
     /// <summary>The job role ("Account owner"), used for load targets and policy eligibility. Not an access role.</summary>
     public string? JobRole { get; set; }
 

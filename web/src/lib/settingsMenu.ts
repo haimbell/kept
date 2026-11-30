@@ -24,6 +24,7 @@ export const adminSettings: SettingsEntry[] = [
   { name: 'settings-connector-apps', label: 'settings.connectorApps' },
   { name: 'settings-ai-spend', label: 'settings.aiSpend' },
   { name: 'settings-targets', label: 'settings.targets' },
+  { name: 'settings-week', label: 'settings.companyWeek' },
   { name: 'settings-reminders', label: 'settings.reminders' },
 ]
 

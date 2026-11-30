@@ -42,15 +42,15 @@ public sealed class TeamLoadService(KeptDbContext db, PlanningService planning, 
     public const int StandingWeeks = 6;
 
     /// <summary>
-    /// Load for each person for <paramref name="weeks"/> weeks ending with the week of <paramref name="lastWeek"/>.
-    /// When that week is the current one, each person's plan is brought up to date first (as their own Today does),
-    /// so the numbers match what they see.
+    /// Load for each person for <paramref name="weeks"/> weeks ending with the week of <paramref name="lastWeek"/>, weeks
+    /// starting on <paramref name="first"/> (the viewer's, so a team's rows line up). When that week holds a person's
+    /// today, their plan is brought up to date first (as their own Today does), so the numbers match what they see.
     /// </summary>
-    public async Task<List<PersonLoad>> LoadAsync(IReadOnlyList<Guid> userIds, DateOnly lastWeek, int weeks, CancellationToken ct)
+    public async Task<List<PersonLoad>> LoadAsync(IReadOnlyList<Guid> userIds, DateOnly lastWeek, DayOfWeek first, int weeks, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var last = PlanningCalendar.WeekStart(lastWeek);
-        var first = last.AddDays(-7 * (weeks - 1));
+        var last = PlanningCalendar.WeekStart(lastWeek, first);
+        var earliest = last.AddDays(-7 * (weeks - 1));
 
         var people = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id))
             .Select(u => new { u.Id, u.DisplayName, u.JobRole, u.TimeZone, u.OrgId }).ToListAsync(ct);
@@ -63,14 +63,14 @@ public sealed class TeamLoadService(KeptDbContext db, PlanningService planning, 
         {
             var zone = Zone(p.TimeZone);
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
-            if (PlanningCalendar.WeekStart(today) == last)
+            if (Holds(last, today))
             {
                 await planning.PlanAsync(p.Id, today, ReplanMode.Week, ct);
             }
         }
 
         // Pad by a day each side so every time zone's local week is covered.
-        var from = first.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddDays(-1);
+        var from = earliest.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddDays(-1);
         var to = last.AddDays(8).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var (start, end) = (new DateTimeOffset(from), new DateTimeOffset(to));
 
@@ -96,7 +96,7 @@ public sealed class TeamLoadService(KeptDbContext db, PlanningService planning, 
             var zone = Zone(p.TimeZone);
             var periods = hours.GetValueOrDefault(p.Id) ?? org.Week();
             var myTeams = membership.Where(m => m.UserId == p.Id).Select(m => m.TeamId).ToList();
-            var days = PlanningCalendar.Days(first, 7 * weeks, zone);
+            var days = PlanningCalendar.Days(earliest, 7 * weeks, zone);
             var working = PlanningCalendar.Working(periods, days, zone);
             var mine = constants.Where(c => c.OwnerId == p.Id || (c.TeamId is { } t && myTeams.Contains(t)));
             var input = new LoadInput
@@ -110,11 +110,11 @@ public sealed class TeamLoadService(KeptDbContext db, PlanningService planning, 
                 Now = now,
             };
             var all = LoadCalculator.Days(input);
-            var weekLoads = Enumerable.Range(0, weeks).Select(w => new WeekLoad(first.AddDays(7 * w), all.Skip(7 * w).Take(7).ToList())).ToList();
+            var weekLoads = Enumerable.Range(0, weeks).Select(w => new WeekLoad(earliest.AddDays(7 * w), all.Skip(7 * w).Take(7).ToList())).ToList();
 
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
             LoadRange? RangeOn(DateOnly weekStart) =>
-                LoadTargets.Resolve(targets, p.Id, p.JobRole, myTeams, weekStart == PlanningCalendar.WeekStart(today) ? today : weekStart);
+                LoadTargets.Resolve(targets, p.Id, p.JobRole, myTeams, Holds(weekStart, today) ? today : weekStart);
             var statuses = weekLoads.Select(w => LoadCalculator.Classify(w, RangeOn(w.WeekStart))).Reverse().ToList();
             var range = RangeOn(last);
             var weeklyWorking = PlanningCalendar.Working(periods, PlanningCalendar.Days(last, 7, zone), zone).Sum(i => i.Minutes);
@@ -124,6 +124,9 @@ public sealed class TeamLoadService(KeptDbContext db, PlanningService planning, 
 
         return result;
     }
+
+    /// <summary>Whether the week starting <paramref name="weekStart"/> holds <paramref name="date"/>.</summary>
+    public static bool Holds(DateOnly weekStart, DateOnly date) => date >= weekStart && date < weekStart.AddDays(7);
 
     public async Task<Dictionary<Guid, ConnectedDto>> ConnectionsAsync(IReadOnlyList<Guid> userIds, CancellationToken ct)
     {

@@ -26,6 +26,18 @@ public sealed class Organisation
     public List<WorkingPeriod> Week() =>
         BusinessHours.Count == 0 || WorkingPeriod.IsDefault(BusinessHours) ? WorkingPeriod.DefaultWeek(TimeZone) : BusinessHours;
 
+    /// <summary>The day the company week starts on, as an admin set it. Null: the first day of <see cref="Week"/>.</summary>
+    public DayOfWeek? WeekStartsOn { get; set; }
+
+    /// <summary>
+    /// The day weeks start on for everyone who hasn't chosen their own: the admin's choice, or the first working day of
+    /// the company week (Sunday for Sunday to Thursday, Monday for Monday to Friday).
+    /// </summary>
+    public DayOfWeek FirstDay() => WeekStartsOn ?? FirstWorkingDay();
+
+    /// <summary>The company week's first working day: where weeks start until an admin picks a day.</summary>
+    public DayOfWeek FirstWorkingDay() => WorkingPeriod.OrderedDays(Week()).FirstOrDefault(DayOfWeek.Monday);
+
     /// <summary>Default context switch cost, in minutes, when a context has none of its own.</summary>
     public int DefaultSwitchCostMinutes { get; set; } = 10;
 

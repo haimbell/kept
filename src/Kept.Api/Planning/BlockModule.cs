@@ -103,8 +103,9 @@ public sealed class BlockModule : IEndpointModule
                 });
             }
 
+            var first = await db.FirstDayAsync(me.Id, ct);
             var weeks = new[] { block.Start, request.Start }
-                .Select(at => PlanningCalendar.WeekStart(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, me.TimeZone).DateTime)))
+                .Select(at => PlanningCalendar.WeekStart(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, me.TimeZone).DateTime), first))
                 .Distinct().ToList();
             block.Start = request.Start;
             block.End = request.End;

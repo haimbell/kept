@@ -37,7 +37,7 @@ public sealed partial class SeedDemoTests(KeptApiFactory factory) : IClassFixtur
 
         var zone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Jerusalem");
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).DateTime);
-        var monday = PlanningCalendar.WeekStart(today.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? today.AddDays(2) : today);
+        var monday = PlanningCalendar.WeekStart(today.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? today.AddDays(2) : today, DayOfWeek.Monday);
         var week = await maya.GetFromJsonAsync<JsonElement>($"/api/week?start={monday:yyyy-MM-dd}", Ct);
         var thursday = week.GetProperty("days")[3];
         Assert.Contains(thursday.GetProperty("events").EnumerateArray(), e => e.GetProperty("title").GetString() == "Client call · Halden & Co");

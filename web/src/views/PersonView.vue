@@ -11,7 +11,7 @@ import AssignWork from '../components/team/AssignWork.vue'
 import RoutineForm from '../components/routines/RoutineForm.vue'
 import RoutineList from '../components/routines/RoutineList.vue'
 import { routinesApi, type Routine } from '../api/routines'
-import { isoWeek, percent, statusChip, workingSummary } from '../lib/load'
+import { weekNumber, percent, statusChip, workingSummary } from '../lib/load'
 import { hourRange, type CalendarItem, type CalendarVariant } from '../lib/planCalendar'
 import { addDays, formatMinutes, formatTime } from '../lib/time'
 
@@ -208,7 +208,7 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
     <div class="cols">
       <section class="card wide" :aria-label="t('person.week.label', { name: week.person.name })">
         <div class="wtop">
-          <p class="ch">{{ t('person.week.title') }} · {{ t('team.week', { n: isoWeek(week.weekStart), range: `${shortDate(week.weekStart)} – ${shortDate(addDays(week.weekStart, 6))}` }) }}</p>
+          <p class="ch">{{ t('person.week.title') }} · {{ t('team.week', { n: weekNumber(week.weekStart), range: `${shortDate(week.weekStart)} – ${shortDate(addDays(week.weekStart, 6))}` }) }}</p>
           <div class="seg" role="group">
             <button type="button" :aria-label="t('team.prevWeek')" @click="go(addDays(week.weekStart, -7))"><span class="arr">‹</span></button>
             <button type="button" @click="go(undefined)">{{ t('team.thisWeek') }}</button>
@@ -257,12 +257,12 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
         <section v-if="history" class="card" :aria-label="t('person.history.title')">
           <p class="ch">{{ t('person.history.title') }}</p>
           <div class="hist">
-            <div v-for="w in history.weeks" :key="w.weekStart" class="hw" :title="t('person.history.point', { n: isoWeek(w.weekStart), percent: pct(w.percent) })">
-              <div class="hb" role="img" :aria-label="t('person.history.point', { n: isoWeek(w.weekStart), percent: pct(w.percent) })">
+            <div v-for="w in history.weeks" :key="w.weekStart" class="hw" :title="t('person.history.point', { n: weekNumber(w.weekStart), percent: pct(w.percent) })">
+              <div class="hb" role="img" :aria-label="t('person.history.point', { n: weekNumber(w.weekStart), percent: pct(w.percent) })">
                 <div v-if="w.minPercent !== null && w.maxPercent !== null" class="hband" :style="{ insetBlockEnd: `${(w.minPercent / historyMax) * 100}%`, blockSize: `${((w.maxPercent - w.minPercent) / historyMax) * 100}%` }"></div>
                 <span :class="{ hot: w.status === 'over', cool: w.status === 'under' }" :style="{ blockSize: `${((w.percent ?? 0) / historyMax) * 100}%` }"></span>
               </div>
-              <span class="s">{{ t('person.history.week', { n: isoWeek(w.weekStart) }) }}</span>
+              <span class="s">{{ t('person.history.week', { n: weekNumber(w.weekStart) }) }}</span>
             </div>
           </div>
         </section>

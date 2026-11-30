@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
+using Kept.Api.Planning;
 using Kept.Api.Platform;
 using Kept.Core.Ai;
 using Kept.Core.Security;
@@ -267,13 +268,12 @@ public sealed class AiModule : IEndpointModule
             var chatbotTokens = await db.McpCalls.Where(c => c.At >= from).SumAsync(c => (long)c.ResponseTokens, ct);
             var chatbotCalls = await db.McpCalls.Where(c => c.At >= from).CountAsync(ct);
 
-            // Five weeks, Monday to Sunday in the admin's time zone; the current one is partial.
-            var today = me.Today(clock);
-            var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+            // Five weeks, as the admin's weeks run and in their time zone; the current one is partial.
+            var first = await db.WeekStartAsync(me.Id, me.Today(clock), ct);
             var weeks = new List<SpendWeekDto>();
             for (var i = 4; i >= 0; i--)
             {
-                var start = monday.AddDays(-7 * i);
+                var start = first.AddDays(-7 * i);
                 var s = Kept.Core.Scheduling.PlanningCalendar.At(start, TimeOnly.MinValue, me.TimeZone);
                 var e = Kept.Core.Scheduling.PlanningCalendar.At(start.AddDays(7), TimeOnly.MinValue, me.TimeZone);
                 weeks.Add(new SpendWeekDto(start, await db.AiUsage.Where(u => u.At >= s && u.At < e).SumAsync(u => u.Cost, ct), i == 0));
