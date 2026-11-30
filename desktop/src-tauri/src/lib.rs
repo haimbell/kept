@@ -255,9 +255,10 @@ fn open_main(app: &AppHandle, visible: bool) -> Result<(), String> {
         .min_inner_size(400.0, 500.0)
         .visible(visible)
         .initialization_script(page_script(&server))
-        // Links that open a new window (a task's source in Gmail, GitHub…) go to the default browser.
+        // Links that open a new window (a task's source in Gmail, GitHub…) go to the default browser, and
+        // "Add to Cursor / VS Code" install links to those apps.
         .on_new_window(move |url, _| {
-            if url.scheme() == "http" || url.scheme() == "https" {
+            if matches!(url.scheme(), "http" | "https" | "cursor" | "vscode") {
                 let _ = opener.opener().open_url(url.as_str(), None::<&str>);
             }
             tauri::webview::NewWindowResponse::Deny
