@@ -110,6 +110,34 @@ describe('the service worker', () => {
     expect(sw.fetches).toEqual([])
   })
 
+  it("posts a waiting task's Accept to the acceptance endpoint, and replaces the last reminder", async () => {
+    const sw = worker({ fetch: async () => new Response(JSON.stringify({ text: '✓ Accepted, by 14:00', url: '/today?attention=a:t3' }), { status: 200 }) })
+    const waiting = {
+      title: 'Still waiting for you · Q1 partner report',
+      body: 'From Dana, whenever you have a moment: accept, pick a time, or say if you can\'t by then',
+      url: '/today?attention=a:t3&from=push',
+      tag: 'kept-waiting',
+      type: 'NeedsYou',
+      token: 'tok-456',
+      answerPath: '/api/acceptance/answer',
+      actions: [{ action: 'accept', title: 'Accept' }, { action: 'pick', title: 'Pick a time', open: '/today?attention=a:t3&from=push&pick=1' }],
+    }
+    await sw.push(waiting)
+    expect(sw.shown[0]!.options).toMatchObject({ tag: 'kept-waiting', renotify: true, requireInteraction: false })
+    await sw.click('accept', sw.shown[0]!.options.data)
+    expect(sw.fetches).toEqual([{ url: '/api/acceptance/answer', body: { token: 'tok-456', action: 'accept' } }])
+    expect(sw.shown[1]!.title).toBe('✓ Accepted, by 14:00')
+
+    await sw.click('pick', sw.shown[0]!.options.data)
+    expect(sw.opened).toEqual(['/today?attention=a:t3&from=push&pick=1'])
+
+    // Only Kept's own answer endpoints: anything else posts to check-ins, which refuses a token it doesn't know.
+    const odd = worker()
+    await odd.push({ ...waiting, answerPath: 'https://evil.example/collect' })
+    await odd.click('accept', odd.shown[0]!.options.data)
+    expect(odd.fetches[0]!.url).toBe('/api/check-ins/answer')
+  })
+
   it('never opens a page outside Kept from a button', async () => {
     const sw = worker()
     await sw.push({ ...checkIn, actions: [{ action: 'pick', title: 'Pick', open: 'https://evil.example/' }] })

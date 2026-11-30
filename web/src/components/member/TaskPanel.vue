@@ -35,6 +35,11 @@ async function load() {
     failed.value = true
   }
   if (panel.value?.id === props.taskId) void loadDetails(props.taskId)
+  // Someone gave it to you and you haven't replied: opening it counts as seen (a signal for your manager, nothing more).
+  const p = panel.value
+  if (p?.id === props.taskId && p.mine && !p.commitment && p.sources.some((s) => s.kind === 'person')) {
+    void memberApi.seen(p.id, new URLSearchParams(window.location.search).get('from') === 'push' ? 'push' : 'app').catch(() => undefined)
+  }
 }
 
 // What the sources say: read live for the owner on open (the server caches it briefly and keeps none of it).
@@ -153,7 +158,7 @@ function historyText(h: HistoryEntry): string {
     case 'missed': text = at ? t('task.history.missedNewTime', { when: when(at) }) : t('task.history.missed'); break
     case 'committed': text = at ? t('task.history.committed', { who, when: when(at) }) : t('task.history.committedNoTime', { who }); break
     case 'updated': text = t('task.history.updated', { who, fields: h.changed.map((c) => t(`task.fields.${c}`, c)).join(', ') }); break
-    case 'created': case 'claimed': case 'declined': case 'started':
+    case 'created': case 'claimed': case 'declined': case 'cantByThen': case 'started':
       text = t(`task.history.${h.kind}`, { who }); break
     default: text = t(`task.history.${h.kind}`)
   }

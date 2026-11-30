@@ -1,9 +1,11 @@
 using System.Globalization;
+using Kept.Api.Acceptance;
 using Kept.Api.Attention;
 using Kept.Api.Member;
 using Kept.Api.Planning;
 using Kept.Api.Search;
 using Kept.Api.Tasks;
+using Kept.Core.Notifications;
 using Kept.Core.People;
 using Kept.Core.Planning;
 using Kept.Core.Scheduling;
@@ -17,7 +19,7 @@ namespace Kept.Api.Mcp;
 /// What the MCP tools do, on the same application services as the web app (PlanningService, the scheduler, search,
 /// task access rules). Every write replans the affected week and says what moved, so nothing changes silently.
 /// </summary>
-public sealed class AgentService(KeptDbContext db, PlanningService planning, PlanViewBuilder views, IScheduler scheduler, SearchService search, TimeProvider clock)
+public sealed class AgentService(KeptDbContext db, PlanningService planning, PlanViewBuilder views, IScheduler scheduler, SearchService search, AcceptanceService acceptance, TimeProvider clock)
 {
     // ---------- Reading the plan ----------
 
@@ -432,6 +434,82 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
         var blocks = await db.ScheduledBlocks.AsNoTracking().Where(b => b.WorkItemId == item.Id && b.UserId == c.Me.Id && b.End > now).OrderBy(b => b.Start).ToListAsync();
         var placement = blocks.Count == 0 ? t.T("notPlannedYet") : t.List(blocks.Select(b => t.Span(b.Start, b.End)));
         return t.T("claimed", item.Title, placement) + " " + ClaimMovesText(t, result.Fit);
+    }
+
+    // ---------- Tasks waiting for your reply ----------
+
+    /// <summary>What someone gave the person that still waits for their reply; reading it here counts as seen.</summary>
+    public async Task<string> WaitingAsync(McpContext c)
+    {
+        var t = c.Text;
+        var now = clock.GetUtcNow();
+        var waiting = await AttentionItems.ToAccept(db, c.Me).AsNoTracking().OrderBy(i => i.CreatedAt).Take(10)
+            .Select(i => new { i.Id, i.Title, Due = i.DeadlineAt ?? i.TargetAt, From = db.Users.Where(u => u.Id == i.CreatedById).Select(u => u.DisplayName).FirstOrDefault() })
+            .ToListAsync();
+        if (waiting.Count == 0)
+        {
+            return t.T("noneWaiting");
+        }
+
+        var lines = new List<string>();
+        foreach (var w in waiting)
+        {
+            await acceptance.SeenAsync(c.Me, w.Id, "chat", CancellationToken.None);
+            var planned = await acceptance.PlannedEndAsync(c.Me.Id, w.Id, now, CancellationToken.None);
+            lines.Add(t.T("waitingItem", w.Title, w.From is { } from ? t.T("waitingFrom", from) : "", w.Due is { } due ? t.T("due", t.When(due)) : "",
+                planned is { } end ? t.T("waitingPlanned", t.When(end)) : t.T("waitingUnplanned")));
+        }
+
+        return t.T("waiting", t.Tasks(waiting.Count), string.Join("; ", lines)) + " " + t.T("waitingHow");
+    }
+
+    /// <summary>The person's reply to a task given to them: accept (by the time Kept planned), pick a time, or can't by then with a reason.</summary>
+    public async Task<string> ReplyAsync(McpContext c, string task, string reply, string? when, string? reason)
+    {
+        var t = c.Text;
+        var item = await FindTaskAsync(c, task);
+        if (!await AttentionItems.ToAccept(db, c.Me).AnyAsync(i => i.Id == item.Id))
+        {
+            throw new McpException(t.T("notWaiting", item.Title));
+        }
+
+        var now = clock.GetUtcNow();
+        switch (reply?.Trim().ToLowerInvariant())
+        {
+            case "accept":
+            {
+                var end = await acceptance.PlannedEndAsync(c.Me.Id, item.Id, now, CancellationToken.None) ?? throw new McpException(t.T("acceptNeedsTime", item.Title));
+                var accepted = await acceptance.CommitAsync(c.Me, item.Id, end, null, AcceptanceReply.Accepted, CancellationToken.None);
+                return accepted.Ok ? t.T("accepted", item.Title, t.When(accepted.Value!.DueAt)) : throw new McpException(t.T("replyFailed", item.Title));
+            }
+
+            case "pick_time":
+            {
+                var due = ParseInstant(c, when, c.Me.TimeZone) ?? throw new McpException(t.T("pickNeedsTime"));
+                var picked = await acceptance.CommitAsync(c.Me, item.Id, due, null, AcceptanceReply.PickedTime, CancellationToken.None);
+                return picked.Status switch
+                {
+                    TaskActionStatus.Ok => t.T("accepted", item.Title, t.When(picked.Value!.DueAt)),
+                    TaskActionStatus.Invalid => throw new McpException(t.T("pickNeedsTime")),
+                    _ => throw new McpException(t.T("replyFailed", item.Title)),
+                };
+            }
+
+            case "cant_by_then":
+            {
+                var giver = await db.Users.AsNoTracking().Where(u => u.Id == item.CreatedById).Select(u => u.DisplayName).SingleOrDefaultAsync();
+                var cant = await acceptance.CantByThenAsync(c.Me, item.Id, reason, CancellationToken.None);
+                return cant.Status switch
+                {
+                    TaskActionStatus.Ok => t.T("cantByThen", item.Title, giver ?? ""),
+                    TaskActionStatus.Invalid => throw new McpException(t.T("cantNeedsReason")),
+                    _ => throw new McpException(t.T("replyFailed", item.Title)),
+                };
+            }
+
+            default:
+                throw new McpException(t.T("badReply"));
+        }
     }
 
     /// <summary>What the claim moved in the claimer's own plan (all theirs, so titles are shown).</summary>

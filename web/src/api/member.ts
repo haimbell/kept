@@ -7,7 +7,7 @@ import type { MoveKind, Source, Span } from './plan'
 
 export type PlanEventKind =
   | 'created' | 'updated' | 'claimed' | 'completed' | 'reopened' | 'dropped' | 'scheduled' | 'moved' | 'movedPastWindow'
-  | 'split' | 'shrunk' | 'unscheduled' | 'missed' | 'escalated' | 'started' | 'notDone' | 'committed' | 'declined'
+  | 'split' | 'shrunk' | 'unscheduled' | 'missed' | 'escalated' | 'started' | 'notDone' | 'committed' | 'declined' | 'cantByThen'
 
 export type MoveReasonCode = 'outOfOffice' | 'waitingOnSomeone' | 'agreedWithManager' | 'other'
 export const moveReasonCodes: MoveReasonCode[] = ['outOfOffice', 'waitingOnSomeone', 'agreedWithManager', 'other']
@@ -210,7 +210,7 @@ export interface AttentionList {
   missed: { commitmentId: string; task: AttentionTask; dueAt: string; fit: FitSummary | null }[]
   team: {
     planEventId: string
-    kind: 'movedPastWindow' | 'missed'
+    kind: 'movedPastWindow' | 'missed' | 'cantByThen'
     taskId: string
     taskTitle: string
     userId: string
@@ -295,7 +295,12 @@ export const memberApi = {
   move: (id: string, body: MoveRequest) => request<{ pastWindow: boolean; windowEnd: string | null; placed: Span }>('POST', `/api/tasks/${id}/move`, body),
   setTags: (id: string, tags: string[]) => request<{ tags: string[] }>('PUT', `/api/tasks/${id}/tags`, { tags }),
 
-  commit: (id: string, dueAt: string, estimateSeconds?: number) => request<CommitmentRef>('POST', `/api/tasks/${id}/commit`, { dueAt, estimateSeconds }),
+  /** Accept (at the time Kept proposed) or, with picked, take it at a time of your own ("Pick a time"). */
+  commit: (id: string, dueAt: string, estimateSeconds?: number, picked = false) => request<CommitmentRef>('POST', `/api/tasks/${id}/commit`, { dueAt, estimateSeconds, picked }),
+  /** Can't by then: the reason goes to your manager, the task back to whoever gave it. */
+  cantByThen: (id: string, reason: string) => request<void>('POST', `/api/tasks/${id}/cant-by-then`, { reason }),
+  /** You opened a task waiting for your reply (from its push, or in Kept): logged for your manager, clears nothing. */
+  seen: (id: string, via: 'push' | 'app') => request<void>('POST', `/api/tasks/${id}/seen`, { via }),
   decline: (id: string, note?: string) => request<void>('POST', `/api/tasks/${id}/decline`, { note }),
   reschedule: (commitmentId: string, dueAt: string, note?: string) => request<CommitmentRef>('POST', `/api/commitments/${commitmentId}/reschedule`, { dueAt, note }),
   commitmentSummary: (start?: string) => request<{ kept: number; due: number; pastWindowTaskIds: string[] }>('GET', `/api/commitments/summary${query({ start })}`),

@@ -69,7 +69,7 @@ public sealed class WebPushSender(HttpClient http, VapidKeyStore keys, IServiceS
 
     /// <summary>
     /// What the service worker reads (public/sw.js): title, body, url, tag, type ("ActNow", "CheckIn"…), and for a
-    /// check-in its token and buttons ([{ action, title, open? }]).
+    /// check-in or a task to accept its token, buttons ([{ action, title, open? }]) and where to post the answer.
     /// </summary>
     public static string Serialize(PushPayload payload) => JsonSerializer.Serialize(new
     {
@@ -79,6 +79,7 @@ public sealed class WebPushSender(HttpClient http, VapidKeyStore keys, IServiceS
         payload.Tag,
         Type = payload.Type?.ToString(),
         payload.Token,
+        payload.AnswerPath,
         Actions = payload.Actions?.Select(a => a.Open is null ? (object)new { a.Action, a.Title } : new { a.Action, a.Title, a.Open }),
     }, Json);
 

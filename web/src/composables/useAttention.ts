@@ -31,8 +31,8 @@ export function attentionEntries(list: AttentionList | null): AttentionEntry[] {
 
 /**
  * Needs attention's state and actions (design: Attention), shared by Today's strip and its forms: claim a mission
- * (first claim wins, with room in the window), accept a task with your own estimate and time or propose another, accept
- * a manager's routine once (with your own estimate for each cycle),
+ * (first claim wins, with room in the window), accept a task with your own estimate and time, pick a time, or say you
+ * can't by then (with why), accept a manager's routine once (with your own estimate for each cycle),
  * say what happened to a missed commitment and when instead, and mark a team move as seen.
  */
 export function useAttention() {
@@ -110,10 +110,10 @@ export function useAttention() {
     })
   }
 
-  // ---- To accept: your estimate, when, or another time ----
-  const accept = reactive<Record<string, { estimate: string; when: string; custom: string; proposing: boolean }>>({})
+  // ---- To accept: your estimate and Kept's time, a time of your own, or can't by then (with why) ----
+  const accept = reactive<Record<string, { estimate: string; when: string; custom: string; proposing: boolean; cant: boolean; reason: string }>>({})
   function acceptForm(id: string, fit: FitSummary | null, effortSeconds: number) {
-    return (accept[id] ??= { estimate: formatEffort(effortSeconds, locale.value), when: fit?.placement.at(-1)?.end ?? '', custom: '', proposing: !fit?.placement.length })
+    return (accept[id] ??= { estimate: formatEffort(effortSeconds, locale.value), when: fit?.placement.at(-1)?.end ?? '', custom: '', proposing: !fit?.placement.length, cant: false, reason: '' })
   }
   function commit(id: string) {
     const f = accept[id]!
@@ -124,7 +124,22 @@ export function useAttention() {
     }
     const due = f.proposing ? (f.custom ? fromLocalInput(f.custom, zone.value) : '') : f.when
     if (!due) return
-    return run(`a:${id}`, () => memberApi.commit(id, due, seconds))
+    return run(`a:${id}`, () => memberApi.commit(id, due, seconds, f.proposing))
+  }
+  function cantByThen(id: string) {
+    const reason = accept[id]!.reason.trim()
+    if (!reason) return
+    return run(`a:${id}`, () => memberApi.cantByThen(id, reason))
+  }
+
+  // ---- Seen: logged once per task per visit, from the push or in the app ----
+  const seenSent = new Set<string>()
+  function markSeen(ids: string[], via: 'push' | 'app') {
+    for (const id of ids) {
+      if (seenSent.has(id)) continue
+      seenSent.add(id)
+      void memberApi.seen(id, via).catch(() => seenSent.delete(id))
+    }
   }
 
   // ---- A routine from your manager: accept once, with your estimate if it differs from theirs ----
@@ -163,7 +178,7 @@ export function useAttention() {
 
   return {
     list, failed, busy, messages, entries, count, accept, missed, routineAccept,
-    load, set, fmt, time, when, minutesTo, policyLine, fitLine, run, claim, commit, acceptRoutine, pastWindow, reschedule,
+    load, set, fmt, time, when, minutesTo, policyLine, fitLine, run, claim, commit, cantByThen, markSeen, acceptRoutine, pastWindow, reschedule,
     changed: (fn: () => void) => (onChanged = fn),
   }
 }

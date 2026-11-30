@@ -59,4 +59,7 @@ public enum PlanEventKind
     NotDone = 15,
     Committed = 16,
     Declined = 17,
+
+    /// <summary>A task given to someone came back: they can't do it by then, and said why (their manager sees it).</summary>
+    CantByThen = 18,
 }

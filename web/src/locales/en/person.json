@@ -62,5 +62,12 @@
     "title": "Does it fit?",
     "hint": "A dry run of their week before you assign work: nothing is saved until you assign."
   },
-  "error": "Couldn't load this person's week."
+  "error": "Couldn't load this person's week.",
+  "reminders": {
+    "label": "Reminders",
+    "default": "Default ({level})",
+    "hint": "How persistently Kept reminds {name} about work waiting for their reply. Only managers see this.",
+    "saved": "Saved.",
+    "failed": "Couldn't save. Try again."
+  }
 }

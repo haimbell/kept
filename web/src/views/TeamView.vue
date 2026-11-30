@@ -7,6 +7,7 @@ import { isAdmin } from '../api/auth'
 import { ApiError } from '../api/http'
 import { teamApi, type MemberLoad, type Mission, type Suggestion, type Team, type TeamLoad } from '../api/team'
 import AssignWork from '../components/team/AssignWork.vue'
+import WaitingReplies from '../components/team/WaitingReplies.vue'
 import { dayBar, isoWeek, percent, rangeBar, statusChip } from '../lib/load'
 import { addDays, formatMinutes, formatTime } from '../lib/time'
 import { currentUser } from '../session'
@@ -14,7 +15,8 @@ import { currentUser } from '../session'
 /**
  * Team (design: Team): each member's load per day and for the week against their expected range, moves past the
  * window, silent slips, who connected a mailbox and calendar and who Kept's notifications can't reach (none turned on,
- * or recent pushes failing); unassigned missions with "suggest least loaded" and the manager's confirmation. Never the titles of anyone's own work.
+ * or recent pushes failing); what is waiting for each member's reply (WaitingReplies); unassigned missions with
+ * "suggest least loaded" and the manager's confirmation. Never the titles of anyone's own work.
  */
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -24,6 +26,8 @@ const teams = ref<Team[] | null>(null)
 const data = ref<TeamLoad | null>(null)
 const error = ref('')
 const adding = ref(false)
+/** Bumped on every load, so the waiting-for-a-reply section reloads with the table (after assigning work, too). */
+const refreshed = ref(0)
 
 const teamId = computed(() => (route.query.team as string | undefined) ?? teams.value?.[0]?.id)
 const start = computed(() => route.query.start as string | undefined)
@@ -35,6 +39,7 @@ async function load() {
     teams.value ??= await teamApi.teams()
     if (!teamId.value) return
     data.value = await teamApi.load(teamId.value, start.value)
+    refreshed.value++
   } catch {
     error.value = t('team.error')
   }
@@ -279,6 +284,8 @@ const people = computed(() => data.value?.members.map((m) => ({ id: m.userId, na
           </tbody>
         </table>
       </section>
+
+      <WaitingReplies v-if="teamId" :team-id="teamId" :refresh="refreshed" />
 
       <p v-if="message" class="s msg" role="status">{{ message }}</p>
       <section v-if="data.unassigned.length" class="missions" :aria-label="t('team.missions.label')">

@@ -66,7 +66,8 @@
     "forTitle": "for {title}",
     "signupDetected": "Signup detected",
     "emailDetected": "Client email detected",
-    "slackDetected": "Slack message detected"
+    "slackDetected": "Slack message detected",
+    "cantByThen": "{who} can't by then: it went back"
   },
   "fields": {
     "title": "the title",

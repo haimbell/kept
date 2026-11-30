@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { shownTitle } from '../../lib/privateTitle'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { memberApi } from '../../api/member'
 import type { Attention } from '../../composables/useAttention'
@@ -9,8 +10,9 @@ import { formatEffort } from '../../lib/effort'
 import { cadenceLine, dueDate, leadLine } from '../../lib/routines'
 
 /**
- * The Needs attention forms (design: Attention), shown in Today's "need you" drawer: claim or pass on a mission, accept
- * a task with your estimate and time (or propose another, or decline), accept a manager's routine once (or decline it), say what happened to a missed commitment and
+ * The Needs attention forms (design: Attention), shown in Today's "need you" drawer: claim or pass on a mission, reply to
+ * a task someone gave you (accept it with your estimate at Kept's time, pick a time, or say you can't by then and
+ * why: any reply clears it), accept a manager's routine once (or decline it), say what happened to a missed commitment and
  * when instead, and mark a team move seen. With `only` (an item key such as a:task-id) just that item; without it
  * everything, plus what was handled today.
  */
@@ -27,6 +29,19 @@ const toAccept = computed(() => (list.value?.toAccept ?? []).filter((x) => keep(
 const routines = computed(() => (list.value?.routines ?? []).filter((r) => keep(`r:${r.id}`)))
 const missedItems = computed(() => (list.value?.missed ?? []).filter((m) => keep(`m:${m.commitmentId}`)))
 const team = computed(() => (list.value?.team ?? []).filter((e) => keep(`t:${e.planEventId}`)))
+
+/** "By then": the task's target, else its deadline. */
+const dueOf = (x: { task: { targetAt: string | null; deadlineAt: string | null } }) => x.task.targetAt ?? x.task.deadlineAt
+
+// "Pick a time" on a push opens straight on the time picker.
+const route = useRoute()
+watch([toAccept, () => route.query.pick], ([items, pick]) => {
+  if (pick !== '1') return
+  for (const x of items) {
+    const f = props.a.accept[x.task.id]
+    if (f) f.proposing = true
+  }
+}, { immediate: true })
 </script>
 
 <template>
@@ -64,22 +79,34 @@ const team = computed(() => (list.value?.team ?? []).filter((e) => keep(`t:${e.p
           <div class="line">
             <span v-if="x.from" class="chip">{{ t('calendar.source.person', { name: x.from }) }}</span>
             <span class="chip">{{ t(`add.horizons.${x.task.horizon}`) }} · {{ t('calendar.rank', { rank: x.task.rank }) }}</span>
+            <span v-if="dueOf(x)" class="chip due">{{ t('attention.dueBy', { when: a.when(dueOf(x)!) }) }}</span>
           </div>
           <div class="t big-t">{{ x.task.title }}</div>
           <div class="s">
             {{ x.task.managerEffortSeconds && x.from ? t('attention.theirEstimate', { name: x.from, effort: formatEffort(x.task.managerEffortSeconds, locale) }) : '' }}
             {{ a.fitLine(x.fit) }}
           </div>
-          <div v-for="f in [a.accept[x.task.id]!]" :key="x.task.id" class="line bottom">
-            <label class="fld">{{ t('attention.yourEstimate') }}<input v-model="f.estimate" type="text" class="w-est" /></label>
-            <label v-if="!f.proposing" class="fld">
-              {{ t('attention.when') }}
-              <select v-model="f.when" class="w-when"><option v-for="p in x.fit?.placement.slice(-1) ?? []" :key="p.end" :value="p.end">{{ a.when(x.fit!.placement[0]!.start) }}</option></select>
-            </label>
-            <label v-else class="fld">{{ t('attention.byWhen') }}<input v-model="f.custom" type="datetime-local" class="w-when" /></label>
-            <button class="btn pri" type="button" :disabled="a.busy.value === `a:${x.task.id}`" @click="a.commit(x.task.id)">{{ t('attention.accept') }}</button>
-            <button v-if="!f.proposing" class="btn" type="button" @click="f.proposing = true">{{ t('attention.propose') }}</button>
-            <button class="btn" type="button" :disabled="a.busy.value === `a:${x.task.id}`" @click="a.run(`a:${x.task.id}`, () => memberApi.decline(x.task.id))">{{ t('attention.decline') }}</button>
+          <div v-for="f in [a.accept[x.task.id]!]" :key="x.task.id" class="reply">
+            <div v-if="!f.cant" class="line bottom">
+              <label class="fld">{{ t('attention.yourEstimate') }}<input v-model="f.estimate" type="text" class="w-est" /></label>
+              <label v-if="!f.proposing" class="fld">
+                {{ t('attention.when') }}
+                <select v-model="f.when" class="w-when"><option v-for="p in x.fit?.placement.slice(-1) ?? []" :key="p.end" :value="p.end">{{ a.when(x.fit!.placement[0]!.start) }}</option></select>
+              </label>
+              <label v-else class="fld">{{ t('attention.byWhen') }}<input v-model="f.custom" type="datetime-local" class="w-when" /></label>
+              <button class="btn pri" type="button" :disabled="a.busy.value === `a:${x.task.id}`" @click="a.commit(x.task.id)">{{ t('attention.accept') }}</button>
+              <button v-if="!f.proposing" class="btn" type="button" @click="f.proposing = true">{{ t('attention.pickTime') }}</button>
+              <button class="btn" type="button" @click="f.cant = true">{{ t('attention.cantByThen') }}</button>
+            </div>
+            <form v-else class="line bottom" @submit.prevent="a.cantByThen(x.task.id)">
+              <label class="fld grow">
+                {{ dueOf(x) ? t('attention.cantWhyBy', { when: a.when(dueOf(x)!) }) : t('attention.cantWhy') }}
+                <input v-model="f.reason" type="text" maxlength="300" required :placeholder="t('attention.oneLine')" />
+              </label>
+              <button class="btn pri" type="submit" :disabled="a.busy.value === `a:${x.task.id}` || !f.reason.trim()">{{ t('attention.send') }}</button>
+              <button class="btn" type="button" @click="f.cant = false">{{ t('attention.cancel') }}</button>
+            </form>
+            <div v-if="f.cant" class="s">{{ x.from ? t('attention.cantNote', { name: x.from }) : t('attention.cantNoteNoFrom') }}</div>
           </div>
           <span v-if="a.messages[`a:${x.task.id}`]" class="error s" role="alert">{{ a.messages[`a:${x.task.id}`] }}</span>
         </article>
@@ -133,7 +160,7 @@ const team = computed(() => (list.value?.team ?? []).filter((e) => keep(`t:${e.p
         <p class="sec">{{ t('attention.team') }}</p>
         <article v-for="e in team" :key="e.planEventId" class="card item-card">
           <div class="line">
-            <span class="chip warn">{{ t(e.kind === 'missed' ? 'attention.teamMissed' : 'attention.pastWindow') }}</span>
+            <span class="chip warn">{{ t(e.kind === 'missed' ? 'attention.teamMissed' : e.kind === 'cantByThen' ? 'attention.teamCantByThen' : 'attention.pastWindow') }}</span>
             <span class="chip">{{ e.person }}</span>
             <span class="s">{{ a.when(e.at) }}</span>
           </div>
@@ -177,4 +204,6 @@ const team = computed(() => (list.value?.team ?? []).filter((e) => keep(`t:${e.p
 .w-est { inline-size: 100px; }
 .w-when { inline-size: 200px; }
 .handled { margin: 8px 0 0; padding-inline-start: 18px; }
+.reply { display: flex; flex-direction: column; gap: 8px; }
+.reply form { margin: 0; }
 </style>

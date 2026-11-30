@@ -22,7 +22,7 @@
     "checkIns": "Check-ins"
   },
   "actNowHint": "A key client's item, an escalation or a deadline at risk. A policy may let these through outside working hours.",
-  "needsYouHint": "A mission to claim, a task to accept or a missed commitment: what Today's “need you” strip lists.",
+  "needsYouHint": "A mission to claim, a task someone gave you (with a gentle, bundled reminder until you reply) or a missed commitment: what Today's “need you” strip lists. Work that was only added or changed isn't pushed: it shows in Kept and in the morning message.",
   "morningHint": "When your working day starts: only what changed since you last looked, or when your first block is.",
   "devices": "Devices",
   "noDevices": "No device gets notifications yet.",

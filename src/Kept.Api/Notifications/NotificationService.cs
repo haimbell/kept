@@ -1,3 +1,4 @@
+using Kept.Api.Acceptance;
 using Kept.Api.Attention;
 using Kept.Api.Platform;
 using Kept.Api.Sources.Slack;
@@ -53,12 +54,14 @@ public sealed record TestPushResult(int Delivered, int Failed, int Removed);
 /// (their zone and week) or on leave it waits, except an Act now whose policy may interrupt. Anything handled in the
 /// meantime is dropped, and a type the person turned off is never sent.</item>
 /// <item>Asks the person's check-ins (<see cref="CheckInService"/>) and sends each at once, with its answer buttons.</item>
+/// <item>Reminds them, in one bundled push, of tasks still waiting for their reply (<see cref="AcceptanceReminders"/>),
+/// at their reminder level's pace; that push and a lone task's first push carry Accept and Pick a time buttons.</item>
 /// </list>
 /// Each goes where the person chose: push, a Slack DM from the Kept bot, or both. Someone who chose Slack while Slack
 /// isn't available to them (no bot, not connected) still gets pushes.
 /// </summary>
 public sealed class NotificationService(KeptDbContext db, IPushSender sender, IOptions<PushOptions> options, TimeProvider clock, SlackDm slack, CheckInService checkIns,
-    ILogger<NotificationService> log)
+    AcceptanceReminders reminders, AcceptanceService acceptance, ILogger<NotificationService> log)
 {
     private static readonly TimeSpan Keep = TimeSpan.FromDays(30);
 
@@ -88,6 +91,20 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
 
             await EnqueueAsync(userId, since > lookback ? since : lookback, now, ct);
             await db.SaveChangesAsync(ct);
+            if (settings.NeedsYou)
+            {
+                try
+                {
+                    var person = await PersonAsync(userId, ct);
+                    await reminders.TickAsync(person, await WorkingAsync(person, now, ct), now, ct);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    log.LogWarning(e, "Acceptance reminders for {User} failed", userId);
+                    db.ChangeTracker.Clear();
+                }
+            }
+
             try
             {
                 await checkIns.TickAsync(await PersonAsync(userId, ct), settings.CheckIns, now, ct);
@@ -173,7 +190,7 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
                 .Select(i => new { i.Id, i.Title, i.UpdatedAt, From = db.Users.Where(u => u.Id == i.CreatedById).Select(u => u.DisplayName).FirstOrDefault() })
                 .ToListAsync(ct);
             found.AddRange(toAccept.Select(a => New(userId, NotificationType.NeedsYou, $"accept:{a.Id}", a.Title,
-                a.From is { } who ? text.S("accept", who) : text.S("acceptNoFrom"), $"/today?attention=a:{a.Id}", a.UpdatedAt)));
+                a.From is { } who ? text.S("accept", who) : text.S("acceptNoFrom"), $"/today?attention=a:{a.Id}&from=push", a.UpdatedAt)));
 
             var missed = await AttentionItems.Missed(db, me, now).AsNoTracking()
                 .Where(c => c.DueAt >= from)
@@ -221,7 +238,7 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
             }
 
             // Quiet hours: outside the person's working time, or on leave. An Act now may break the first if its policy says so.
-            var away = await db.CalendarEvents.AnyAsync(e => e.UserId == group.Key && e.Kind == CalendarEventKind.Leave && e.Start <= now && e.End > now, ct);
+            var away = await AwayAsync(group.Key, now, ct);
             var working = !away && person.Working(now);
             // A check-in is asked only while the person is working, and goes out at once.
             var questions = live.Where(n => n.Type == NotificationType.CheckIn).ToList();
@@ -239,13 +256,21 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
                     Close(n, await AskAsync(n, route, devices, text, now, ct) ? NotificationOutcome.Sent : NotificationOutcome.NotDelivered, now);
                 }
 
-                // The morning message is its own push; everything else goes out together.
-                foreach (var batch in settling ? [] : due.GroupBy(n => n.Type == NotificationType.Morning))
+                // The morning message and the waiting reminder are their own pushes; everything else goes out together.
+                foreach (var batch in settling ? [] : due.GroupBy(n => n.Type == NotificationType.Morning ? 1 : AcceptanceReminders.IsReminder(n) ? 2 : 0))
                 {
                     var items = batch.ToList();
-                    var payload = text.Compose(items);
+                    var payload = batch.Key == 2 ? Reminder(items) : text.Compose(items);
+                    if (items.Count == 1 && AcceptanceReminders.SingleTask(items[0]) is { } task && payload.Type == NotificationType.NeedsYou)
+                    {
+                        payload = await WithAcceptButtonsAsync(payload, group.Key, task, text, now, ct);
+                    }
+
                     var delivered = route.Push ? (await SendToAsync(devices, payload, items.Any(n => n.Type == NotificationType.ActNow), now, ct)).Delivered : 0;
-                    if (route.Slack && await slack.SendAsync(group.Key, $"{payload.Title}\n{payload.Body}", DmBlocks(payload, text), ct) is not null)
+                    // A level may send the reminder by Slack DM too, whatever channel the person chose.
+                    var bySlack = route.Slack || (batch.Key == 2 && slack.BotReady && (await ReminderLevels.ForAsync(db, group.Key, ct)).BySlack
+                        && await slack.SlackUserAsync(group.Key, ct) is not null);
+                    if (bySlack && await slack.SendAsync(group.Key, $"{payload.Title}\n{payload.Body}", DmBlocks(payload, text), ct) is not null)
                     {
                         delivered++;
                     }
@@ -257,6 +282,39 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
             await db.SaveChangesAsync(ct);
         }
     }
+
+    /// <summary>The bundled reminder as the browser shows it: its own words, replacing the last one (and a lone task's first push).</summary>
+    private static PushPayload Reminder(List<Notification> items)
+    {
+        var n = items.OrderByDescending(x => x.CreatedAt).First();
+        return new PushPayload(n.Title, n.Body, n.Url, NotificationText.WaitingTag, NotificationType.NeedsYou);
+    }
+
+    /// <summary>A push about one waiting task: Accept (posted back with a single-use token) and Pick a time (opens Kept).</summary>
+    private async Task<PushPayload> WithAcceptButtonsAsync(PushPayload payload, Guid userId, Guid task, NotificationText text, DateTimeOffset now, CancellationToken ct)
+    {
+        if (await acceptance.PlannedEndAsync(userId, task, now, ct) is null)
+        {
+            return payload; // not in the plan: nothing to accept from here, a tap opens Kept
+        }
+
+        var token = await acceptance.IssueTokenAsync(userId, task, now, ct);
+        await db.SaveChangesAsync(ct);
+        return payload with
+        {
+            Tag = NotificationText.WaitingTag,
+            Token = token,
+            AnswerPath = AcceptanceModule.AnswerPath,
+            Actions = [new PushAction("accept", text.S("a:accept")), new PushAction("pick", text.S("a:pickTime"), $"/today?attention=a:{task}&from=push&pick=1")],
+        };
+    }
+
+    /// <summary>On leave now.</summary>
+    private Task<bool> AwayAsync(Guid userId, DateTimeOffset now, CancellationToken ct) =>
+        db.CalendarEvents.AnyAsync(e => e.UserId == userId && e.Kind == CalendarEventKind.Leave && e.Start <= now && e.End > now, ct);
+
+    /// <summary>Inside the person's working hours and not on leave.</summary>
+    private async Task<bool> WorkingAsync(NotifyPerson person, DateTimeOffset now, CancellationToken ct) => !await AwayAsync(person.Id, now, ct) && person.Working(now);
 
     /// <summary>A check-in: a fresh single-use token, then the push with its buttons and/or the Slack DM with its buttons.</summary>
     private async Task<bool> AskAsync(Notification n, NotifyRoute route, List<PushDevice> devices, NotificationText text, DateTimeOffset now, CancellationToken ct)
@@ -336,13 +394,21 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
     /// <summary>Whether it still needs the person: the alert unread and its task open, the item still on their strip.</summary>
     private async Task<bool> StillNeededAsync(Notification n, NotifyPerson person, DateTimeOffset now, CancellationToken ct)
     {
+        var me = new Actor(person.Id, db.CurrentOrgId!.Value, person.ZoneId, IsManager: false, IsAdmin: false);
+        if (AcceptanceReminders.IsReminder(n))
+        {
+            // Still something waiting (the one task, for a reminder about one).
+            return AcceptanceReminders.SingleTask(n) is { } one
+                ? await AttentionItems.ToAccept(db, me).AnyAsync(i => i.Id == one, ct)
+                : await AttentionItems.ToAccept(db, me).AnyAsync(ct);
+        }
+
         var colon = n.Key.IndexOf(':');
         if (colon < 0 || !Guid.TryParse(n.Key[(colon + 1)..], out var id))
         {
             return true;
         }
 
-        var me = new Actor(person.Id, db.CurrentOrgId!.Value, person.ZoneId, IsManager: false, IsAdmin: false);
         return n.Key[..colon] switch
         {
             "alert" => await db.Alerts.AnyAsync(a => a.Id == id && a.ReadAt == null

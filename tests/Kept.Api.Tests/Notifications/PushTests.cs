@@ -187,8 +187,10 @@ public sealed class PushTests(KeptApiFactory factory) : IClassFixture<KeptApiFac
         await _host.TickAsync();
         var push = Assert.Single(_host.Push.To(endpoint));
         Assert.Equal("Needs you · Prepare Acme renewal deck", push.Title);
-        Assert.Equal("From Dana Levi: accept or decline", push.Body);
-        Assert.Equal($"/today?attention=a:{task}", push.Url);
+        Assert.Equal("From Dana Levi: accept it, pick a time, or say if you can't by then", push.Body);
+        Assert.Equal($"/today?attention=a:{task}&from=push", push.Url);
+        // It shares the waiting tag, so a later reminder replaces it instead of stacking.
+        Assert.Equal("kept-waiting", push.Tag);
 
         // Accepted before the burst settled: dropped.
         await AddAsync(oriId, "Draft Globex reply", L(3, "11:01"), (_, item) => Task.FromResult(item.Id), createdBy: dana);

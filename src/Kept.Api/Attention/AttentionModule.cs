@@ -17,7 +17,7 @@ public sealed record AttentionTaskDto(Guid Id, string Title, Horizon Horizon, in
 /// <summary>An unassigned mission, with where it would land in your week if you took it.</summary>
 public sealed record UnassignedDto(AttentionTaskDto Task, FitSummaryDto? Fit);
 
-/// <summary>A task someone gave you: accept with your own estimate and time, propose another, or decline.</summary>
+/// <summary>A task someone gave you: accept with your own estimate and the time Kept proposes, pick a time, or say you can't by then.</summary>
 public sealed record ToAcceptDto(AttentionTaskDto Task, string? From, FitSummaryDto? Fit);
 
 /// <summary>A commitment that came due undone: "what happened, and when instead?"</summary>
@@ -101,7 +101,7 @@ public sealed class AttentionModule : IEndpointModule
                 e.UserId!.Value, people.GetValueOrDefault(e.UserId!.Value) ?? "", e.ReasonCode, e.Reason, MemberWork.ParseSpans(e.After), e.At)).ToList();
 
             var startOfDay = Core.Scheduling.PlanningCalendar.At(today, TimeOnly.MinValue, me.TimeZone);
-            PlanEventKind[] handledKinds = [PlanEventKind.Claimed, PlanEventKind.Committed, PlanEventKind.Declined, PlanEventKind.Missed];
+            PlanEventKind[] handledKinds = [PlanEventKind.Claimed, PlanEventKind.Committed, PlanEventKind.Declined, PlanEventKind.CantByThen, PlanEventKind.Missed];
             var handled = await db.PlanEvents.AsNoTracking()
                 .Where(e => e.ActorId == me.Id && e.At >= startOfDay && e.WorkItemId != null && handledKinds.Contains(e.Kind))
                 .OrderByDescending(e => e.At).Take(30)

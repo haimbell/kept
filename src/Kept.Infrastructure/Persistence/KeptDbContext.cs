@@ -90,6 +90,9 @@ public sealed class KeptDbContext(DbContextOptions<KeptDbContext> options, ICurr
     public DbSet<Kept.Core.Notifications.PlanSnapshot> PlanSnapshots => Set<Kept.Core.Notifications.PlanSnapshot>();
     public DbSet<Kept.Core.Notifications.MorningMessage> MorningMessages => Set<Kept.Core.Notifications.MorningMessage>();
     public DbSet<Kept.Core.Notifications.CheckIn> CheckIns => Set<Kept.Core.Notifications.CheckIn>();
+    public DbSet<Kept.Core.Notifications.ReminderLevel> ReminderLevels => Set<Kept.Core.Notifications.ReminderLevel>();
+    public DbSet<Kept.Core.Notifications.ReminderAssignment> ReminderAssignments => Set<Kept.Core.Notifications.ReminderAssignment>();
+    public DbSet<Kept.Core.Notifications.TaskAcceptance> TaskAcceptances => Set<Kept.Core.Notifications.TaskAcceptance>();
 
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 

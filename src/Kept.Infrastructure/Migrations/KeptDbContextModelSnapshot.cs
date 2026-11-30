@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261130032234_Routines";
+    public override string LastMigrationId => "20261130045329_AcceptanceReminders";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1932,6 +1932,182 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_push_devices_user_id");
 
                 b.ToTable("push_devices");
+            });
+
+        modelBuilder.Entity("Kept.Core.Notifications.ReminderAssignment", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<Guid>("LevelId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("level_id");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<DateTimeOffset>("SetAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("set_at");
+
+                b.Property<Guid?>("SetById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("set_by_id");
+
+                b.HasKey("UserId")
+                    .HasName("pk_reminder_assignments");
+
+                b.HasIndex("LevelId")
+                    .HasDatabaseName("ix_reminder_assignments_level_id");
+
+                b.HasIndex("OrgId")
+                    .HasDatabaseName("ix_reminder_assignments_org_id");
+
+                b.HasIndex("SetById")
+                    .HasDatabaseName("ix_reminder_assignments_set_by_id");
+
+                b.ToTable("reminder_assignments");
+            });
+
+        modelBuilder.Entity("Kept.Core.Notifications.ReminderLevel", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<bool>("AtBlockEnd")
+                    .HasColumnType("boolean")
+                    .HasColumnName("at_block_end");
+
+                b.Property<bool>("BySlack")
+                    .HasColumnType("boolean")
+                    .HasColumnName("by_slack");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<int>("IntervalMinutes")
+                    .HasColumnType("integer")
+                    .HasColumnName("interval_minutes");
+
+                b.Property<bool>("IsDefault")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_default");
+
+                b.Property<string>("Key")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("key");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)")
+                    .HasColumnName("name");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_reminder_levels");
+
+                b.HasIndex("OrgId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_reminder_levels_org_id")
+                    .HasFilter("is_default");
+
+                b.HasIndex("OrgId", "Key")
+                    .IsUnique()
+                    .HasDatabaseName("ix_reminder_levels_org_id_key")
+                    .HasFilter("key IS NOT NULL");
+
+                b.ToTable("reminder_levels", t =>
+                    {
+                        t.HasCheckConstraint("ck_reminder_levels_interval", "interval_minutes BETWEEN 15 AND 10080");
+                    });
+            });
+
+        modelBuilder.Entity("Kept.Core.Notifications.TaskAcceptance", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset?>("LastRemindedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_reminded_at");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<int>("Reminders")
+                    .HasColumnType("integer")
+                    .HasColumnName("reminders");
+
+                b.Property<DateTimeOffset?>("RepliedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("replied_at");
+
+                b.Property<string>("Reply")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("reply");
+
+                b.Property<DateTimeOffset?>("SeenAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("seen_at");
+
+                b.Property<string>("SeenVia")
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)")
+                    .HasColumnName("seen_via");
+
+                b.Property<DateTimeOffset?>("TokenExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("token_expires_at");
+
+                b.Property<string>("TokenHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("token_hash");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<DateTimeOffset>("WaitingSince")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("waiting_since");
+
+                b.Property<Guid>("WorkItemId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("work_item_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_task_acceptances");
+
+                b.HasIndex("OrgId")
+                    .HasDatabaseName("ix_task_acceptances_org_id");
+
+                b.HasIndex("TokenHash")
+                    .IsUnique()
+                    .HasDatabaseName("ix_task_acceptances_token_hash")
+                    .HasFilter("token_hash IS NOT NULL");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_task_acceptances_user_id");
+
+                b.HasIndex("WorkItemId", "UserId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_task_acceptances_work_item_id_user_id");
+
+                b.ToTable("task_acceptances");
             });
 
         modelBuilder.Entity("Kept.Core.Notifications.VapidKeys", b =>
@@ -4585,6 +4761,70 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_push_devices_asp_net_users_user_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Notifications.ReminderAssignment", b =>
+            {
+                b.HasOne("Kept.Core.Notifications.ReminderLevel", null)
+                    .WithMany()
+                    .HasForeignKey("LevelId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_reminder_assignments_reminder_levels_level_id");
+
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_reminder_assignments_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("SetById")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_reminder_assignments_asp_net_users_set_by_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_reminder_assignments_asp_net_users_user_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Notifications.ReminderLevel", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_reminder_levels_organisations_org_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Notifications.TaskAcceptance", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_task_acceptances_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_task_acceptances_asp_net_users_user_id");
+
+                b.HasOne("Kept.Core.Planning.WorkItem", null)
+                    .WithMany()
+                    .HasForeignKey("WorkItemId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_task_acceptances_work_items_work_item_id");
             });
 
         modelBuilder.Entity("Kept.Core.Organisations.Organisation", b =>
