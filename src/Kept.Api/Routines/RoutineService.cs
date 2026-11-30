@@ -1,7 +1,10 @@
+using Kept.Api.Acceptance;
 using Kept.Api.Member;
+using Kept.Api.Notifications;
 using Kept.Api.Planning;
 using Kept.Api.Platform;
 using Kept.Api.Teams;
+using Kept.Core.Notifications;
 using Kept.Core.Planning;
 using Kept.Core.Scheduling;
 using Kept.Infrastructure.Persistence;
@@ -43,10 +46,23 @@ public sealed record RoutineDto(Guid Id, string Title, string? Notes, Cadence Ca
 /// duplicates or skips one. The task carries the
 /// routine's deadline and effort and an open commitment: the owner agreed to the routine once (or set it up
 /// themselves), so each cycle is planned, kept or missed with no further click.
+/// <para>A routine someone else gave the person is pushed to them once ("routine:{id}", by the notify job), with an
+/// Accept button posted back with a single-use token (<see cref="AnswerAsync"/>) and Open; any answer, a pause or a
+/// stop clears it.</para>
 /// </summary>
 public sealed class RoutineService(KeptDbContext db, PlanningService planning, TimeProvider clock, ILogger<RoutineService> log)
 {
     public const int CyclesShown = 6;
+
+    /// <summary>The key of the push asking the owner to accept a routine: "routine:{id}".</summary>
+    public const string NotificationPrefix = "routine:";
+
+    /// <summary>The routine's form in the owner's Needs attention, as a push opens it.</summary>
+    public static string AttentionUrl(Guid routineId) => $"/today?attention=r:{routineId}&from=push";
+
+    /// <summary>The routine a push is about ("routine:{id}"), else null.</summary>
+    public static Guid? FromNotification(Notification n) =>
+        n.Key.StartsWith(NotificationPrefix, StringComparison.Ordinal) && Guid.TryParse(n.Key[NotificationPrefix.Length..], out var id) ? id : null;
 
     /// <summary>Lead days when the creator gives none: three for a monthly routine, one for a weekly one.</summary>
     public static int DefaultLeadDays(Cadence cadence) => cadence == Cadence.Monthly ? 3 : 1;
@@ -201,6 +217,7 @@ public sealed class RoutineService(KeptDbContext db, PlanningService planning, T
         routine.AcceptedAt = now;
         routine.OwnerEffortMinutes = estimateMinutes;
         routine.UpdatedAt = now;
+        await AnsweredAsync(routine, now, ct);
         await db.SaveChangesAsync(ct);
         await CycleAsync(routine, ct);
     }
@@ -210,6 +227,7 @@ public sealed class RoutineService(KeptDbContext db, PlanningService planning, T
     {
         routine.State = RoutineState.Declined;
         routine.UpdatedAt = clock.GetUtcNow();
+        await AnsweredAsync(routine, routine.UpdatedAt, ct);
         await db.SaveChangesAsync(ct);
     }
 
@@ -233,9 +251,76 @@ public sealed class RoutineService(KeptDbContext db, PlanningService planning, T
 
         routine.State = next == RoutineState.Active && routine.AcceptedAt is null ? RoutineState.Proposed : next;
         routine.UpdatedAt = clock.GetUtcNow();
+        if (routine.State != RoutineState.Proposed)
+        {
+            await AnsweredAsync(routine, routine.UpdatedAt, ct);
+        }
+
         await db.SaveChangesAsync(ct);
         await CycleAsync(routine, ct);
         return true;
+    }
+
+    /// <summary>No longer waiting to be accepted: the push's Accept button stops working, and the push, if still in the outbox, isn't sent.</summary>
+    private async Task AnsweredAsync(Routine routine, DateTimeOffset now, CancellationToken ct)
+    {
+        routine.AcceptTokenExpiresAt = null;
+        var key = $"{NotificationPrefix}{routine.Id}";
+        await db.Notifications.Where(n => n.UserId == routine.OwnerId && n.Key == key && n.Outcome == NotificationOutcome.Pending)
+            .ExecuteUpdateAsync(x => x.SetProperty(n => n.Outcome, NotificationOutcome.Stale).SetProperty(n => n.SentAt, now), ct);
+    }
+
+    // ---------- the push's Accept button ----------
+
+    /// <summary>A fresh single-use token for the push's Accept button, while the routine still waits to be accepted; only its hash is kept.</summary>
+    public async Task<string?> IssueTokenAsync(Guid routineId, DateTimeOffset now, CancellationToken ct)
+    {
+        var routine = await db.Routines.SingleOrDefaultAsync(r => r.Id == routineId && r.State == RoutineState.Proposed && r.CreatedById != r.OwnerId, ct);
+        if (routine is null)
+        {
+            return null;
+        }
+
+        var token = AcceptanceService.Base64Url(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        routine.AcceptTokenHash = CheckInService.Hash(token);
+        routine.AcceptTokenExpiresAt = now + AcceptanceService.TokenLifetime;
+        await db.SaveChangesAsync(ct);
+        return token;
+    }
+
+    /// <summary>
+    /// Accept from the push: the routine is accepted with the estimate of whoever set it up, as if the owner pressed
+    /// Accept in Needs attention. The token is claimed first, atomically, so it works once, and only while the routine
+    /// still waits (not after it was accepted, declined, paused or stopped). Run with the token's org in scope.
+    /// </summary>
+    public async Task<CheckInAnswer> AnswerAsync(Guid routineId, string action, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var found = await db.Routines.AsNoTracking().Where(r => r.Id == routineId).Select(r => new { r.OwnerId, r.State }).SingleOrDefaultAsync(ct);
+        if (found is null)
+        {
+            return new(CheckInAnswerStatus.NotFound);
+        }
+
+        var person = await NotifyPerson.LoadAsync(db, found.OwnerId, ct);
+        var text = new NotificationText(person.Language, person.Zone);
+        var url = $"/today?attention=r:{routineId}";
+        if (action != "accept")
+        {
+            return new(CheckInAnswerStatus.Invalid, Url: url);
+        }
+
+        // Claimed by clearing its expiry: the hash stays, so a second press finds it and hears "already answered".
+        var claimed = await db.Routines.Where(r => r.Id == routineId && r.AcceptTokenExpiresAt > now && r.State == RoutineState.Proposed)
+            .ExecuteUpdateAsync(x => x.SetProperty(r => r.AcceptTokenExpiresAt, (DateTimeOffset?)null), ct);
+        if (claimed == 0)
+        {
+            return new(CheckInAnswerStatus.Gone, text.S(found.State is RoutineState.Declined or RoutineState.Stopped or RoutineState.Paused ? "r:closed" : "r:used"), url);
+        }
+
+        var routine = await db.Routines.SingleAsync(r => r.Id == routineId, ct);
+        await AcceptAsync(routine, null, ct);
+        return new(CheckInAnswerStatus.Ok, text.S("r:routineAccepted"), url);
     }
 
     /// <summary>The routines job for the current org: makes each running routine's task for the cycle that has appeared.</summary>

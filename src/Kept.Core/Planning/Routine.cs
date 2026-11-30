@@ -55,6 +55,12 @@ public sealed class Routine : IOrgScoped
     /// <summary>When the owner accepted it (or created it themselves).</summary>
     public DateTimeOffset? AcceptedAt { get; set; }
 
+    /// <summary>SHA-256 (hex) of the single-use token behind the push's Accept button; set when that push is sent.</summary>
+    public string? AcceptTokenHash { get; set; }
+
+    /// <summary>Until when the push's Accept button works; cleared once used or once the routine is answered.</summary>
+    public DateTimeOffset? AcceptTokenExpiresAt { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 

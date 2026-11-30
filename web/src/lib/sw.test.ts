@@ -138,6 +138,28 @@ describe('the service worker', () => {
     expect(odd.fetches[0]!.url).toBe('/api/check-ins/answer')
   })
 
+  it("posts a routine's Accept to the routines endpoint, and Open goes to it in Needs attention", async () => {
+    const sw = worker({ fetch: async () => new Response(JSON.stringify({ text: '✓ Routine accepted', url: '/today?attention=r:r1' }), { status: 200 }) })
+    const routine = {
+      title: 'Needs you · Issue invoices to all clients',
+      body: 'Dana Levi gave you a routine: monthly by the 3rd · 3 h',
+      url: '/today?attention=r:r1&from=push',
+      tag: 'kept-routine:r1',
+      type: 'NeedsYou',
+      token: 'tok-789',
+      answerPath: '/api/routines/answer',
+      actions: [{ action: 'accept', title: 'Accept' }, { action: 'open', title: 'Open in Kept', open: '/today?attention=r:r1&from=push' }],
+    }
+    await sw.push(routine)
+    expect(sw.shown[0]!.options.actions).toEqual([{ action: 'accept', title: 'Accept' }, { action: 'open', title: 'Open in Kept' }])
+    await sw.click('accept', sw.shown[0]!.options.data)
+    expect(sw.fetches).toEqual([{ url: '/api/routines/answer', body: { token: 'tok-789', action: 'accept' } }])
+    expect(sw.shown[1]!.title).toBe('✓ Routine accepted')
+
+    await sw.click('open', sw.shown[0]!.options.data)
+    expect(sw.opened).toEqual(['/today?attention=r:r1&from=push'])
+  })
+
   it('never opens a page outside Kept from a button', async () => {
     const sw = worker()
     await sw.push({ ...checkIn, actions: [{ action: 'pick', title: 'Pick', open: 'https://evil.example/' }] })
