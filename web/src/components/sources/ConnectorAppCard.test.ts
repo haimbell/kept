@@ -15,7 +15,7 @@ const slack = (over: Partial<ConnectorAppView> = {}): ConnectorAppView => ({
   redirectUri: 'https://kept.example.com/api/connections/slack/callback',
   eventsUrl: 'https://kept.example.com/api/hooks/slack/events',
   scopes: ['search:read', 'im:history'],
-  docs: 'README.md#slack',
+  docs: 'docs/connectors/slack.md',
   consoleUrl: 'https://api.slack.com/apps',
   updatedAt: null,
   ...over,

@@ -49,7 +49,8 @@ try
         options.Events.OnRedirectToAccessDenied = context => { context.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
     });
     builder.Services.AddAuthorization();
-    builder.Services.AddSingleton(TimeProvider.System);
+    // The system clock; Demo:Now pins it to the demo week for repeatable screenshots (Demo/DemoClock.cs).
+    builder.Services.AddSingleton(DemoClock.From(builder.Configuration));
     // Enums travel as camelCase strings ("thisWeek", "deadlineBound").
     builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
     // Each feature registers its own services in an IServiceModule (see Platform/IEndpointModule.cs).

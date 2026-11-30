@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Span } from '../api/plan'
 import { useCalendarDrag, type DragColumn } from '../composables/useCalendarDrag'
-import { columns, MIN_BLOCK_PX, ONELINE_PX } from '../lib/calendarLayout'
+import { columns, FREE_LABEL_PX, FREE_MIN_PX, MIN_BLOCK_PX, ONELINE_PX } from '../lib/calendarLayout'
 import type { DragMode } from '../lib/dragPlan'
 import { overlapWhat } from '../lib/overlaps'
 import { hourRange, sourceLabel, type CalendarItem, type CalendarVariant } from '../lib/planCalendar'
@@ -83,13 +83,28 @@ const positioned = computed(() => {
     .map((item) => {
       const start = Math.max(0, top(item.start))
       const end = Math.min(height.value, top(item.end))
-      const min = item.variant === 'shoulder' ? 6 : item.variant === 'free' ? 14 : MIN_BLOCK_PX
+      const min = item.variant === 'shoulder' ? 6 : item.variant === 'free' ? 0 : MIN_BLOCK_PX
       const h = Math.max(min, end - start - 2)
-      return { item, top: start + 1, height: h, oneline: h < ONELINE_PX, tight: h < 28, col: 0, cols: 1 }
+      return { item, top: start + 1, height: h, oneline: h < ONELINE_PX, tight: h < 28, bare: false, col: 0, cols: 1 }
     })
   const boxed = drawn.filter((p) => laidOut(p.item))
   columns(boxed.map((p) => ({ top: p.top, bottom: p.top + p.height }))).forEach((c, i) => Object.assign(boxed[i]!, c))
-  return drawn
+  // A free slot gives way to the blocks drawn over it (a short block is drawn taller than its time): it keeps the room
+  // left between them, drops its label when that can't hold a line, and isn't drawn when almost nothing is left.
+  for (const p of drawn) {
+    if (p.item.variant !== 'free') continue
+    let from = p.top
+    let to = p.top + p.height
+    for (const b of [...boxed].sort((x, y) => x.top - y.top)) {
+      const bottom = b.top + b.height
+      if (b.top <= from && bottom > from) from = bottom + 2
+      else if (b.top > from && b.top < to) to = Math.min(to, b.top - 2)
+    }
+    p.top = from
+    p.height = to - from
+    p.bare = p.height < FREE_LABEL_PX
+  }
+  return drawn.filter((p) => p.item.variant !== 'free' || p.height >= FREE_MIN_PX)
 })
 
 // ---- Drag to move and resize (the page's controller does the work; this column registers and draws the ghost) ----
@@ -229,7 +244,7 @@ const plain = (item: CalendarItem) => item.variant === 'shoulder' || item.varian
         :type="selectable ? 'button' : undefined"
         role="listitem"
         class="blk"
-        :class="[p.item.variant, { overlapping: !!overlapNote(p.item), oneline: p.oneline || plain(p.item), tight: p.tight && !plain(p.item), col: p.cols > 1, selected: p.item.key === selectedKey, movable: !!drag && resizable(p.item), dragging: p.item.key === draggingKey }]"
+        :class="[p.item.variant, { overlapping: !!overlapNote(p.item), oneline: p.oneline || plain(p.item), bare: p.bare, tight: p.tight && !plain(p.item), col: p.cols > 1, selected: p.item.key === selectedKey, movable: !!drag && resizable(p.item), dragging: p.item.key === draggingKey }]"
         :aria-pressed="selectable ? p.item.key === selectedKey : undefined"
         :style="{ insetBlockStart: `${p.top}px`, blockSize: `${p.height}px`, ...(p.cols > 1 ? { '--c': p.col, '--n': p.cols } : {}) }"
         :title="tooltip(p)"
@@ -254,10 +269,10 @@ const plain = (item: CalendarItem) => item.variant === 'shoulder' || item.varian
               <span v-for="tag in p.item.source.block.task.tags" :key="tag" class="tg">{{ tag }}</span>
               <SourceChip v-for="(src, i) in p.item.source.block.task.sources" :key="i" :source="src" />
             </span>
-            <span v-else-if="!compact && p.item.source.type === 'block' && p.item.source.block.recurring" class="chips">
+            <span v-else-if="!compact && p.item.source.type === 'block' && p.item.source.block.recurring && p.height >= 64" class="chips">
               <SourceChip :source="{ kind: 'recurring', label: null, url: null }" />
             </span>
-            <span v-else-if="!compact && p.item.source.type === 'event' && p.item.source.event.kind === 'meeting' && p.item.source.event.url" class="chips">
+            <span v-else-if="!compact && p.item.source.type === 'event' && p.item.source.event.kind === 'meeting' && p.item.source.event.url && p.height >= 64" class="chips">
               <SourceChip :source="{ kind: 'calendar', label: null, url: p.item.source.event.url }" />
             </span>
           </template>

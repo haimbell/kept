@@ -1,3 +1,4 @@
+import type { Routine } from './routines'
 import { query, request } from './http'
 import type { Horizon, Task, TimeClass, TaskStatus } from './tasks'
 import type { MoveKind, Source, Span } from './plan'
@@ -220,6 +221,8 @@ export interface AttentionList {
     at: string
   }[]
   handledToday: { taskId: string; title: string; kind: PlanEventKind; at: string }[]
+  /** Routines a manager gave you, to accept once. */
+  routines: Routine[]
 }
 
 export type Weekday = 'sunday' | 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday'

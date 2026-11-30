@@ -61,6 +61,9 @@ export interface Connected {
   calendar: boolean
 }
 
+/** Whether Kept's notifications reach someone: on a working device, none turned on yet, or every device's recent pushes failing. */
+export type PushReach = 'reachable' | 'noDevice' | 'failing'
+
 export interface MemberLoad {
   userId: string
   name: string
@@ -71,6 +74,7 @@ export interface MemberLoad {
   pastWindow: number
   silentSlips: number
   connected: Connected
+  push: PushReach
 }
 
 export interface Moved {

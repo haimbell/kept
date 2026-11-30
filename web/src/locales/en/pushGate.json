@@ -1,0 +1,43 @@
+{
+  "title": "Turn on notifications to use Kept",
+  "lead": "Kept tells you when something needs you: a client waiting, work to accept, a block starting. That only works with notifications on, so Kept asks for them on each browser and phone you use it on.",
+  "quiet": "They still wait for your working hours and stay quiet while you're on leave.",
+  "enable": "Turn on notifications",
+  "enabling": "Turning on…",
+  "asks": "Your browser will ask. Choose Allow.",
+  "checkAgain": "Check again",
+  "reload": "Reload page",
+  "notAllowed": "Your browser didn't turn them on. Try again and choose Allow.",
+  "failed": "Couldn't turn notifications on here. Try again, or reload the page.",
+  "stillBlocked": "Still blocked here. If you've just changed it, reload the page.",
+  "signedInAs": "Signed in as {name}",
+  "denied": {
+    "title": "Notifications are blocked for Kept in this browser",
+    "lead": "Your browser won't ask again, so allow them in its settings for this site:",
+    "steps": {
+      "chrome": ["Click the icon at the left of the address bar.", "Open Site settings.", "Next to Notifications, choose Allow.", "Come back to this tab and choose Check again."],
+      "edge": ["Click the lock icon at the left of the address bar.", "Open Permissions for this site.", "Next to Notifications, choose Allow.", "Come back to this tab and choose Check again."],
+      "firefox": ["Click the icon at the left of the address bar.", "Next to Send notifications, click × to clear Blocked.", "Reload the page and choose Turn on notifications."],
+      "safari": ["In the Safari menu, open Settings, then Websites.", "Choose Notifications in the list on the left.", "Find {host} and set it to Allow.", "Come back to this tab and choose Check again."],
+      "iosApp": ["Open the Settings app.", "Go to Notifications, then Kept.", "Turn on Allow Notifications.", "Come back to Kept and choose Check again."],
+      "other": ["Open your browser's settings for this site ({host}).", "Allow notifications.", "Come back to this tab and choose Check again."]
+    }
+  },
+  "iosNotInstalled": {
+    "title": "Add Kept to your Home Screen first",
+    "lead": "On iPhone and iPad, notifications only work for Kept opened from the Home Screen.",
+    "steps": ["In Safari, tap Share (the square with an arrow).", "Choose Add to Home Screen, then Add.", "Open Kept from the new icon and turn notifications on there."]
+  },
+  "iosTooOld": {
+    "title": "This iPhone or iPad can't get Kept's notifications",
+    "lead": "Notifications need iOS or iPadOS 16.4 or later. Update it in Settings → General → Software Update, or use Kept on a computer."
+  },
+  "unsupported": {
+    "title": "This browser can't get notifications",
+    "lead": "Open Kept in a current Chrome, Edge, Firefox or Safari, or on your phone. Private windows often can't get them either."
+  },
+  "insecure": {
+    "title": "Kept needs a secure address for notifications",
+    "lead": "Browsers only allow notifications on https. Ask whoever runs Kept to serve it on https; until then it can't be used here."
+  }
+}

@@ -12,6 +12,10 @@ export interface Column {
 
 /** Below this many pixels a block's text isn't legible, so it's drawn this tall (a 15-minute block at 64px an hour is 14px). */
 export const MIN_BLOCK_PX = 20
+/** A free slot shorter than this keeps its dashed box but not its label (still in the tooltip and for screen readers). */
+export const FREE_LABEL_PX = 22
+/** A free slot squeezed below this by the blocks around it isn't drawn. */
+export const FREE_MIN_PX = 10
 /** Below this height a block is one line: its title and at most one key chip. */
 export const ONELINE_PX = 44
 
