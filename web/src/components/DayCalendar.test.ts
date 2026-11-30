@@ -35,6 +35,11 @@ describe('DayCalendar short blocks', () => {
     expect(html).toMatch(/<span class="sr-only">, key account · #onboarding · Email · From Maya Cohen<\/span>/)
   })
 
+  it('names the day on the due chip when the deadline is on another day', async () => {
+    const html = await render(DayCalendar, props([block('Adèle', '14:40', '15:10', { deadlineAt: '2026-12-01T10:00:00Z' })]))
+    expect(html).toContain('<span class="chip due">due Tue 10:00</span>')
+  })
+
   it('keeps a long block’s tags and sources visible', async () => {
     const html = await render(DayCalendar, props([block('Lina', '10:00', '11:30')]))
     expect(blocks(html)[0]).not.toContain('oneline')

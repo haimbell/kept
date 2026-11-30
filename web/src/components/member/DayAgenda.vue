@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { isTentative, type CalendarItem } from '../../lib/planCalendar'
-import { formatMinutes, formatTime, minutesFrom } from '../../lib/time'
+import { formatDue, formatMinutes, formatTime, minutesFrom } from '../../lib/time'
 
 /** Today at phone width (design: Mobile): the same items as the calendar, as rows with their start time. Each row opens its panel. */
 const props = defineProps<{ items: CalendarItem[]; timeZone: string; now: string | null; selectedKey?: string | null }>()
@@ -26,7 +26,7 @@ function sub(item: CalendarItem) {
   if (isNow(item)) parts.push(t('today.untilShort', { time: time(item.end) }))
   if (s.type === 'block') {
     const b = s.block
-    if (b.blockType === 'deadline' && (b.task?.deadlineAt ?? b.task?.targetAt)) parts.push(t('calendar.due', { time: time((b.task!.deadlineAt ?? b.task!.targetAt)!) }))
+    if (b.blockType === 'deadline' && (b.task?.deadlineAt ?? b.task?.targetAt)) parts.push(t('calendar.due', { time: formatDue((b.task!.deadlineAt ?? b.task!.targetAt)!, item.start, props.timeZone, locale.value) }))
     if (b.partCount > 1) parts.push(t('calendar.part', { part: b.part, count: b.partCount }))
     if (b.task?.tags[0]) parts.push(b.task.tags[0])
   }
