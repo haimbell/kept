@@ -69,5 +69,18 @@
     "hint": "How persistently Kept reminds {name} about work waiting for their reply. {name} sees it in their settings but can't change it.",
     "saved": "Saved.",
     "failed": "Couldn't save. Try again."
+  },
+  "priority": {
+    "title": "Priority",
+    "hint": "Work you gave {name}. Kept replans their week and tells them.",
+    "open": "Change the priority of {title}",
+    "horizon": "When it matters",
+    "rank": "Rank",
+    "rankHint": "0–100; higher goes first among work with the same horizon.",
+    "save": "Save",
+    "saved": "Saved. {name}'s week is replanned and they'll be told.",
+    "failed": "Couldn't save it. Try again.",
+    "gone": "This task is done or no longer yours to change.",
+    "close": "Close"
   }
 }

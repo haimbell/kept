@@ -164,7 +164,7 @@ function historyText(h: HistoryEntry): string {
     case 'split': text = h.causeTitle ? t('task.history.splitAround', { title: h.causeTitle }) : t('task.history.split'); break
     case 'missed': text = at ? t('task.history.missedNewTime', { when: when(at) }) : t('task.history.missed'); break
     case 'committed': text = at ? t('task.history.committed', { who, when: when(at) }) : t('task.history.committedNoTime', { who }); break
-    case 'updated': text = t('task.history.updated', { who, fields: h.changed.map((c) => t(`task.fields.${c}`, c)).join(', ') }); break
+    case 'updated': case 'reprioritised': text = t('task.history.updated', { who, fields: h.changed.map((c) => t(`task.fields.${c}`, c)).join(', ') }); break
     case 'created': case 'claimed': case 'declined': case 'cantByThen': case 'started':
       text = t(`task.history.${h.kind}`, { who }); break
     default: text = t(`task.history.${h.kind}`)
