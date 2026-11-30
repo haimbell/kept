@@ -13,7 +13,7 @@
   "claudeAiStep1": "In claude.ai, open Settings, then Connectors, and choose Add custom connector.",
   "claudeAiStep2": "Paste the address above and add it.",
   "claudeAiStep3": "Choose Connect, sign in to Kept and approve.",
-  "claudeAiPublic": "claude.ai needs a public https address for Kept; a local install can use a tunnel (see the README).",
+  "claudeAiPublic": "claude.ai needs a public https address for Kept; a local install can use a tunnel (see docs/chatbot-mcp.md).",
   "others": "Other clients",
   "othersText": "Cursor, VS Code, ChatGPT developer mode and any MCP client: use the same address over Streamable HTTP, and sign in with OAuth or send a token as an Authorization: Bearer header.",
   "connectedTitle": "Connected chatbots",

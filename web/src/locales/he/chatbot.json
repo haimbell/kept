@@ -13,7 +13,7 @@
   "claudeAiStep1": "ב-claude.ai פתחו את Settings, אחר כך Connectors, ובחרו Add custom connector.",
   "claudeAiStep2": "הדביקו את הכתובת שלמעלה והוסיפו.",
   "claudeAiStep3": "בחרו Connect, התחברו ל-Kept ואשרו.",
-  "claudeAiPublic": "claude.ai צריך כתובת https ציבורית ל-Kept; התקנה מקומית יכולה להשתמש במנהרה (ראו README).",
+  "claudeAiPublic": "claude.ai צריך כתובת https ציבורית ל-Kept; התקנה מקומית יכולה להשתמש במנהרה (ראו docs/chatbot-mcp.md).",
   "others": "לקוחות אחרים",
   "othersText": "Cursor, VS Code, מצב מפתחים של ChatGPT וכל לקוח MCP: אותה כתובת ב-Streamable HTTP, עם התחברות OAuth או אסימון בכותרת Authorization: Bearer.",
   "connectedTitle": "צ'טבוטים מחוברים",

@@ -134,10 +134,10 @@ public sealed class ProviderCatalog : IServiceModule
 
     public static readonly ConnectorApp[] Apps =
     [
-        new("google", new("Google Cloud OAuth client", "לקוח OAuth של Google Cloud"), ["Google"], "README.md#google"),
-        new("slack", new("Slack app", "אפליקציית Slack"), ["Slack"], "README.md#slack"),
-        new("atlassian", new("Atlassian app", "אפליקציית Atlassian"), ["Atlassian"], "README.md#confluence"),
-        new("github", new("GitHub App", "אפליקציית GitHub"), ["GitHub"], "README.md#github"),
+        new("google", new("Google Cloud OAuth client", "לקוח OAuth של Google Cloud"), ["Google"], "docs/connectors/google.md"),
+        new("slack", new("Slack app", "אפליקציית Slack"), ["Slack"], "docs/connectors/slack.md"),
+        new("atlassian", new("Atlassian app", "אפליקציית Atlassian"), ["Atlassian"], "docs/connectors/confluence.md"),
+        new("github", new("GitHub App", "אפליקציית GitHub"), ["GitHub"], "docs/connectors/github.md"),
     ];
 
     public static readonly ProviderInfo[] Defaults =
