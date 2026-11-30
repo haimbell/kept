@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, formatMinutes, formatTime, minutesFrom, todayIn } from './time'
+import { addDays, formatDue, formatMinutes, formatTime, minutesFrom, todayIn } from './time'
 
 describe('time helpers', () => {
   it('counts minutes from local midnight', () => {
@@ -13,6 +13,16 @@ describe('time helpers', () => {
   it('adds days across month ends', () => {
     expect(addDays('2026-11-30', 3)).toBe('2026-12-03')
     expect(addDays('2026-12-03', -3)).toBe('2026-11-30')
+  })
+
+  it('says the day a block is due when it isn’t the block’s own day', () => {
+    const thursday = '2026-12-03T12:40:00Z' // 14:40 in Jerusalem
+    expect(formatDue('2026-12-03T14:00:00Z', thursday, 'Asia/Jerusalem', 'en-GB')).toBe('16:00')
+    expect(formatDue('2026-12-04T08:00:00Z', thursday, 'Asia/Jerusalem', 'en-GB')).toBe('Fri 10:00')
+    expect(formatDue('2026-12-02T14:00:00Z', thursday, 'Asia/Jerusalem', 'en-GB')).toBe('Wed 16:00')
+    expect(formatDue('2026-12-14T08:00:00Z', thursday, 'Asia/Jerusalem', 'en-GB')).toBe('14 Dec')
+    // Local midnight decides the day: 23:30 UTC on the 3rd is already Friday in Jerusalem.
+    expect(formatDue('2026-12-03T23:30:00Z', thursday, 'Asia/Jerusalem', 'en-GB')).toBe('Fri 01:30')
   })
 
   it('knows today in a zone', () => {

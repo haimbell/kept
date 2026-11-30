@@ -7,7 +7,7 @@ import { columns, FREE_LABEL_PX, FREE_MIN_PX, MIN_BLOCK_PX, ONELINE_PX } from '.
 import type { DragMode } from '../lib/dragPlan'
 import { overlapWhat } from '../lib/overlaps'
 import { hourRange, isTentative, sourceLabel, type CalendarItem, type CalendarVariant } from '../lib/planCalendar'
-import { formatMinutes, formatTime, minutesFrom } from '../lib/time'
+import { formatDue, formatMinutes, formatTime, minutesFrom } from '../lib/time'
 import SourceChip from './SourceChip.vue'
 
 /**
@@ -190,7 +190,7 @@ function subtitle(item: CalendarItem): string | null {
 function due(item: CalendarItem): string | null {
   if (item.source.type !== 'block' || item.source.block.blockType !== 'deadline') return null
   const at = item.source.block.task?.deadlineAt ?? item.source.block.task?.targetAt
-  return at ? t('calendar.due', { time: time(at) }) : null
+  return at ? t('calendar.due', { time: formatDue(at, item.start, props.timeZone, locale.value) }) : null
 }
 
 /** The one chip a one-line block keeps: "waiting for you" for held time, its due time, or "be on time" for a client meeting. */

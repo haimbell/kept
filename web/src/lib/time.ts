@@ -10,6 +10,21 @@ export function formatTime(instant: string | Date, timeZone: string, locale: str
   )
 }
 
+/**
+ * When something is due, as seen from a day (an instant on it, such as the block's start): "10:00" on that day, "Fri 10:00"
+ * within a week of it either way, "4 Dec" further off. Without the day, "due 10:00" on a Thursday reads as overdue when
+ * it means Friday.
+ */
+export function formatDue(due: string, day: string, timeZone: string, locale: string): string {
+  const dueDate = todayIn(timeZone, new Date(due))
+  const dayDate = todayIn(timeZone, new Date(day))
+  if (dueDate === dayDate) return formatTime(due, timeZone, locale)
+  const apart = Math.abs(Date.parse(`${dueDate}T00:00:00Z`) - Date.parse(`${dayDate}T00:00:00Z`)) / 86_400_000
+  const options: Intl.DateTimeFormatOptions =
+    apart < 7 ? { timeZone, weekday: 'short', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' } : { timeZone, day: 'numeric', month: 'short' }
+  return new Intl.DateTimeFormat(locale, options).format(new Date(due))
+}
+
 /** "Thursday 3 December" for a yyyy-MM-dd date. */
 export function formatDay(date: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))

@@ -6,7 +6,7 @@ import { mkdir } from 'node:fs/promises'
 import { chromium, devices } from 'playwright'
 import sharp from 'sharp'
 
-const [base = 'http://localhost:5181', password, only] = process.argv.slice(2)
+const [base = 'http://localhost:5180', password, only] = process.argv.slice(2)
 if (!password) throw new Error('usage: node scripts/screenshots.mjs <base url> <demo password> [name filter]')
 const now = process.env.DEMO_NOW ?? '2026-12-03T08:30:00Z'
 const out = new URL('../../docs/screenshots/', import.meta.url).pathname
@@ -52,8 +52,8 @@ async function openFirstPerson(page) {
 
 /** Waits until the page is done: no requests, nothing still "Loading…", fonts loaded, and its height unchanged for a moment. */
 async function settle(page) {
-  await page.waitForLoadState('networkidle')
-  await page.waitForFunction(() => !document.body.innerText.includes('Loading…'), null, { timeout: 20_000 })
+  await page.waitForLoadState('networkidle').catch((e) => { throw new Error(`the network didn't go quiet; waiting on: ${page.stuck?.()}`, { cause: e }) })
+  await page.waitForFunction(() => !document.body.innerText.includes('Loading…'), null, { timeout: 120_000 })
   await page.evaluate(() => document.fonts.ready)
   let last = -1
   for (let same = 0; same < 3; ) {
@@ -70,18 +70,35 @@ let failed = 0
 for (const [size, options] of Object.entries(sizes)) {
   for (const who of ['maya', 'dana']) {
     const context = await browser.newContext({ ...options, timezoneId: 'Asia/Jerusalem', locale: 'en-GB' })
+    // Generous: on a busy machine a first plan can wait a minute for CPU, and a timeout would only make the run flaky.
+    context.setDefaultTimeout(120_000)
     const page = await context.newPage()
     await page.clock.setFixedTime(new Date(now))
     page.on('pageerror', (e) => { failed++; console.error(`page error (${size}, ${who}): ${e.message}`) })
+    // What the page still waits for, named when a load times out.
+    const pending = new Set()
+    page.on('request', (r) => pending.add(r))
+    page.on('requestfinished', (r) => pending.delete(r))
+    page.on('requestfailed', (r) => pending.delete(r))
+    const stuck = () => [...pending].map((r) => `${r.method()} ${r.url()}`).join(', ') || 'no requests'
+    page.stuck = stuck
     let signIn
     for (let attempt = 0; attempt < 5 && !signIn?.ok(); attempt++) {
       if (attempt) await new Promise((r) => setTimeout(r, 1000))
       signIn = await page.request.post(`${base}/api/auth/login`, { data: { email: `${who}@halden.example`, password } })
     }
     if (!signIn.ok()) throw new Error(`signing in as ${who} failed: ${signIn.status()} ${await signIn.text()}`)
+    // Kept holds every page until notifications can reach this device, and a headless browser can't subscribe to web
+    // push. Pair as the desktop app does instead (lib/desktop.ts): a device on the server, announced before the page loads.
+    const paired = await page.request.post(`${base}/api/desktop/devices`, { data: { label: 'Screenshots', replaces: null } })
+    if (!paired.ok()) throw new Error(`pairing a device for ${who} failed: ${paired.status()} ${await paired.text()}`)
+    const { endpoint } = await paired.json()
+    await context.addInitScript((endpoint) => {
+      window.keptDesktop = { version: 'screenshots', platform: 'screenshots', ready: Promise.resolve({ endpoint }) }
+    }, endpoint)
 
     for (const shot of shots.filter((s) => s.as === who)) {
-      await page.goto(base + shot.path)
+      await page.goto(base + shot.path).catch((e) => { throw new Error(`${shot.name} (${size}) didn't load; waiting on: ${stuck()}`, { cause: e }) })
       await settle(page)
       if (shot.act) await shot.act(page)
       await settle(page)
