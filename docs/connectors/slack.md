@@ -1,6 +1,6 @@
 # Slack
 
-Each person connects their own Slack (read-only user token). Kept picks up DMs and @mentions waiting for their reply, and their own reminders; a reply in Slack suggests done. Optionally, the app's **Kept bot** (bot scopes `chat:write` and `im:write` only) DMs each person the check-ins and alerts they chose to get in Slack; Kept still reads only with each person's own token, and never posts in channels or as anyone.
+Each person connects their own Slack (read-only user token). Kept picks up DMs and @mentions waiting for their reply, and their own reminders; a reply in Slack suggests done. A DM or mention counts as waiting only after a while: 2 hours while the person hasn't read it, 15 minutes once they have. An admin sets both (0 to 1440 minutes) in **Settings → Connections → Slack → Slack**, with the ignored channels, bots and reminders. A bare "yes", "ok", "thanks" or 👍 right after the person's own message never counts. Optionally, the app's **Kept bot** (bot scopes `chat:write` and `im:write` only) DMs each person the check-ins and alerts they chose to get in Slack; Kept still reads only with each person's own token, and never posts in channels or as anyone.
 
 **Admin → Connector apps → Apps to set up → Slack app** has a link that opens Slack's "Create New App → From a manifest" with Kept's manifest already filled in (your redirect URL and the exact user scopes): pick the workspace, click **Create**, and paste the three credentials back into Kept. About two minutes. The generated manifest leaves out the Events API block, because Slack checks the request URL while it creates the app and Kept can only answer once the signing secret is saved; a later step adds it, with the URL and events to copy. The manual steps, for reference:
 
@@ -58,7 +58,7 @@ Each person connects their own Slack (read-only user token). Kept picks up DMs a
 
 ## What Kept reads
 
-Messages that mention you and direct messages to you, whether a thread you're in still waits for your reply, and the channel, sender and time of each. It stores the link back, the sender, the time and a line of up to 280 characters. When you open a task that came from Slack, the message and its reply count are shown to you only, and not stored. It doesn't read channels you're not in, and never posts, reacts or changes anything.
+Messages that mention you and direct messages to you, whether a thread you're in still waits for your reply, whether you've read a waiting DM, and the channel, sender and time of each. It stores the link back, the sender, the time and a line of up to 280 characters. When you open a task that came from Slack, the message and its reply count are shown to you only, and not stored. It doesn't read channels you're not in, and never posts, reacts or changes anything.
 
 ## Rate-limit caveat
 

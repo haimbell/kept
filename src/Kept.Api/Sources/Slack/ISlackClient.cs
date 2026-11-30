@@ -28,6 +28,12 @@ public interface ISlackClient
     /// <summary>conversations.history after <paramref name="oldest"/> (exclusive), newest first (one page).</summary>
     Task<SlackPage<SlackMessage>> HistoryAsync(SlackCall call, string channel, string? oldest, string? cursor, CancellationToken ct);
 
+    /// <summary>conversations.history: the last <paramref name="limit"/> messages before <paramref name="latest"/> (exclusive), newest first.</summary>
+    Task<IReadOnlyList<SlackMessage>> BeforeAsync(SlackCall call, string channel, string latest, int limit, CancellationToken ct);
+
+    /// <summary>conversations.info: the ts of the last message the person read in the conversation, if Slack says.</summary>
+    Task<string?> LastReadAsync(SlackCall call, string channel, CancellationToken ct);
+
     /// <summary>conversations.replies of a thread after <paramref name="oldest"/> (the parent is included by Slack).</summary>
     Task<SlackPage<SlackMessage>> RepliesAsync(SlackCall call, string channel, string threadTs, string? oldest, string? cursor, CancellationToken ct);
 

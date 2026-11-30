@@ -170,6 +170,21 @@ export interface TwentyInput {
   tasks?: boolean
 }
 
+/** The admin's Slack settings, org-wide: ignored channels, bots, reminders, and how long a DM or mention waits before it counts. */
+export interface SlackSettings {
+  ignoredChannels: string[]
+  countBots: boolean
+  reminders: boolean
+  unreadWaitMinutes: number
+  readWaitMinutes: number
+}
+
+export const slackApi = {
+  /** settings is null for anyone but an admin. */
+  info: () => request<{ configured: boolean; settings: SlackSettings | null }>('GET', '/api/connections/slack'),
+  save: (settings: SlackSettings) => request<SlackSettings>('PUT', '/api/connections/slack/settings', settings),
+}
+
 export const sourcesApi = {
   providers: () => request<ProvidersResponse>('GET', '/api/sources/providers'),
   connections: () => request<ConnectionsResponse>('GET', '/api/connections'),

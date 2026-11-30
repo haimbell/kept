@@ -24,7 +24,14 @@
     "ignoredChannelsHint": "Mentions here never become work, e.g. #random. One per line.",
     "countBots": "Count messages from bots and integrations",
     "reminders": "Turn people's Slack reminders into work",
-    "saved": "Slack settings saved"
+    "saved": "Slack settings saved",
+    "waits": "When something counts as waiting on someone",
+    "unreadWait": "Unread messages wait (minutes)",
+    "unreadWaitHint": "A DM or mention the person hasn't opened yet. They may just not be in Slack; most get answered without Kept.",
+    "readWait": "Read messages wait (minutes)",
+    "readWaitHint": "Once they've read it. Covers a live conversation. 0 counts it right away.",
+    "save": "Save",
+    "failed": "Saving didn't work. Try again."
   },
   "kinds": {
     "dm": "DM awaiting your reply",

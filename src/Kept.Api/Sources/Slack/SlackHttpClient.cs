@@ -89,6 +89,24 @@ public sealed class SlackHttpClient(HttpClient http, IOptions<SlackOptions> opti
         return new([.. Array(doc.RootElement, "messages").Select(Message)], NextCursor(doc.RootElement));
     }
 
+    public async Task<IReadOnlyList<SlackMessage>> BeforeAsync(SlackCall call, string channel, string latest, int limit, CancellationToken ct)
+    {
+        using var doc = await GetAsync(call, "conversations.history", new()
+        {
+            ["channel"] = channel,
+            ["latest"] = latest,
+            ["inclusive"] = "false",
+            ["limit"] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        }, ct);
+        return [.. Array(doc.RootElement, "messages").Select(Message)];
+    }
+
+    public async Task<string?> LastReadAsync(SlackCall call, string channel, CancellationToken ct)
+    {
+        using var doc = await GetAsync(call, "conversations.info", new() { ["channel"] = channel }, ct);
+        return doc.RootElement.TryGetProperty("channel", out var c) && c.TryGetProperty("last_read", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
+    }
+
     public async Task<SlackPage<SlackMessage>> RepliesAsync(SlackCall call, string channel, string threadTs, string? oldest, string? cursor, CancellationToken ct)
     {
         using var doc = await GetAsync(call, "conversations.replies", new() { ["channel"] = channel, ["ts"] = threadTs, ["oldest"] = oldest, ["limit"] = "100", ["cursor"] = cursor }, ct);

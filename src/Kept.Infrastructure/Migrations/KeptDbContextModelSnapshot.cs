@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261130154954_WeekStartsOn";
+    public override string LastMigrationId => "20261130174757_SlackDmWaits";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1526,9 +1526,17 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("ignored_channels")
                     .HasDefaultValueSql("'{}'");
 
+                b.Property<int>("ReadWaitMinutes")
+                    .HasColumnType("integer")
+                    .HasColumnName("read_wait_minutes");
+
                 b.Property<bool>("Reminders")
                     .HasColumnType("boolean")
                     .HasColumnName("reminders");
+
+                b.Property<int>("UnreadWaitMinutes")
+                    .HasColumnType("integer")
+                    .HasColumnName("unread_wait_minutes");
 
                 b.Property<DateTimeOffset>("UpdatedAt")
                     .HasColumnType("timestamp with time zone")
