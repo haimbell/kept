@@ -74,5 +74,14 @@
       "title": "Slack can’t reach Kept for the buttons.",
       "text": "Answer buttons need Kept on a public https address, and it is at {url}. Until it is, Slack DMs come with a link to answer in Kept."
     }
+  },
+  "ownLevel": {
+    "title": "Reminders for work you're given",
+    "lead": "When someone gives you a task, Kept reminds you, gently and in one bundle, until you reply. Only in working hours, never on leave.",
+    "atBlockEnd": "Also when one of your blocks ends",
+    "notAtBlockEnd": "Not when your blocks end",
+    "bySlack": "Also by Slack DM",
+    "notBySlack": "Not by Slack",
+    "setBy": "Set by your manager."
   }
 }

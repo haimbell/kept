@@ -5,7 +5,7 @@ namespace Kept.Core.Notifications;
 /// <summary>
 /// How persistently Kept reminds someone about tasks waiting for their reply. Kept ships Gentle, Firm and Relentless;
 /// an admin may add, edit and delete levels and picks the org's default; a manager sets a person's level
-/// (<see cref="ReminderAssignment"/>). The person never sees which level they are on.
+/// (<see cref="ReminderAssignment"/>). The person sees their own level, read-only, in My settings → Notifications.
 /// </summary>
 public sealed class ReminderLevel : IOrgScoped
 {

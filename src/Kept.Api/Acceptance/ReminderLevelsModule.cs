@@ -24,7 +24,8 @@ public sealed record PersonReminderLevelRequest(Guid? LevelId);
 /// Reminder levels: how persistently Kept reminds people about tasks waiting for their reply. Managers and admins
 /// read them (GET /api/reminder-levels); admins add, edit and delete them and pick the org's default (Admin settings);
 /// a manager sets the level of someone on their team (GET/PUT /api/people/{id}/reminder-level), an admin anyone's.
-/// Nobody sees their own level: this is between them and their manager's settings, not a threat on their screen.
+/// A person sees their own level read-only in My settings → Notifications (GET /api/notifications), never what their
+/// manager tracks on Team.
 /// </summary>
 public sealed class ReminderLevelsModule : IEndpointModule
 {
