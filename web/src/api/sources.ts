@@ -104,6 +104,8 @@ export interface Connection {
     tierField: string | null
     tierMap: Record<string, string> | null
     detectedTierField: string | null
+    /** Companies and people Twenty added from its email and calendar sync count as clients. */
+    includeAutoCreated: boolean
     tasks: TwentyTasks
   } | null
   /** A Google account's name ("Work", "Personal"); null for other connections. */
@@ -162,6 +164,8 @@ export interface TwentyInput {
   /** Empty: Kept finds it, and a CRM without one is fine. */
   tierField?: string | null
   tierMap?: Record<string, string> | null
+  /** Off: what Twenty added from email and calendar counts only once marked (an owner, a tier). Left out keeps what was set. */
+  includeAutoCreated?: boolean
   /** Tasks on or off; left out keeps what was set (on for a new connection). */
   tasks?: boolean
 }

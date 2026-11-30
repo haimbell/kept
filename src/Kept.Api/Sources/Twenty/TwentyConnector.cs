@@ -7,6 +7,8 @@ namespace Kept.Api.Sources.Twenty;
 /// Twenty CRM, org-level and read-only: companies (domain, account owner, tier field) and people (emails, company,
 /// tier field). A person without a tier of their own takes their company's. With no tier field chosen, the sync looks
 /// for one that is likely ("tier", "clientTier", "segment"…); with none found, clients come through untiered.
+/// Records Twenty's own email and calendar sync added are marked, unless the admin counts them
+/// (<see cref="TwentySettings.IncludeAutoCreated"/>).
 /// </summary>
 public sealed class TwentyConnector(ITwentyClient twenty) : IClientDirectory
 {
@@ -16,6 +18,9 @@ public sealed class TwentyConnector(ITwentyClient twenty) : IClientDirectory
     /// <summary>Field names that usually hold a client's tier, best first, matched in any case.</summary>
     private static readonly string[] LikelyTierFields =
         ["tier", "clientTier", "customerTier", "accountTier", "tierLevel", "segment", "clientSegment", "customerSegment", "accountSegment", "accountType", "customerType", "plan"];
+
+    /// <summary>createdBy.source for records Twenty's email and calendar sync added on its own.</summary>
+    private static readonly HashSet<string> AutoSources = new(["EMAIL", "CALENDAR"], StringComparer.OrdinalIgnoreCase);
 
     public string Provider => Providers.Twenty;
 
@@ -47,7 +52,8 @@ public sealed class TwentyConnector(ITwentyClient twenty) : IClientDirectory
                 [],
                 null,
                 Tier(company, field, settings.TierMap),
-                Str(company, "accountOwnerId")));
+                Str(company, "accountOwnerId"),
+                !settings.IncludeAutoCreated && AutoCreated(company)));
         }
 
         foreach (var person in people)
@@ -65,7 +71,8 @@ public sealed class TwentyConnector(ITwentyClient twenty) : IClientDirectory
             var name = person.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.Object
                 ? $"{Str(n, "firstName")} {Str(n, "lastName")}".Trim()
                 : Str(person, "name") ?? "";
-            clients.Add(new CrmClient(CrmRecordKind.Person, Str(person, "id")!, name, null, emails, Str(person, "companyId"), Tier(person, field, settings.TierMap), Str(person, "accountOwnerId")));
+            clients.Add(new CrmClient(CrmRecordKind.Person, Str(person, "id")!, name, null, emails, Str(person, "companyId"), Tier(person, field, settings.TierMap), Str(person, "accountOwnerId"),
+                !settings.IncludeAutoCreated && AutoCreated(person)));
         }
 
         var owners = (await AllAsync(settings, "workspaceMembers", ct))
@@ -175,6 +182,10 @@ public sealed class TwentyConnector(ITwentyClient twenty) : IClientDirectory
         host = host.ToLowerInvariant();
         return host.StartsWith("www.", StringComparison.Ordinal) ? host[4..] : host;
     }
+
+    /// <summary>Twenty's email or calendar sync added the record, not a person, an import or the API.</summary>
+    private static bool AutoCreated(JsonElement record) =>
+        record.TryGetProperty("createdBy", out var by) && by.ValueKind == JsonValueKind.Object && Str(by, "source") is { } source && AutoSources.Contains(source);
 
     private static string? Str(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 }

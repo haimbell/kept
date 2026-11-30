@@ -34,3 +34,21 @@ describe('Twenty form: the link address', () => {
     expect(textOf(m.find('label')[1]!)).toContain('Use the address people open Twenty at.')
   })
 })
+
+describe('Twenty form: what counts as a client', () => {
+  it('leaves out what Twenty added from email and calendar unless the admin ticks the box, and saves the choice', async () => {
+    const input = reactive<TwentyInput>({ baseUrl: 'https://api.twenty.com', apiKey: 'k', includeAutoCreated: false })
+    const saved: TwentyInput[] = []
+    const m = await mount(TwentyForm, { modelValue: input, onSave: () => saved.push({ ...input }) })
+
+    const box = m.find('input').find((i) => i.attrs['data-testid'] === 'twenty-auto-created')!
+    expect(box.attrs.type).toBe('checkbox')
+    expect(m.find('label').map(textOf).join(' ')).toContain('Count companies Twenty added from email and calendar as clients')
+    expect(textOf(m.find('form')[0]!)).toContain('Contacts at a client company always count.')
+
+    ;(box as unknown as { checked: boolean }).checked = true
+    box.on.change!({ target: box })
+    m.find('form')[0]!.on.submit!({ preventDefault() {} })
+    expect(saved).toEqual([expect.objectContaining({ includeAutoCreated: true })])
+  })
+})

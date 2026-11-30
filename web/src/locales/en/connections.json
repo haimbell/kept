@@ -55,6 +55,8 @@
   "twentyTierField": "Tier field (optional)",
   "twentyTierAuto": "Find it automatically",
   "twentyTierHint": "Leave it empty and Kept looks for a field like tier or segment. A CRM without one is fine: every client then counts the same until you mark some as Key in Clients.",
+  "twentyAutoCreated": "Count companies Twenty added from email and calendar as clients",
+  "twentyAutoCreatedHint": "Twenty adds a company and a contact for everyone your team emails or meets: vendors, events, cold outreach. Off: those count as clients only once they have an account owner or a tier in Twenty, or a domain rule in Clients. Contacts at a client company always count.",
   "tasksOff": "Tasks: off. Twenty tasks don't become work in Kept.",
   "tasksPending": "Tasks: on · read on the next sync",
   "tasksFound": "Tasks: on · {open} open tasks found, {assigned} assigned to people in Kept",

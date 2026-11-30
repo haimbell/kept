@@ -103,4 +103,64 @@ public sealed class TwentyTests(KeptApiFactory factory) : IClassFixture<KeptApiF
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/connections/{connectionId}", Ct)).StatusCode);
         Assert.Equal(0, await _host.AsOrgAsync(async (_, db) => await db.CrmRecords.CountAsync(Ct)));
     }
+
+    [Fact]
+    public async Task Records_twenty_added_from_email_and_calendar_are_not_clients_until_something_marks_them()
+    {
+        var admin = await _host.AdminAsync();
+        await _host.AsOrgAsync((_, db) =>
+        {
+            // Picked as Key in Kept, though Twenty added it from a calendar.
+            db.ClientTierAssignments.Add(new ClientTierAssignment { CompanyExternalId = "a-picked", Tier = "Key account" });
+            return Task.CompletedTask;
+        });
+
+        const string email = "\"createdBy\":{\"source\":\"EMAIL\",\"name\":\"Brendon\"}";
+        const string calendar = "\"createdBy\":{\"source\":\"CALENDAR\"}";
+        _host.Twenty.Records["companies"] =
+        [
+            $$"""{"id":"a-vendor","name":"Next","domainName":{"primaryLinkUrl":"next.example"},{{email}}}""",
+            $$"""{"id":"a-owned","name":"Owned","domainName":{"primaryLinkUrl":"owned.example"},"accountOwnerId":"m-x",{{email}}}""",
+            $$"""{"id":"a-picked","name":"Picked","domainName":{"primaryLinkUrl":"picked.example"},{{calendar}}}""",
+            """{"id":"a-api","name":"Imported","domainName":{"primaryLinkUrl":"imported.example"},"createdBy":{"source":"API"}}""",
+        ];
+        _host.Twenty.Records["people"] =
+        [
+            $$"""{"id":"q-vendor","name":{"firstName":"Mathea"},"emails":{"primaryEmail":"mathea@next.example"},"companyId":"a-vendor",{{email}}}""",
+            $$"""{"id":"q-owned","name":{"firstName":"Olga"},"emails":{"primaryEmail":"olga@gmail.com"},"companyId":"a-owned",{{email}}}""",
+            $$"""{"id":"q-alone","name":{"firstName":"Sam"},"emails":{"primaryEmail":"sam@cold.example"},{{calendar}}}""",
+        ];
+        _host.Twenty.Records["workspaceMembers"] = [];
+
+        async Task<Dictionary<string, bool>> SyncAsync(bool? includeAutoCreated, bool expected)
+        {
+            var saved = await admin.PutAsJsonAsync("/api/connections/twenty", new { baseUrl = "https://crm.auto.example", apiKey = "k", includeAutoCreated }, Ct);
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+            var body = await SourcesHost.Json(saved);
+            Assert.Equal(expected, body.GetProperty("twenty").GetProperty("includeAutoCreated").GetBoolean());
+            Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/connections/{body.GetProperty("id").GetGuid()}/sync", null, Ct)).StatusCode);
+            return await _host.AsOrgAsync(async (sp, _) =>
+            {
+                var resolver = sp.GetRequiredService<ClientResolver>();
+                await resolver.LoadAsync(Ct);
+                return new[] { "mathea@next.example", "someone@owned.example", "olga@gmail.com", "x@picked.example", "x@imported.example", "sam@cold.example" }
+                    .ToDictionary(e => e, e => resolver.Resolve(e).IsClient);
+            });
+        }
+
+        var byDefault = await SyncAsync(null, false);
+        Assert.False(byDefault["mathea@next.example"]);
+        Assert.False(byDefault["sam@cold.example"]);
+        // An account owner, a tier picked in Kept or anything not added by the sync makes a client; a person follows their company.
+        Assert.True(byDefault["someone@owned.example"]);
+        Assert.True(byDefault["olga@gmail.com"]);
+        Assert.True(byDefault["x@picked.example"]);
+        Assert.True(byDefault["x@imported.example"]);
+
+        var included = await SyncAsync(true, true);
+        Assert.All(included, e => Assert.True(e.Value, e.Key));
+
+        // Saving again without the setting keeps it.
+        Assert.True((await SyncAsync(null, true))["mathea@next.example"]);
+    }
 }
