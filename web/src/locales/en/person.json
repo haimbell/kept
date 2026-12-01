@@ -36,7 +36,6 @@
     "legendOff": "Off",
     "footer": "Their tasks show by name, whatever they came from; click one to change its priority. Meetings and private work show as busy. Constants appear the way {name} chose: named, unnamed, or as plain busy time, and never at a time of day. Known constants hold {room} this week.",
     "dayLoad": "{percent}",
-    "jump": "Go to the week of a date",
     "legendTask": "Their tasks",
     "legendFromYou": "Work you gave"
   },
@@ -109,7 +108,6 @@
     "due": "Due",
     "effort": "Effort",
     "source": "From",
-    "tags": "Tags",
-    "pickDate": "{current}: pick another date"
+    "tags": "Tags"
   }
 }

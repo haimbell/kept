@@ -21,6 +21,8 @@ const sizes = {
 
 /** Each page: its path and, optionally, what to do there before the shot (named so its picture is separate). */
 const pages = [
+  { name: 'today', path: '/today' },
+  { name: 'today-week', path: '/today?view=week' },
   { name: 'person', path: `/team/${brendon}` },
   { name: 'person-day', path: `/team/${brendon}?view=day` },
   { name: 'person-task', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: 'Find more SMS deals' }).first().click() },

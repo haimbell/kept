@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { directionOf } from '../../i18n'
 import { memberApi, type TaskPanel as Panel } from '../../api/member'
 import DayCalendar from '../DayCalendar.vue'
+import DateHeading from '../DateHeading.vue'
 import Icon from '../Icon.vue'
 import AddTask from '../member/AddTask.vue'
 import DayAgenda from '../member/DayAgenda.vue'
@@ -176,7 +177,7 @@ function readAloud() {
 
 <template>
   <div class="top today-top">
-    <h1 class="h1">{{ isToday ? t('today.heading', { date: formatDay(date, locale) }) : formatDay(date, locale) }}</h1>
+    <DateHeading class="h1" :text="isToday ? t('today.heading', { date: formatDay(date, locale) }) : formatDay(date, locale)" :value="date" @pick="(d) => router.replace({ query: { ...route.query, date: d } })" />
     <div class="chips day-nav">
       <RouterLink class="btn sm" :to="{ query: { date: addDays(date, -1) } }" :aria-label="t('today.previousDay')">{{ rtl ? '›' : '‹' }}</RouterLink>
       <RouterLink class="btn sm" :to="{ query: { date: addDays(date, 1) } }" :aria-label="t('today.nextDay')">{{ rtl ? '‹' : '›' }}</RouterLink>

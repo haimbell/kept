@@ -6,6 +6,7 @@ import { directionOf } from '../../i18n'
 import { memberApi } from '../../api/member'
 import { planApi, type DayView, type WeekView } from '../../api/plan'
 import DayCalendar from '../DayCalendar.vue'
+import DateHeading from '../DateHeading.vue'
 import AllDayEvents from './AllDayEvents.vue'
 import PlanToast from './PlanToast.vue'
 import RoutineForm from '../routines/RoutineForm.vue'
@@ -171,7 +172,7 @@ const budgets = computed(() => {
 
 <template>
   <div class="top">
-    <h1 class="h1">{{ heading }}</h1>
+    <DateHeading class="h1" :text="heading" :value="week?.start ?? start" @pick="(d) => router.replace({ query: { ...route.query, view: 'week', start: d } })" />
     <div class="chips">
       <RouterLink class="btn sm" :to="{ query: { view: 'week', start: addDays(week?.start ?? start, -7) } }" :aria-label="t('week.previous')">{{ rtl ? '›' : '‹' }}</RouterLink>
       <RouterLink class="btn sm" :to="{ query: { view: 'week', start: addDays(week?.start ?? start, 7) } }" :aria-label="t('week.next')">{{ rtl ? '‹' : '›' }}</RouterLink>

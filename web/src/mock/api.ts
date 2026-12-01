@@ -35,11 +35,27 @@ const notifications = (): NotificationsInfo => ({
 })
 const P = `/api/people/${BRENDON}`
 
+/** Dana's own Today and Week: the same sample week, as her own plan (titles, chips, all of it). */
+const ownWeek = person.personPlan.week
+const ownDay = (date: string | null) => {
+  const day = ownWeek.days.find((d) => d.date === (date ?? MOCK_NOW.slice(0, 10))) ?? ownWeek.days[1]!
+  return { ...day, report: ownWeek.report }
+}
+
 const routes: Route[] = [
   ['GET', /^\/api\/setup$/, () => ok({ needsSetup: false })],
   ['GET', /^\/api\/me$/, () => ok(me)],
   ['GET', /^\/api\/auth\/providers$/, () => ok({ oidc: null })],
   ['GET', /^\/api\/notifications$/, () => ok(notifications())],
+  ['GET', /^\/api\/day$/, (_, q) => ok(ownDay(q.get('date')))],
+  ['GET', /^\/api\/week$/, () => ok(ownWeek)],
+  ['GET', /^\/api\/attention$/, () => ok({ unassigned: [], toAccept: [], missed: [], team: [], handledToday: [], routines: [] })],
+  ['GET', /^\/api\/incoming$/, () => ok({ items: [], page: 1, pageSize: 20, hasMore: false })],
+  ['GET', /^\/api\/morning$/, () => ({ status: 204 })],
+  ['GET', /^\/api\/sources\/status$/, () => ok({ sources: [], team: [] })],
+  ['GET', /^\/api\/commitments\/summary$/, () => ok({ kept: 3, due: 5, pastWindowTaskIds: person.personPlan.pastWindow })],
+  ['GET', /^\/api\/routines$/, () => ok([])],
+  ['GET', /^\/api\/sources\/providers$/, () => ok({ providers: [] })],
   ['POST', /^\/api\/notifications\/devices$/, (_, __, body) => {
     const input = body as { endpoint: string; label: string }
     const found = devices.find((d) => d.endpoint === input.endpoint) ?? device(input.endpoint, input.label)
