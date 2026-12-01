@@ -30,13 +30,15 @@
     "off": "Off",
     "constant": "Constant · {minutes}",
     "constantNamed": "{name} · {minutes}",
-    "legendAssigned": "Work you assigned",
     "legendBusy": "Busy",
     "legendConstant": "Known constant room",
     "legendFree": "Free",
     "legendOff": "Off",
-    "footer": "Work you assigned shows by name; the rest shows as busy. Constants appear the way {name} chose: named, unnamed, or as plain busy time, and never at a time of day. Known constants hold {room} this week.",
-    "dayLoad": "{percent}"
+    "footer": "Their tasks show by name, whatever they came from; click one to change its priority. Meetings and private work show as busy. Constants appear the way {name} chose: named, unnamed, or as plain busy time, and never at a time of day. Known constants hold {room} this week.",
+    "dayLoad": "{percent}",
+    "jump": "Go to the week of a date",
+    "legendTask": "Their tasks",
+    "legendFromYou": "Work you gave"
   },
   "moved": {
     "title": "Moved past the window",
@@ -72,7 +74,7 @@
   },
   "priority": {
     "title": "Priority",
-    "hint": "Work you gave {name}. Kept replans their week and tells them.",
+    "hint": "{name}'s work. Kept replans their week and tells them.",
     "open": "Change the priority of {title}",
     "horizon": "When it matters",
     "rank": "Rank",
@@ -80,7 +82,7 @@
     "save": "Save",
     "saved": "Saved. {name}'s week is replanned and they'll be told.",
     "failed": "Couldn't save it. Try again.",
-    "gone": "This task is done or no longer yours to change.",
+    "gone": "This task is done, private, or no longer theirs.",
     "close": "Close"
   }
 }

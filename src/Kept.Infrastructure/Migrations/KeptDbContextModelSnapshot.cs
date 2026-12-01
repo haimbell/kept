@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261130174757_SlackDmWaits";
+    public override string LastMigrationId => "20261201042024_LastActive";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -3909,6 +3909,10 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(8)
                     .HasColumnType("character varying(8)")
                     .HasColumnName("language");
+
+                b.Property<DateTimeOffset?>("LastActiveAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_active_at");
 
                 b.Property<bool>("LockoutEnabled")
                     .HasColumnType("boolean")

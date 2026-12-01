@@ -46,7 +46,7 @@ cd web && npm ci && npm run dev                # web on http://localhost:5173, p
 ## Ground rules
 
 - Connectors stay read-only: Kept never writes to the tools it reads.
-- Privacy is a feature: managers see who connected, never what Kept read; private items show as busy. Don't widen what is stored or shown without discussing it in an issue first.
+- Privacy is a feature: managers see who connected and their people's tasks by title (Kept is where work is prioritised, whatever it came from), never the messages, pages or meetings behind them; private items show as busy. Don't widen what is stored or shown without discussing it in an issue first.
 - AI stays optional: every feature must work without an AI provider.
 
 By contributing you agree that your contributions are licensed under the [MIT License](LICENSE).

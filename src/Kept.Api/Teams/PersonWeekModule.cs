@@ -12,10 +12,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Kept.Api.Teams;
 
 /// <summary>
-/// kind: assigned (work the viewer gave them, by name), busy (everything else: their own tasks, meetings, constants
-/// they chose to show as busy), off (leave and holidays, never the reason) or free.
+/// kind: task (their open work by name, whatever it came from; FromYou when the viewer gave it), busy (meetings, which
+/// hold other people's time, private work and constants they chose to show as busy), off (leave and holidays, never
+/// the reason) or free.
 /// </summary>
-public sealed record ManagerItemDto(string Kind, DateTimeOffset Start, DateTimeOffset End, string? Title, Guid? TaskId);
+public sealed record ManagerItemDto(string Kind, DateTimeOffset Start, DateTimeOffset End, string? Title, Guid? TaskId, bool FromYou = false);
 
 /// <summary>Room kept for a constant that day. No id and no time: only the name when its owner chose to show it, and how much room.</summary>
 public sealed record KnownRoomDto(string? Name, int Minutes, bool SetByManager);
@@ -32,7 +33,8 @@ public sealed record PersonWeekDto(PersonHeaderDto Person, DateOnly WeekStart, s
 
 /// <summary>
 /// GET /api/people/{id}/week?start=: one person's week as their manager sees it (Person screen). Built from the same
-/// plan as their own week, but never with the titles of their own work or calendar, and constants only as known room.
+/// plan as their own week: their tasks by name (Kept is where work is prioritised, whatever it came from), never their
+/// meetings or private work, and constants only as known room.
 /// </summary>
 public sealed class PersonWeekModule : IEndpointModule
 {
@@ -67,8 +69,8 @@ public sealed class PersonWeekModule : IEndpointModule
         }).RequireAuthorization();
 
     /// <summary>
-    /// The manager's day. Busy time is merged into plain stretches so nothing inside it (a constant shown as busy, the
-    /// edges of someone's own tasks) can be told apart. Room kept for named and unnamed constants is not placed in
+    /// The manager's day. Busy time is merged into plain stretches so nothing inside it (a constant shown as busy, a
+    /// meeting, private work) can be told apart. Room kept for named and unnamed constants is not placed in
     /// time at all: it stays inside free time and is listed as minutes.
     /// </summary>
     internal static ManagerDayDto Day(PlanOutcome outcome, PlanDay day, Guid viewerId, Core.Load.DayLoad load)
@@ -78,7 +80,7 @@ public sealed class PersonWeekModule : IEndpointModule
         List<Interval> Clip(IEnumerable<Interval> spans) => IntervalMath.Intersect(spans, [bounds]);
 
         var assigned = plan.Blocks
-            .Where(b => b.TaskId is { } t && inputs.Tasks.TryGetValue(t, out var task) && task.CreatedById == viewerId && task.OwnerId != viewerId && b.At.Overlaps(bounds))
+            .Where(b => b.TaskId is { } t && inputs.Tasks.TryGetValue(t, out var task) && task.OwnerId != viewerId && !task.Private && b.At.Overlaps(bounds))
             .Select(b => (At: b.At.Intersect(bounds)!.Value, Task: inputs.Tasks[b.TaskId!.Value]))
             .ToList();
         var off = Clip(inputs.Events.Where(e => e.Kind.IsOff()).Select(e => new Interval(e.Start, e.End)));
@@ -90,7 +92,7 @@ public sealed class PersonWeekModule : IEndpointModule
         var working = Clip(inputs.Working);
         var free = IntervalMath.Subtract(working, busy.Concat(assigned.Select(a => a.At)).Concat(off)).Where(f => f.Minutes >= 15);
 
-        var items = assigned.Select(a => new ManagerItemDto("assigned", a.At.Start, a.At.End, a.Task.Title, a.Task.Id))
+        var items = assigned.Select(a => new ManagerItemDto("task", a.At.Start, a.At.End, a.Task.Title, a.Task.Id, a.Task.CreatedById == viewerId))
             .Concat(busy.Select(b => new ManagerItemDto("busy", b.Start, b.End, null, null)))
             .Concat(off.Select(o => new ManagerItemDto("off", o.Start, o.End, null, null)))
             .Concat(free.Select(f => new ManagerItemDto("free", f.Start, f.End, null, null)))

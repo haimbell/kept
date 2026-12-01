@@ -14,9 +14,9 @@ public sealed record PriorityRequest(Horizon Horizon, int Rank);
 public sealed record PriorityDto(Guid TaskId, Horizon Horizon, int Rank);
 
 /// <summary>
-/// GET and PUT /api/people/{id}/tasks/{taskId}/priority: a manager changes when work they gave someone matters (horizon)
-/// and how it ranks within that (0–100), from the Person screen. Only work the viewer gave them, open and not private;
-/// the rest of their week stays busy and is theirs to order. The rank is pinned so Kept's own ranking keeps it, the
+/// GET and PUT /api/people/{id}/tasks/{taskId}/priority: a manager changes when someone's work matters (horizon) and how
+/// it ranks within that (0–100), from the Person screen. Any open task of theirs, from Kept or any source, except private
+/// work; meetings hold other people's time and aren't tasks. The rank is pinned so Kept's own ranking keeps it, the
 /// person's week is replanned, and a <see cref="PlanEventKind.Reprioritised"/> event tells them (Needs you push).
 /// </summary>
 public sealed class PersonPriorityModule : IEndpointModule
@@ -82,8 +82,8 @@ public sealed class PersonPriorityModule : IEndpointModule
     }
 
     /// <summary>
-    /// Open work the viewer gave this person, if the viewer manages them. Anything else is "not found", so the answer never
-    /// tells a manager whether someone's own or private task exists.
+    /// An open, non-private task of this person, if the viewer manages them. Anything else is "not found", so the answer
+    /// never tells a manager whether a private task exists.
     /// </summary>
     private static async Task<WorkItem?> GivenAsync(Actor me, KeptDbContext db, Guid personId, Guid taskId, CancellationToken ct)
     {
@@ -92,7 +92,6 @@ public sealed class PersonPriorityModule : IEndpointModule
             return null;
         }
 
-        return await db.WorkItems.SingleOrDefaultAsync(i => i.Id == taskId && i.OwnerId == personId && i.CreatedById == me.Id
-            && !i.Private && i.Status == WorkStatus.Open, ct);
+        return await db.WorkItems.SingleOrDefaultAsync(i => i.Id == taskId && i.OwnerId == personId && !i.Private && i.Status == WorkStatus.Open, ct);
     }
 }

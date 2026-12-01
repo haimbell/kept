@@ -1,5 +1,6 @@
 import { query, request } from './http'
 import type { Span } from './plan'
+import type { Localized } from './sources'
 
 /** The manager screens: teams, people, capacity targets, team load, a person's week and history, unassigned missions. */
 
@@ -137,11 +138,12 @@ export interface Priority {
   rank: number
 }
 
-/** assigned: work you gave them (named); busy: everything else; off: leave; free. Constants are never placed in time. */
+/** task: their work by name (fromYou when you gave it); busy: meetings, private work, constants shown as busy; off: leave; free. Constants are never placed in time. */
 export interface ManagerItem extends Span {
-  kind: 'assigned' | 'busy' | 'off' | 'free'
+  kind: 'task' | 'busy' | 'off' | 'free'
   title: string | null
   taskId: string | null
+  fromYou: boolean
 }
 
 export interface KnownRoom {
@@ -169,6 +171,31 @@ export interface PersonWeek {
   days: ManagerDay[]
   knownRoomMinutes: number
   load: LoadSummary
+}
+
+/**
+ * An app they connected: a source Kept reads for them, or a chatbot that reaches Kept for them. A source's health: ok,
+ * waiting (no sync yet), failing (its last sync failed) or reconnect (its sign-in ended). lastSyncAt is a chatbot's last call.
+ */
+export interface PersonApp {
+  kind: 'source' | 'chatbot'
+  provider: string
+  name: Localized
+  icon: string
+  connectedAt: string
+  lastSyncAt: string | null
+  health: 'ok' | 'waiting' | 'failing' | 'reconnect' | null
+  sample: boolean
+}
+
+/** An admin's look at someone today: their day (same privacy as the week), their apps and when they were last active. */
+export interface PersonToday {
+  id: string
+  name: string
+  timeZone: string
+  lastActiveAt: string | null
+  apps: PersonApp[]
+  day: ManagerDay
 }
 
 export type CommitmentState = 'open' | 'kept' | 'missed' | 'renegotiated'
@@ -243,6 +270,8 @@ export const teamApi = {
   priority: (userId: string, taskId: string) => request<Priority>('GET', `/api/people/${userId}/tasks/${taskId}/priority`),
   setPriority: (userId: string, taskId: string, body: { horizon: Horizon; rank: number }) =>
     request<Priority>('PUT', `/api/people/${userId}/tasks/${taskId}/priority`, body),
+  /** Admins only. */
+  today: (userId: string) => request<PersonToday>('GET', `/api/people/${userId}/today`),
   history: (userId: string, weeks?: number) => request<PersonHistory>('GET', `/api/people/${userId}/history${query({ weeks })}`),
 
   targets: () => request<Targets>('GET', '/api/targets'),

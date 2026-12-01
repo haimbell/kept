@@ -109,7 +109,7 @@ public sealed class ManagerTests(KeptApiFactory factory) : IClassFixture<KeptApi
     }
 
     [Fact]
-    public async Task A_manager_never_sees_a_constant_s_name_or_time_nor_the_titles_of_someone_s_own_work()
+    public async Task A_manager_sees_someone_s_tasks_by_name_but_never_a_constant_meeting_or_private_work()
     {
         factory.Clock.Set(NineLocal);
         var dana = await factory.ManagerAsync();
@@ -124,9 +124,11 @@ public sealed class ManagerTests(KeptApiFactory factory) : IClassFixture<KeptApi
             (therapyId, gymId) = (therapy.Id, gym.Id);
             db.CalendarEvents.Add(new CalendarEvent { OrgId = org, UserId = maya.Id, Title = "Doctor appointment", Start = Local("10:00"), End = Local("11:00") });
             db.CalendarEvents.Add(new CalendarEvent { OrgId = org, UserId = maya.Id, Title = "Fertility clinic", Start = Local("00:00", 1), End = Local("00:00", 2), AllDay = true, Kind = CalendarEventKind.Leave });
+            // From her personal account: hers alone.
+            db.WorkItems.Add(new WorkItem { OrgId = org, OwnerId = maya.Id, CreatedById = maya.Id, Title = "Secret side project", EffortSeconds = 3600, Private = true });
             return Task.CompletedTask;
         });
-        (await maya.Client.PostAsJsonAsync("/api/tasks", new { title = "Secret side project", effortSeconds = 3600 }, Ct)).EnsureSuccessStatusCode();
+        (await maya.Client.PostAsJsonAsync("/api/tasks", new { title = "Call Lumen to set a meeting", effortSeconds = 1800 }, Ct)).EnsureSuccessStatusCode();
         (await dana.PostAsJsonAsync("/api/tasks", new { title = "Renewal plan · Ostra", ownerId = maya.Id, effortSeconds = 3600 }, Ct)).EnsureSuccessStatusCode();
         var team = (await dana.GetFromJsonAsync<JsonElement>("/api/teams", Ct)).EnumerateArray().Single(t => t.GetProperty("name").GetString() == "Sales private").GetProperty("id").GetGuid();
 
@@ -156,9 +158,12 @@ public sealed class ManagerTests(KeptApiFactory factory) : IClassFixture<KeptApi
             && i.GetProperty("start").GetDateTimeOffset() < therapy.End && i.GetProperty("end").GetDateTimeOffset() > therapy.Start);
         Assert.Contains(items, i => i.GetProperty("kind").GetString() == "free"
             && i.GetProperty("start").GetDateTimeOffset() <= therapy.Start && i.GetProperty("end").GetDateTimeOffset() >= therapy.End);
-        // Work the manager gave is by name; everything else is plain busy.
-        Assert.Contains(items, i => i.GetProperty("kind").GetString() == "assigned" && i.GetProperty("title").GetString() == "Renewal plan · Ostra");
-        Assert.All(items.Where(i => i.GetProperty("kind").GetString() != "assigned"), i => Assert.Equal(JsonValueKind.Null, i.GetProperty("title").ValueKind));
+        // Her tasks are by name, marked when the manager gave them; meetings, private work and the rest are plain busy.
+        var tasks = JsonDocument.Parse(week).RootElement.GetProperty("days").EnumerateArray().SelectMany(d => d.GetProperty("items").EnumerateArray())
+            .Where(i => i.GetProperty("kind").GetString() == "task").ToList();
+        Assert.Contains(tasks, i => i.GetProperty("title").GetString() == "Renewal plan · Ostra" && i.GetProperty("fromYou").GetBoolean());
+        Assert.Contains(tasks, i => i.GetProperty("title").GetString() == "Call Lumen to set a meeting" && !i.GetProperty("fromYou").GetBoolean());
+        Assert.All(items.Where(i => i.GetProperty("kind").GetString() != "task"), i => Assert.Equal(JsonValueKind.Null, i.GetProperty("title").ValueKind));
         // Leave shows as off, without its reason.
         var friday = JsonDocument.Parse(week).RootElement.GetProperty("days").EnumerateArray().Single(d => d.GetProperty("date").GetString() == "2026-12-04");
         Assert.Contains(friday.GetProperty("items").EnumerateArray(), i => i.GetProperty("kind").GetString() == "off");
@@ -288,7 +293,7 @@ public sealed class ManagerTests(KeptApiFactory factory) : IClassFixture<KeptApi
     }
 
     [Fact]
-    public async Task A_manager_changes_the_priority_of_work_they_gave_and_nothing_else()
+    public async Task A_manager_changes_the_priority_of_someone_s_work_but_never_their_private_work()
     {
         factory.Clock.Set(NineLocal);
         var dana = await factory.ManagerAsync();
@@ -314,13 +319,24 @@ public sealed class ManagerTests(KeptApiFactory factory) : IClassFixture<KeptApi
             Assert.Equal(["horizon", "rank"], e.Changed);
         });
 
-        // Their own work, someone else's, and anything for a person you don't manage is "not found"; a member can't at all.
-        Assert.Equal(HttpStatusCode.NotFound, (await oren.Client.PutAsJsonAsync(Path(own), new { horizon = "today", rank = 90 }, Ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await oren.Client.GetAsync(Path(own), Ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await oren.Client.PutAsJsonAsync(Path(fromDana), new { horizon = "today", rank = 90 }, Ct)).StatusCode);
+        // Her own work and work someone else gave her too: Kept is where her work is prioritised.
+        Assert.Equal(HttpStatusCode.OK, (await oren.Client.PutAsJsonAsync(Path(own), new { horizon = "whenThereIsRoom", rank = 10 }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await oren.Client.PutAsJsonAsync(Path(fromDana), new { horizon = "today", rank = 90 }, Ct)).StatusCode);
+
+        // Private work, and anything for a person you don't manage, is "not found"; a member can't at all.
+        Guid secret = Guid.Empty;
+        await factory.AsOrgAsync((db, org) =>
+        {
+            var item = new WorkItem { OrgId = org, OwnerId = maya.Id, CreatedById = maya.Id, Title = "Personal errand", EffortSeconds = 600, Private = true };
+            db.WorkItems.Add(item);
+            secret = item.Id;
+            return Task.CompletedTask;
+        });
+        Assert.Equal(HttpStatusCode.NotFound, (await oren.Client.GetAsync(Path(secret), Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await oren.Client.PutAsJsonAsync(Path(secret), new { horizon = "today", rank = 90 }, Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await maya.Client.PutAsJsonAsync($"/api/people/{oren.Id}/tasks/{given}/priority", new { horizon = "today", rank = 1 }, Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await maya.Client.PutAsJsonAsync(Path(given), new { horizon = "today", rank = 1 }, Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await oren.Client.PutAsJsonAsync(Path(given), new { horizon = "today", rank = 101 }, Ct)).StatusCode);
-        await factory.AsOrgAsync(async (db, _) => Assert.Equal(WorkItem.DefaultRank, (await db.WorkItems.SingleAsync(i => i.Id == own, Ct)).Rank));
+        await factory.AsOrgAsync(async (db, _) => Assert.Equal(WorkItem.DefaultRank, (await db.WorkItems.SingleAsync(i => i.Id == secret, Ct)).Rank));
     }
 }

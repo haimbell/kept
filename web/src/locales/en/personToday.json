@@ -1,0 +1,25 @@
+{
+  "title": "Today",
+  "label": "{name} today",
+  "lastActive": "Last active: {when}",
+  "neverActive": "Not active in Kept yet",
+  "todayAt": "today {time}",
+  "yesterdayAt": "yesterday {time}",
+  "dateAt": "{date} {time}",
+  "apps": "Connected apps",
+  "noApps": "{name} hasn't connected any apps yet.",
+  "connectedSince": "Connected {date}",
+  "lastSync": "last sync {when}",
+  "neverSynced": "no sync yet",
+  "lastUsed": "last used {when}",
+  "notUsed": "not used yet",
+  "sample": "Sample",
+  "health": {
+    "ok": "Syncing",
+    "waiting": "Waiting for first sync",
+    "failing": "Sync failing",
+    "reconnect": "Needs sign-in again"
+  },
+  "hint": "Only whether and when they connected and synced, never what Kept read.",
+  "error": "Couldn't load their day."
+}

@@ -63,6 +63,6 @@ public enum PlanEventKind
     /// <summary>A task given to someone came back: they can't do it by then, and said why (their manager sees it).</summary>
     CantByThen = 18,
 
-    /// <summary>The manager who gave someone a task changed its horizon or rank; the person is told (Needs you push).</summary>
+    /// <summary>Their manager changed a task's horizon or rank; the person is told (Needs you push).</summary>
     Reprioritised = 19,
 }

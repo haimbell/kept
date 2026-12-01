@@ -5,8 +5,8 @@ import { ApiError } from '../../api/http'
 import { teamApi, type Horizon } from '../../api/team'
 
 /**
- * Person screen: the horizon and rank of one piece of work the manager gave this person (a named block on their week).
- * Saving pins the rank, replans their week and tells them; their own work stays busy and isn't theirs to change.
+ * Person screen: the horizon and rank of one of this person's tasks (a named block on their week), from Kept or any
+ * source. Saving pins the rank, replans their week and tells them.
  */
 const props = defineProps<{ userId: string; taskId: string; title: string; personName: string }>()
 const emit = defineEmits<{ saved: []; close: [] }>()
@@ -60,19 +60,21 @@ async function save() {
       <span class="t" dir="auto">{{ title }}</span>
       <button class="btn sm" type="button" :aria-label="t('person.priority.close')" @click="emit('close')">✕</button>
     </div>
-    <form v-if="loaded" class="form" @submit.prevent="save">
-      <label class="field">
-        {{ t('person.priority.horizon') }}
-        <select v-model="horizon">
-          <option v-for="h in horizons" :key="h" :value="h">{{ t(`add.horizons.${h}`) }}</option>
-        </select>
-      </label>
-      <label class="field">
-        {{ t('person.priority.rank') }}
-        <input v-model.number="rank" type="number" min="0" max="100" step="1" required />
-      </label>
-      <p class="s hint">{{ t('person.priority.rankHint') }}</p>
-      <button class="btn sm pri" type="submit" :disabled="busy || !valid">{{ t('person.priority.save') }}</button>
+    <form v-if="loaded" class="pf" @submit.prevent="save">
+      <div class="fields">
+        <label class="field grow">
+          {{ t('person.priority.horizon') }}
+          <select v-model="horizon">
+            <option v-for="h in horizons" :key="h" :value="h">{{ t(`add.horizons.${h}`) }}</option>
+          </select>
+        </label>
+        <label class="field">
+          {{ t('person.priority.rank') }}
+          <input v-model.number="rank" class="rank" type="number" min="0" max="100" step="1" required />
+        </label>
+      </div>
+      <p class="s note">{{ t('person.priority.rankHint') }}</p>
+      <div><button class="btn sm pri" type="submit" :disabled="busy || !valid">{{ t('person.priority.save') }}</button></div>
     </form>
     <p v-if="message" class="s" role="status">{{ message }}</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -80,12 +82,12 @@ async function save() {
 </template>
 
 <style scoped>
-.prio { display: flex; flex-direction: column; gap: 10px; }
-.head { display: flex; align-items: flex-start; gap: 8px; }
-.head .t { flex: 1 1 0; font-weight: 600; }
-.form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
-.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
-.field select, .field input { block-size: 32px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding-inline: 8px; font: inherit; font-size: 13px; background: var(--surface); }
-.field input { inline-size: 80px; }
-.hint { flex-basis: 100%; margin: 0; color: var(--faint); }
+.prio { display: flex; flex-direction: column; gap: 12px; }
+.head { display: flex; align-items: center; gap: 8px; }
+.head .t { flex: 1 1 0; min-inline-size: 0; }
+.pf { display: flex; flex-direction: column; gap: 8px; }
+.fields { display: flex; flex-wrap: wrap; gap: 12px; }
+.fields .grow { flex: 1 1 140px; }
+.rank { inline-size: 88px; }
+.note { margin: 0; color: var(--faint); }
 </style>
