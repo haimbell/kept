@@ -88,7 +88,7 @@ export function groupBlocks(items: CalendarItem[]): { items: CalendarItem[]; gro
     if (run.length >= GROUP_MIN || (run.length === 2 && run.some((i) => len(i) < TINY_MS))) {
       const key = `g:${run[0]!.start}`
       groups.set(key, run.map((i) => (i.source as { block: Block }).block))
-      out.push({ key, variant: 'deadline', start: run[0]!.start, end: run[run.length - 1]!.end, source: { type: 'free', span: { start: run[0]!.start, end: run[run.length - 1]!.end } } })
+      out.push({ key, variant: 'deadline', start: run[0]!.start, end: run[run.length - 1]!.end, source: { type: 'group', blocks: groups.get(key)! } })
     } else out.push(...run)
     run = []
   }

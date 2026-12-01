@@ -7,6 +7,7 @@ import { memberApi } from '../../api/member'
 import { planApi, type DayView, type WeekView } from '../../api/plan'
 import DayCalendar from '../DayCalendar.vue'
 import DateHeading from '../DateHeading.vue'
+import { blockGroupLabel, groupBlocks } from '../../lib/managerCalendar'
 import AllDayEvents from './AllDayEvents.vue'
 import PlanToast from './PlanToast.vue'
 import RoutineForm from '../routines/RoutineForm.vue'
@@ -96,7 +97,8 @@ function shift(d: DayView, instant: string) {
 const hourHeight = 48
 const hours = computed(() => Array.from({ length: range.value[1] - range.value[0] + 1 }, (_, i) => range.value[0] + i))
 
-const items = (d: DayView) => dayItems(d, { free: false })
+// Short tasks back to back are one "N tasks" block (as on Day); a click opens that day with them listed.
+const items = (d: DayView) => groupBlocks(dayItems(d, { free: false })).items
 
 const dayLabel = (date: string) => new Intl.DateTimeFormat(locale.value, { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
 const rangeLabel = computed(() => {
@@ -144,6 +146,7 @@ function itemTitle(item: CalendarItem) {
   if (s.type === 'event') return s.event.title
   if (s.type === 'block') return s.block.task?.title ?? s.block.recurring?.title ?? t('calendar.focus')
   if (s.type === 'constant') return s.constant.name ? t('calendar.constant', { name: s.constant.name }) : t('calendar.constantUnnamed')
+  if (s.type === 'group') return blockGroupLabel(s.blocks, (n) => t('person.group.count', { n }, n))
   return ''
 }
 

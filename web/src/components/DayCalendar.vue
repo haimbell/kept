@@ -173,6 +173,12 @@ function title(item: CalendarItem): string {
       return s.constant.name ? t('calendar.constant', { name: s.constant.name }) : t('calendar.constantUnnamed')
     case 'free':
       return t('calendar.free', { duration: formatMinutes(minutes(item), locale.value) })
+    case 'group': {
+      const heads = new Set(s.blocks.map((b) => (b.task?.title ?? '').split(' · ')[0]!.trim()))
+      const [head] = heads
+      const count = t('person.group.count', { n: s.blocks.length }, s.blocks.length)
+      return heads.size === 1 && head ? `${count} · ${head}` : count
+    }
     case 'shoulder': {
       const sh = s.shoulder
       if (sh.kind === 'switch') return sh.context ? t('calendar.switchTo', { context: sh.context, minutes: sh.minutes }) : t('calendar.switch', { minutes: sh.minutes })
@@ -185,6 +191,7 @@ function title(item: CalendarItem): string {
 function subtitle(item: CalendarItem): string | null {
   const s = item.source
   if (s.type === 'event') return s.event.kind === 'meeting' && s.event.audience !== 'client' ? t('calendar.internalLate') : null
+  if (s.type === 'group') return t('calendar.groupSub')
   if (s.type === 'constant') return s.constant.setByManager ? t('calendar.constantTeam') : s.constant.name ? t('calendar.constantHint') : null
   if (s.type !== 'block') return null
   const b = s.block
@@ -207,6 +214,7 @@ function due(item: CalendarItem): string | null {
 /** The one chip a one-line block keeps: "waiting for you" for held time, its due time, or "be on time" for a client meeting. */
 function keyChip(item: CalendarItem): { label: string; cls: string } | null {
   if (isTentative(item)) return { label: t('calendar.waitingForYou'), cls: 'waiting' }
+  if (item.source.type === 'group' && item.source.blocks.some((b) => b.task?.waiting)) return { label: t('calendar.waitingForYou'), cls: 'waiting' }
   const d = due(item)
   if (d) return { label: d, cls: 'due' }
   if (item.source.type === 'event' && item.source.event.audience === 'client') return { label: t('calendar.beOnTime'), cls: 'strict' }

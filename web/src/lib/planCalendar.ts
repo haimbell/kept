@@ -17,6 +17,8 @@ export interface CalendarItem {
     | { type: 'constant'; constant: ConstantRoom }
     | { type: 'free'; span: Span }
     | { type: 'shoulder'; shoulder: Shoulder }
+    /** Short tasks back to back drawn as one "N tasks" block (lib/managerCalendar groupBlocks). */
+    | { type: 'group'; blocks: Block[] }
 }
 
 export interface CalendarOptions {

@@ -6,6 +6,9 @@ import { directionOf } from '../../i18n'
 import { memberApi, type TaskPanel as Panel } from '../../api/member'
 import DayCalendar from '../DayCalendar.vue'
 import DateHeading from '../DateHeading.vue'
+import TaskGroupList from '../TaskGroupList.vue'
+import { groupBlocks } from '../../lib/managerCalendar'
+import type { Block } from '../../api/plan'
 import Icon from '../Icon.vue'
 import AddTask from '../member/AddTask.vue'
 import DayAgenda from '../member/DayAgenda.vue'
@@ -52,6 +55,24 @@ const router = useRouter()
 const { date, day, failed, load, now, isToday } = useDay()
 
 const items = computed(() => (day.value ? dayItems(day.value) : []))
+// Short tasks back to back are one "N tasks" block on the calendar (as on the Person screen); a click lists them here.
+const grouped = computed(() => groupBlocks(items.value))
+const openGroup = computed(() => {
+  const key = typeof route.query.item === 'string' && route.query.item.startsWith('g:') ? route.query.item : null
+  return key ? grouped.value.groups.get(key) ?? null : null
+})
+/** On the calendar, a task inside a group lights its group. */
+const calendarKey = computed(() => {
+  if (openGroup.value) return route.query.item as string
+  const id = selectedTask.value
+  if (!id) return selectedKey.value
+  for (const [key, blocks] of grouped.value.groups) if (blocks.some((b) => b.task?.id === id)) return key
+  return selectedKey.value
+})
+function pickInGroup(block: Block) {
+  const item = items.value.find((i) => i.source.type === 'block' && i.source.block === block)
+  if (item) select(item)
+}
 const fmt = (m: number) => formatMinutes(m, locale.value)
 const rtl = computed(() => directionOf(locale.value) === 'rtl')
 
@@ -201,8 +222,8 @@ function readAloud() {
     <section class="card primary cal-card" :aria-label="t('calendar.label')">
       <AllDayEvents :day="day" @changed="refresh" />
       <div class="wide">
-        <DayCalendar :day-start="day.dayStart" :time-zone="day.timeZone" :items="items" :now="now" :working-hours="day.workingHours" selectable editable
-          :selected-key="selectedKey" @select="select">
+        <DayCalendar :day-start="day.dayStart" :time-zone="day.timeZone" :items="grouped.items" :now="now" :working-hours="day.workingHours" selectable editable
+          :selected-key="calendarKey" @select="select">
           <template #legend>
             <span class="legend-note">{{ t('today.shouldersHidden') }} · <RouterLink :to="{ name: 'today-actual', query: { date: route.query.date } }">{{ t('today.seeActual') }}</RouterLink></span>
           </template>
@@ -218,6 +239,7 @@ function readAloud() {
         <TimeEdit :item="selectedOnCalendar" :day-start="day.dayStart" :now="now" @save="(s, e, scope) => saveTime(selectedOnCalendar!, s, e, scope)" @unpin="unpinSelected(selectedOnCalendar!)" />
       </template>
     </TaskPanel>
+    <TaskGroupList v-else-if="openGroup" class="group-panel" :blocks="openGroup" :time-zone="day.timeZone" :hint="t('today.groupHint')" @pick="pickInGroup" @close="closePanel" />
     <SchedulePanel v-else-if="selectedItem" :key="selectedItem.key" :item="selectedItem" :time-zone="day.timeZone" :date="date" :is-today="isToday" :now="now"
       @close="closePanel" @add="addInSlot" @skipped="onSkipped">
       <template v-if="selectedItem.source.type === 'constant' || (selectedItem.source.type === 'block' && selectedItem.source.block.id)" #schedule>
