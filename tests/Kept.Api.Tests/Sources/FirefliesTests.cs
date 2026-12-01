@@ -157,6 +157,51 @@ public sealed class FirefliesTests(KeptApiFactory factory) : IClassFixture<KeptA
         var status = await _host.AsOrgAsync(async (_, db) => await db.Connections.Where(c => c.Id == connectionId).Select(c => c.Status).SingleAsync(Ct));
         Assert.Equal(ConnectionStatus.NeedsAttention, status);
     }
+
+    [Fact]
+    public async Task The_connection_feed_shows_every_item_and_where_it_landed()
+    {
+        factory.Clock.Set(Nine);
+        var admin = await _host.AdminAsync();
+        var (lior, liorId) = await _host.MemberAsync("lior.feed@example.com");
+        await NameAsync(liorId, "Lior Feedman");
+        _host.Fireflies.Meetings.Add(Meeting("feed1", "Pricing review", Nine.AddHours(-3), """
+            ##### **Lior Feedman**
+
+            - Draft the pricing page (04:10)
+
+            ##### **Acme Partners**
+
+            - Send the signed order form (09:12)
+            """));
+        var saved = await admin.PutAsJsonAsync("/api/connections/fireflies", new { apiKey = FakeFireflies.GoodKey }, Ct);
+        var connectionId = (await SourcesHost.Json(saved)).GetProperty("id").GetGuid();
+        Assert.Null((await _host.App.Services.GetRequiredService<SyncService>().RunNowAsync(JobLease.SyncKey(connectionId), Ct)).Error);
+
+        // Admins only, and only an org connection: a member gets nothing.
+        Assert.Equal(HttpStatusCode.Forbidden, (await lior.GetAsync($"/api/connections/{connectionId}/feed", Ct)).StatusCode);
+        var feed = await admin.GetFromJsonAsync<JsonElement>($"/api/connections/{connectionId}/feed", Ct);
+
+        // Lior's item: hers, waiting for her Accept, its time held in her plan; her load is beside her name.
+        var item = feed.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("title").GetString() == "Draft the pricing page");
+        Assert.Equal(liorId, item.GetProperty("personId").GetGuid());
+        Assert.Equal("waiting", item.GetProperty("landing").GetString());
+        Assert.Equal("Pricing review", item.GetProperty("channel").GetString());
+        var work = item.GetProperty("work");
+        Assert.True(work.GetProperty("awaitsAccept").GetBoolean());
+        Assert.NotEqual(JsonValueKind.Null, work.GetProperty("plannedAt").ValueKind);
+        Assert.Contains(feed.GetProperty("people").EnumerateArray(), p => p.GetProperty("id").GetGuid() == liorId && p.GetProperty("name").GetString() == "Lior Feedman");
+
+        // The client's item went to no one, and is listed as skipped with who Fireflies said it was for.
+        var skipped = feed.GetProperty("skipped").EnumerateArray().Single(s => s.GetProperty("title").GetString() == "Send the signed order form");
+        Assert.Equal(("Acme Partners", "Pricing review"), (skipped.GetProperty("for").GetString(), skipped.GetProperty("channel").GetString()));
+
+        // A later read of the same meeting replaces what it skipped there, rather than listing it twice.
+        factory.Clock.Set(Nine.AddMinutes(10));
+        Assert.Null((await _host.App.Services.GetRequiredService<SyncService>().RunNowAsync(JobLease.SyncKey(connectionId), Ct)).Error);
+        feed = await admin.GetFromJsonAsync<JsonElement>($"/api/connections/{connectionId}/feed", Ct);
+        Assert.Single(feed.GetProperty("skipped").EnumerateArray(), s => s.GetProperty("title").GetString() == "Send the signed order form");
+    }
 }
 
 /// <summary>The pieces without a database: reading Fireflies' summaries and telling who an owner is.</summary>

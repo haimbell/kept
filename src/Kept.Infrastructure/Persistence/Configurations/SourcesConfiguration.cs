@@ -71,3 +71,21 @@ internal sealed class AlertConfiguration : IEntityTypeConfiguration<Alert>
         a.HasOne<TriggerEvent>().WithMany().HasForeignKey(x => x.TriggerEventId).OnDelete(DeleteBehavior.SetNull);
     }
 }
+
+internal sealed class SkippedSourceItemConfiguration : IEntityTypeConfiguration<Kept.Core.Intake.SkippedSourceItem>
+{
+    public void Configure(EntityTypeBuilder<Kept.Core.Intake.SkippedSourceItem> r)
+    {
+        r.OrgTable("skipped_source_items");
+        r.Property(x => x.Provider).HasMaxLength(60);
+        r.Property(x => x.ExternalId).HasMaxLength(200);
+        r.Property(x => x.Title).HasMaxLength(500);
+        r.Property(x => x.Channel).HasMaxLength(300);
+        r.Property(x => x.GroupId).HasMaxLength(200);
+        r.Property(x => x.Url).HasMaxLength(2000);
+        r.Property(x => x.For).HasMaxLength(200);
+        r.Property(x => x.Reason).HasMaxLength(300);
+        r.HasIndex(x => new { x.ConnectionId, x.OccurredAt });
+        r.HasOne<Connection>().WithMany().HasForeignKey(x => x.ConnectionId).OnDelete(DeleteBehavior.Cascade);
+    }
+}

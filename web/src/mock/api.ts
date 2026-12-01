@@ -1,4 +1,5 @@
 import type { NotificationsInfo, PushDevice } from '../api/notifications'
+import { firefliesFeed } from './connectionFeed'
 import { BRENDON, me, MOCK_NOW } from './org'
 import * as person from './person'
 
@@ -68,6 +69,7 @@ const routes: Route[] = [
   ['GET', /^\/api\/sources\/status$/, () => ok({ sources: [], team: [] })],
   ['GET', /^\/api\/commitments\/summary$/, () => ok({ kept: 3, due: 5, pastWindowTaskIds: person.personPlan.pastWindow })],
   ['GET', /^\/api\/routines$/, () => ok([])],
+  ['GET', /^\/api\/connections\/[^/]+\/feed$/, () => ok(firefliesFeed)],
   ['GET', /^\/api\/sources\/providers$/, () => ok({ providers: [] })],
   ['POST', /^\/api\/notifications\/devices$/, (_, __, body) => {
     const input = body as { endpoint: string; label: string }

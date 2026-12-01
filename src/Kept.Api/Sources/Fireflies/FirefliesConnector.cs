@@ -43,6 +43,7 @@ public sealed class FirefliesConnector(IFirefliesClient fireflies, KeptDbContext
         var signals = new List<Signal>();
         var current = new HashSet<(string, Guid)>();
         var summarised = new List<string>();
+        var skipped = new List<SkippedSourceItem>();
         var itemCount = 0;
         foreach (var meeting in meetings)
         {
@@ -62,7 +63,9 @@ public sealed class FirefliesConnector(IFirefliesClient fireflies, KeptDbContext
                 itemCount++;
                 if (team.Match(item.Owner, inMeeting) is not { } userId)
                 {
-                    continue; // A client, a group ("Blexr Team"), or someone Kept doesn't know.
+                    // A client, a group ("Blexr Team"), or someone Kept doesn't know: listed only in the connection's feed.
+                    skipped.Add(Skipped(meeting, item, pull));
+                    continue;
                 }
 
                 var signal = ToSignal(meeting, item, userId, organizer);
@@ -84,6 +87,13 @@ public sealed class FirefliesConnector(IFirefliesClient fireflies, KeptDbContext
             {
                 signals.Add(IntakeService.ToSignal(k) with { ResolvedInSource = true, ResolvedAt = pull.Now });
             }
+        }
+
+        // What this read saw again replaces what the last one skipped there; older meetings keep theirs.
+        if (summarised.Count > 0)
+        {
+            await db.SkippedSourceItems.Where(s => s.ConnectionId == pull.ConnectionId && s.GroupId != null && summarised.Contains(s.GroupId)).ExecuteDeleteAsync(ct);
+            db.SkippedSourceItems.AddRange(skipped.DistinctBy(s => s.ExternalId));
         }
 
         pull.Session.Cursor = new FirefliesSyncState(pull.Now, meetings.Count, itemCount, current.Count).ToJson();
@@ -115,6 +125,21 @@ public sealed class FirefliesConnector(IFirefliesClient fireflies, KeptDbContext
             AwaitsAccept = true,
         };
     }
+
+    private static SkippedSourceItem Skipped(FirefliesMeeting meeting, ActionItem item, SignalPull pull) => new()
+    {
+        ConnectionId = pull.ConnectionId,
+        Provider = SignalProviders.Fireflies,
+        ExternalId = ExternalId(meeting.Id, item.Text),
+        GroupId = meeting.Id,
+        Title = IntakeRules.Clip(item.Text, 500),
+        Channel = IntakeRules.Clip(meeting.Title, 300),
+        Url = meeting.Url,
+        For = IntakeRules.Clip(item.Owner, 200),
+        Reason = "No one in Kept by that name",
+        OccurredAt = meeting.Date,
+        SeenAt = pull.Now,
+    };
 
     /// <summary>"{meeting}:{hash of the item's words}": the same item in the same meeting is the same signal on every read.</summary>
     public static string ExternalId(string meetingId, string text)

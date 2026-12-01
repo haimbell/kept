@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201131247_FirefliesAwaitsAccept";
+    public override string LastMigrationId => "20261201170822_SkippedSourceItems";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -986,6 +986,85 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_intake_rules_user_id_provider");
 
                 b.ToTable("intake_rules");
+            });
+
+        modelBuilder.Entity("Kept.Core.Intake.SkippedSourceItem", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Channel")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("channel");
+
+                b.Property<Guid>("ConnectionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("connection_id");
+
+                b.Property<string>("ExternalId")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("external_id");
+
+                b.Property<string>("For")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("for");
+
+                b.Property<string>("GroupId")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("group_id");
+
+                b.Property<DateTimeOffset>("OccurredAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("occurred_at");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<string>("Provider")
+                    .IsRequired()
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)")
+                    .HasColumnName("provider");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("reason");
+
+                b.Property<DateTimeOffset>("SeenAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("seen_at");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("title");
+
+                b.Property<string>("Url")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("url");
+
+                b.HasKey("Id")
+                    .HasName("pk_skipped_source_items");
+
+                b.HasIndex("OrgId")
+                    .HasDatabaseName("ix_skipped_source_items_org_id");
+
+                b.HasIndex("ConnectionId", "OccurredAt")
+                    .HasDatabaseName("ix_skipped_source_items_connection_id_occurred_at");
+
+                b.ToTable("skipped_source_items");
             });
 
         modelBuilder.Entity("Kept.Core.Intake.WorkItemSource", b =>
@@ -4504,6 +4583,23 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_intake_rules_asp_net_users_user_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Intake.SkippedSourceItem", b =>
+            {
+                b.HasOne("Kept.Core.Integrations.Connection", null)
+                    .WithMany()
+                    .HasForeignKey("ConnectionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_skipped_source_items_connections_connection_id");
+
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_skipped_source_items_organisations_org_id");
             });
 
         modelBuilder.Entity("Kept.Core.Intake.WorkItemSource", b =>

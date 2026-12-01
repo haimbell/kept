@@ -30,6 +30,8 @@ const pages = [
   { name: 'person-task', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: 'Find more SMS deals' }).first().click() },
   { name: 'person-group', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: '14 tasks' }).first().click() },
   { name: 'person-search', path: `/team/${brendon}`, act: async (p) => { await p.getByPlaceholder('Task title').fill('follow'); await p.getByPlaceholder('Task title').press('Enter') } },
+  { name: 'connection-feed', path: '/settings/connector-apps/01a23295-aa8f-7801-8c6a-57af79e8ff01/feed' },
+  { name: 'connection-feed-late', path: '/settings/connector-apps/01a23295-aa8f-7801-8c6a-57af79e8ff01/feed', act: (p) => p.locator('.fchip[data-filter="late"]').click() },
 ].filter((s) => !only || s.name.startsWith(only))
 
 await mkdir(out, { recursive: true })

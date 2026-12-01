@@ -440,7 +440,7 @@ async function copy(text: string) {
 
       <!-- A source: its instances, the next step, what it reads; admins also get its app -->
       <SourcePanel v-else-if="current?.kind === 'source' && currentRow" :info="currentRow.info" :instances="instancesOf(currentRow)" :now="now" :busy="busy"
-        :note="note(currentRow)" :app-name="appName(currentRow.info)" :can-set-up="admin && !!currentRow.info.app" :sample-beside="!!currentRow.status?.sampleConnectionId"
+        :note="note(currentRow)" :app-name="appName(currentRow.info)" :can-set-up="admin && !!currentRow.info.app" :sample-beside="!!currentRow.status?.sampleConnectionId" :feed="admin && currentRow.info.scope === 'org'"
         @remove-sample="removeSample(currentRow.info.provider)" @connect="(options) => connect(currentRow!, options)" @update="updateInstance" @sync="syncInstance"
         @disconnect="(i) => disconnectInstance(currentRow!, i)" @setup="showApp(currentRow.info.app)">
         <template v-if="admin && currentRow.info.app && appOf(currentRow.info.app)" #app>
@@ -484,6 +484,7 @@ async function copy(text: string) {
               {{ t(twentyTasks?.enabled ? 'connections.tasksTurnOff' : 'connections.tasksTurnOn') }}
             </button>
             <button class="btn sm" type="button" :disabled="busy === 'twenty'" @click="syncConnection('twenty', twentyConnection.id)">{{ t('connections.syncNow') }}</button>
+            <RouterLink v-if="admin" class="btn sm" :to="{ name: 'settings-connection-feed', params: { id: twentyConnection.id } }" data-testid="twenty-feed">{{ t('connectionFeed.open') }}</RouterLink>
             <button class="btn sm" type="button" :disabled="busy === 'twenty'" @click="disconnectConnection('twenty', twentyConnection.id, catalog.name('twenty'))">{{ t('connections.disconnect') }}</button>
           </div>
         </div>
@@ -529,6 +530,7 @@ async function copy(text: string) {
           <div v-if="!firefliesOpen" class="acts">
             <button class="btn sm" type="button" @click="editFireflies">{{ t('connections.edit') }}</button>
             <button class="btn sm" type="button" :disabled="busy === 'fireflies'" @click="syncConnection('fireflies', firefliesConnection.id)">{{ t('connections.syncNow') }}</button>
+            <RouterLink v-if="admin" class="btn sm pri" :to="{ name: 'settings-connection-feed', params: { id: firefliesConnection.id } }" data-testid="fireflies-feed">{{ t('connectionFeed.open') }}</RouterLink>
             <button class="btn sm" type="button" :disabled="busy === 'fireflies'" @click="disconnectConnection('fireflies', firefliesConnection.id, catalog.name('fireflies'))">{{ t('connections.disconnect') }}</button>
           </div>
         </div>
