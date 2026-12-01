@@ -50,6 +50,19 @@ public sealed class DesktopTests(KeptApiFactory factory) : IClassFixture<KeptApi
     }
 
     [Fact]
+    public async Task Downloads_default_to_the_latest_release_and_an_empty_setting_hides_one()
+    {
+        var links = await Json(await _host.App.CreateClient().GetAsync("/api/desktop/downloads", Ct));
+        Assert.Equal(DesktopModule.MacDownload, links.GetProperty("mac").GetString());
+        Assert.Equal(DesktopModule.WindowsDownload, links.GetProperty("windows").GetString());
+
+        var custom = _host.App.WithWebHostBuilder(b => b.UseSetting("Desktop:MacDownload", "https://files.example.com/Kept.dmg").UseSetting("Desktop:WindowsDownload", ""));
+        links = await Json(await custom.CreateClient().GetAsync("/api/desktop/downloads", Ct));
+        Assert.Equal("https://files.example.com/Kept.dmg", links.GetProperty("mac").GetString());
+        Assert.Equal(JsonValueKind.Null, links.GetProperty("windows").ValueKind);
+    }
+
+    [Fact]
     public async Task The_app_pairs_as_a_device_and_collects_what_was_sent()
     {
         factory.Clock.Set(L(3, "10:00"));

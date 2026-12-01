@@ -60,6 +60,7 @@ const routes: Route[] = [
   ['GET', /^\/api\/me$/, () => ok(me)],
   ['GET', /^\/api\/auth\/providers$/, () => ok({ oidc: null })],
   ['GET', /^\/api\/notifications$/, () => ok(notifications())],
+  ['GET', /^\/api\/desktop\/downloads$/, () => ok({ mac: 'https://github.com/haimbell/kept/releases/latest/download/Kept-mac.dmg', windows: 'https://github.com/haimbell/kept/releases/latest/download/Kept-windows-setup.exe' })],
   ['GET', /^\/api\/day$/, (_, q) => ok(ownDay(q.get('date')))],
   ['GET', /^\/api\/week$/, () => ok(ownWeek)],
   ['GET', /^\/api\/attention$/, () => ok({ unassigned: [], toAccept: [meetingItem], missed: [], team: [], handledToday: [], routines: [] })],

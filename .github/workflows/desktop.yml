@@ -4,6 +4,8 @@ name: Desktop
 # Unsigned by default. macOS signing and notarisation run only when the Apple secrets are set (repo Settings →
 # Secrets): APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID,
 # APPLE_PASSWORD (an app-specific password) and APPLE_TEAM_ID. Windows ships unsigned (see desktop/README.md).
+# A desktop-v* tag also publishes a GitHub release with fixed file names (Kept-mac.dmg, Kept-windows-setup.exe), so
+# releases/latest/download/... is the stable link the web app offers (GET /api/desktop/downloads).
 
 on:
   push:
@@ -75,3 +77,22 @@ jobs:
           name: kept-desktop-${{ matrix.name }}
           path: desktop/${{ matrix.bundles }}
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv dist/kept-desktop-macos/*.dmg Kept-mac.dmg
+          mv dist/kept-desktop-windows/*.exe Kept-windows-setup.exe
+          gh release create "$GITHUB_REF_NAME" Kept-mac.dmg Kept-windows-setup.exe --repo "$GITHUB_REPOSITORY" \
+            --title "Kept desktop ${GITHUB_REF_NAME#desktop-v}" --notes "The Kept desktop app for macOS and Windows. See desktop/README.md to install." --latest

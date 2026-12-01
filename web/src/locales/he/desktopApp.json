@@ -1,0 +1,23 @@
+{
+  "title": "אפליקציית Kept למחשב",
+  "lead": "Kept בחלון משלו ובמגש המערכת. היא נפתחת כשנכנסים למחשב ומציגה את ההתראות כהתראות של המחשב עצמו, כך שאין צורך להשאיר לשונית פתוחה בדפדפן.",
+  "gateLead": "או להשתמש באפליקציה למחשב: היא מציגה את ההתראות של Kept בעצמה, בלי לאשר דבר בדפדפן.",
+  "download": {
+    "mac": "הורדה ל-Mac",
+    "windows": "הורדה ל-Windows"
+  },
+  "howTo": "איך מתקינים",
+  "steps": {
+    "mac": [
+      "פותחים את Kept-mac.dmg וגוררים את Kept אל Applications.",
+      "פותחים את Kept מ-Applications. בפעם הראשונה macOS אומר שאינו יכול לבדוק את האפליקציה: פותחים את System Settings, ואז Privacy & Security, ולוחצים Open Anyway ליד Kept.",
+      "מקלידים {address}, לוחצים Connect ונכנסים לחשבון."
+    ],
+    "windows": [
+      "מריצים את Kept-windows-setup.exe. ההתקנה היא למשתמש שלך בלבד, בלי הרשאות מנהל.",
+      "אם Windows SmartScreen עוצר אותה, לוחצים More info ואז Run anyway.",
+      "מקלידים {address}, לוחצים Connect ונכנסים לחשבון."
+    ]
+  },
+  "menu": "להורדת האפליקציה למחשב"
+}

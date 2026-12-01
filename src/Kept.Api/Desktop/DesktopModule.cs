@@ -14,6 +14,9 @@ namespace Kept.Api.Desktop;
 /// <summary>What the desktop app checks an address against before it opens it: this is a Kept server, and which.</summary>
 public sealed record DesktopHelloDto(string App, string Version, int Desktop);
 
+/// <summary>Where the web app sends people for the desktop app; null hides the offer for that system.</summary>
+public sealed record DesktopDownloadsDto(string? Mac, string? Windows);
+
 /// <param name="Replaces">The app's previous token, when it had one: that device goes (also when it was someone else's, e.g. after signing in as another person).</param>
 public sealed record DesktopDeviceInput(string? Label, string? Replaces);
 
@@ -30,6 +33,8 @@ public sealed record DesktopInboxDto(DateTimeOffset Cursor, IReadOnlyList<Deskto
 /// The desktop app (see <see cref="DesktopDevices"/>):
 /// <list type="bullet">
 /// <item><c>GET /api/desktop/hello</c>, anonymous: identifies a Kept server.</item>
+/// <item><c>GET /api/desktop/downloads</c>, anonymous: the installers the web app offers on Mac and Windows
+/// (<c>Desktop:MacDownload</c>, <c>Desktop:WindowsDownload</c>; default this repo's latest release, empty hides it).</item>
 /// <item><c>POST /api/desktop/devices</c>, signed in (the app's window posts it once): adds the app as one of the person's
 /// devices and returns its token; <c>replaces</c> (the previous token) removes the app's previous device.</item>
 /// <item><c>GET /api/desktop/inbox?after=</c> with <c>X-Kept-Device: {token}</c>: what went out to the person since
@@ -46,11 +51,21 @@ public sealed class DesktopModule : IEndpointModule
     /// <summary>How long a sent notification waits for the app, like a push service's time to live.</summary>
     public static readonly TimeSpan Hold = TimeSpan.FromHours(12);
 
+    /// <summary>The release assets the Desktop workflow publishes on a <c>desktop-v*</c> tag, under fixed names.</summary>
+    public const string MacDownload = "https://github.com/haimbell/kept/releases/latest/download/Kept-mac.dmg";
+    public const string WindowsDownload = "https://github.com/haimbell/kept/releases/latest/download/Kept-windows-setup.exe";
+
     private static readonly string Version = typeof(DesktopModule).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0";
 
     public void Map(IEndpointRouteBuilder app)
     {
         app.MapGet("/api/desktop/hello", () => Results.Ok(new DesktopHelloDto("kept", Version, 1))).AllowAnonymous();
+
+        app.MapGet("/api/desktop/downloads", (IConfiguration config) =>
+        {
+            static string? Link(string? value, string fallback) => value is null ? fallback : string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            return Results.Ok(new DesktopDownloadsDto(Link(config["Desktop:MacDownload"], MacDownload), Link(config["Desktop:WindowsDownload"], WindowsDownload)));
+        }).AllowAnonymous();
 
         app.MapPost("/api/desktop/devices", async (DesktopDeviceInput input, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
         {

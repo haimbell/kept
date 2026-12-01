@@ -1,18 +1,21 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { authApi } from '../api/auth'
 import { checkDesktopAgain, pushBusy, pushProblem, pushState, turnOnPush } from '../composables/usePushGate'
+import { desktopOffer, type DesktopOffer } from '../lib/desktop'
 import { siteSettings, type PushGate } from '../lib/push'
 import { currentUser, signedOut } from '../session'
+import DesktopDownload from './DesktopDownload.vue'
 import Icon from './Icon.vue'
 
 /**
  * The page Kept shows instead of the app while this browser can't get its notifications (push is required). Off: one
  * button that asks the browser. Denied: the browser won't ask again, so the steps for its site settings. On an iPhone
  * outside the Home Screen app, an old iOS, a browser without push or plain http: what to do instead. Delivery is
- * unchanged: pushes still wait for working hours and leave. Change password and Sign out stay one click away.
+ * unchanged: pushes still wait for working hours and leave. On a Mac or Windows browser, the desktop app is offered as
+ * the other way in (it shows notifications itself). Change password and Sign out stay one click away.
  */
 const props = defineProps<{ state: Exclude<PushGate, null | 'checking'> }>()
 const { t, tm, rt } = useI18n()
@@ -35,6 +38,9 @@ async function checkAgain() {
 }
 
 const reload = () => window.location.reload()
+
+const offer = ref<DesktopOffer | null>(null)
+void desktopOffer().then((o) => (offer.value = o))
 
 // The desktop app pairs itself a moment after signing in: nudge it and look again every few seconds until it has.
 let timer: ReturnType<typeof setInterval> | null = null
@@ -81,6 +87,11 @@ async function signOut() {
 
       <p v-if="pushProblem" class="error" role="alert">{{ t(`pushGate.${pushProblem}`) }}</p>
 
+      <div v-if="offer && state !== 'desktopPairing'" class="desk">
+        <p class="s">{{ t('desktopApp.gateLead') }}</p>
+        <DesktopDownload :offer="offer" compact />
+      </div>
+
       <div class="who">
         <span class="s">{{ t('pushGate.signedInAs', { name: currentUser?.displayName ?? '' }) }}</span>
         <span class="links">
@@ -103,6 +114,8 @@ async function signOut() {
 .quiet { margin: 0; }
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-block-start: 4px; }
 .error { margin: 0; font-size: 13px; }
+.desk { display: flex; flex-direction: column; gap: 10px; padding-block-start: 14px; border-block-start: 1px solid var(--line-soft); }
+.desk .s { margin: 0; }
 .who { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-block-start: 14px; margin-block-start: 4px; border-block-start: 1px solid var(--line-soft); }
 .who .s { flex: 1 1 160px; }
 .links { display: flex; gap: 8px; }

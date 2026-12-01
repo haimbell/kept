@@ -4,7 +4,9 @@ A small [Tauri](https://tauri.app) app around your Kept server's web app. Kept o
 
 ## Install
 
-Download from the latest **Desktop** run on GitHub Actions (artifacts `kept-desktop-macos` and `kept-desktop-windows`), or build it yourself (below).
+People signed in to Kept in a Mac or Windows browser are offered the app on the notifications page, in **My settings → Notifications** and in the profile menu (**Get the desktop app**). The links are the latest [release](https://github.com/haimbell/kept/releases/latest) (`Kept-mac.dmg`, `Kept-windows-setup.exe`); a server can point them elsewhere, or hide them, with `Desktop__MacDownload` and `Desktop__WindowsDownload` (empty hides it). You can also build it yourself (below).
+
+To publish a release, push a tag: `git tag desktop-v0.1.0 && git push origin desktop-v0.1.0`. The **Desktop** workflow builds both installers and publishes them under those fixed names. Every other run keeps them only as run artifacts (`kept-desktop-macos`, `kept-desktop-windows`).
 
 **macOS** (Apple silicon and Intel)
 
