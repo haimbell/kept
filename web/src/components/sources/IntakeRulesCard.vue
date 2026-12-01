@@ -77,6 +77,7 @@ function line(rule: IntakeRule): string {
 .rules li { display: flex; align-items: center; gap: 10px; padding-block: 8px; border-block-start: 1px solid var(--line-soft); }
 .rules li:first-child { border-block-start: 0; }
 .what { flex: 1 1 0; min-inline-size: 0; overflow-wrap: anywhere; }
+.rules .chip { flex: none; min-inline-size: 64px; justify-content: center; }
 .chip.ignore { background: var(--neutral-bg); color: var(--neutral-ink); }
 .chip.later { background: var(--accent-soft); color: var(--accent-ink); }
 </style>
