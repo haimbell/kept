@@ -126,6 +126,9 @@ const tiles = computed<Tile[]>(() => {
     if (p === 'webhook') {
       const on = webhooks.value.some((h) => h.status === 'on')
       list.push({ key: p, kind: 'webhooks', group: 'company', provider: p, state: on ? 'connected' : 'notConnected', count: webhooks.value.length, countKey: countKey(p) })
+    } else if (p === 'fireflies') {
+      const instances = instancesOf(row)
+      list.push({ key: p, kind: 'fireflies', group: 'company', provider: p, state: tileState(instances), count: instances.length, countKey: countKey(p) })
     } else if (p === 'twenty') {
       const instances = instancesOf(row)
       list.push({ key: p, kind: 'twenty', group: 'company', provider: p, state: tileState(instances), count: instances.length, countKey: countKey(p) })
@@ -166,7 +169,7 @@ function face(tile: Tile): Face {
 
 const current = computed(() => tiles.value.find((x) => x.key === selected.value) ?? null)
 const currentFace = computed(() => (current.value ? face(current.value) : null))
-const currentRow = computed(() => (current.value?.kind === 'source' || current.value?.kind === 'twenty' ? rowOf(current.value.provider) : null))
+const currentRow = computed(() => (current.value?.kind === 'source' || current.value?.kind === 'twenty' || current.value?.kind === 'fireflies' ? rowOf(current.value.provider) : null))
 const currentChip = computed(() => {
   if (!current.value || !currentFace.value) return null
   const chip = tileChip(current.value.state)
@@ -272,6 +275,35 @@ const saveTwenty = () =>
       message.value = { text: t('connections.twentySaved'), bad: false }
     } catch (e) {
       if (e instanceof ApiError && e.status === 400) twentyErrors.value = e.fieldErrors
+      else throw e
+    }
+  })
+
+// ---- Fireflies (admin): one team key reads every meeting; action items wait for each person's Accept ----
+const firefliesConnection = computed(() => orgConnections.value.find((c) => c.provider === 'fireflies') ?? null)
+const firefliesKey = ref('')
+const firefliesOpen = ref(false)
+const firefliesErrors = ref<Record<string, string[]>>({})
+/** "12 meetings read, 30 action items, 9 for people in Kept", once there was a read. */
+const firefliesLine = computed(() => {
+  const s = firefliesConnection.value?.fireflies
+  return s?.meetings == null ? '' : t('connections.firefliesRead', { meetings: s.meetings, items: s.items ?? 0, assigned: s.assigned ?? 0 })
+})
+function editFireflies() {
+  firefliesKey.value = ''
+  firefliesErrors.value = {}
+  firefliesOpen.value = true
+}
+const saveFireflies = () =>
+  act('fireflies', async () => {
+    try {
+      await sourcesApi.fireflies(firefliesKey.value.trim() || undefined)
+      firefliesOpen.value = false
+      firefliesKey.value = ''
+      await load()
+      message.value = { text: t('connections.firefliesSaved'), bad: false }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 400) firefliesErrors.value = e.fieldErrors
       else throw e
     }
   })
@@ -480,6 +512,49 @@ async function copy(text: string) {
       </template>
 
       <!-- Inbound webhooks: one signed address per policy -->
+      <!-- Fireflies: the team's meetings, by an admin's API key -->
+      <template v-else-if="current?.kind === 'fireflies'">
+        <p v-if="currentRow" class="s">{{ loc(currentRow.info.summary, locale) }}</p>
+        <div v-if="firefliesConnection" class="inst" :data-state="firefliesConnection.lastError ? 'error' : 'connected'" data-testid="fireflies-connection">
+          <div class="row">
+            <span class="t name" dir="ltr">{{ firefliesConnection.fireflies?.account ?? firefliesConnection.displayName }}</span>
+            <span class="chip" :class="stateChip(firefliesConnection.lastError ? 'error' : 'connected').cls">{{ t(stateChip(firefliesConnection.lastError ? 'error' : 'connected').key) }}</span>
+          </div>
+          <div class="s">
+            {{ firefliesLine }}
+            <template v-if="firefliesConnection.lastSyncedAt"> · {{ t('connections.lastSync', { when: ago(firefliesConnection.lastSyncedAt, now, locale) }) }}</template>
+          </div>
+          <p class="s">{{ t('connections.firefliesHint') }}</p>
+          <p v-if="firefliesConnection.lastError" class="s err">{{ t('connections.error', { error: firefliesConnection.lastError }) }}</p>
+          <div v-if="!firefliesOpen" class="acts">
+            <button class="btn sm" type="button" @click="editFireflies">{{ t('connections.edit') }}</button>
+            <button class="btn sm" type="button" :disabled="busy === 'fireflies'" @click="syncConnection('fireflies', firefliesConnection.id)">{{ t('connections.syncNow') }}</button>
+            <button class="btn sm" type="button" :disabled="busy === 'fireflies'" @click="disconnectConnection('fireflies', firefliesConnection.id, catalog.name('fireflies'))">{{ t('connections.disconnect') }}</button>
+          </div>
+        </div>
+        <section v-if="firefliesOpen || !firefliesConnection" class="block">
+          <ol class="steps">
+            <li>
+              {{ t('gallery.firefliesKeyStep') }}
+              <a class="key-link" href="https://app.fireflies.ai/integrations" target="_blank" rel="noopener noreferrer">{{ t('gallery.firefliesKeyLink') }}</a>
+            </li>
+          </ol>
+          <form v-if="firefliesOpen" class="mini" data-testid="fireflies-form" @submit.prevent="saveFireflies">
+            <label class="field">{{ t('connections.twentyKey') }}<input v-model="firefliesKey" type="password" autocomplete="off" dir="ltr" :required="!firefliesConnection" :placeholder="firefliesConnection ? t('connections.keepKey') : ''" /><small v-if="firefliesErrors.apiKey" class="error">{{ firefliesErrors.apiKey[0] }}</small></label>
+            <div class="acts"><button class="btn" type="button" @click="firefliesOpen = false">{{ t('connections.cancel') }}</button><button class="btn pri" type="submit" :disabled="busy === 'fireflies'">{{ t('connections.save') }}</button></div>
+          </form>
+          <div v-else class="acts"><button class="btn pri" type="button" @click="editFireflies">{{ t('connections.connect') }}</button></div>
+        </section>
+        <section v-if="currentRow?.info.reads.length" class="block reads">
+          <h3 class="ch">{{ t('gallery.reads') }}</h3>
+          <ul><li v-for="(r, i) in currentRow.info.reads" :key="i">{{ loc(r, locale) }}</li></ul>
+        </section>
+        <section v-if="currentRow?.info.never.length" class="block never">
+          <h3 class="ch">{{ t('gallery.never') }}</h3>
+          <ul><li v-for="(r, i) in currentRow.info.never" :key="i">{{ loc(r, locale) }}</li></ul>
+        </section>
+      </template>
+
       <template v-else-if="current?.kind === 'webhooks'">
         <p class="s">{{ t('connections.webhookSigned') }}</p>
         <ul v-if="webhooks.length" class="instances">

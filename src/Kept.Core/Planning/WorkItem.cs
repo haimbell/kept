@@ -88,6 +88,12 @@ public sealed class WorkItem : IOrgScoped
     /// </summary>
     public bool Private { get; set; }
 
+    /// <summary>
+    /// A source handed it to the owner (a meeting's action item): it waits for their Accept like a task someone gave
+    /// them, though nobody in Kept did. Accept, Pick a time or Not relevant answers it.
+    /// </summary>
+    public bool AwaitsAccept { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? CompletedAt { get; set; }

@@ -211,8 +211,11 @@ export interface AttentionTask {
 
 export interface AttentionList {
   unassigned: { task: AttentionTask; fit: FitSummary | null }[]
-  /** held: the time Kept holds for it, tentatively, until you reply (Accept takes it). */
-  toAccept: { task: AttentionTask; from: string | null; fit: FitSummary | null; held?: Span[] }[]
+  /**
+   * held: the time Kept holds for it, tentatively, until you reply (Accept takes it). source: a source asked instead of
+   * a person ("Fireflies · Weekly catch-up"); answered with Accept, Pick a time or Not relevant.
+   */
+  toAccept: { task: AttentionTask; from: string | null; fit: FitSummary | null; held?: Span[]; source?: string | null }[]
   missed: { commitmentId: string; task: AttentionTask; dueAt: string; fit: FitSummary | null }[]
   team: {
     planEventId: string

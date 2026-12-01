@@ -2,6 +2,18 @@ import type { NotificationsInfo, PushDevice } from '../api/notifications'
 import { BRENDON, me, MOCK_NOW } from './org'
 import * as person from './person'
 
+/** An action item from a meeting, waiting for the person's Accept with its time held (Fireflies). */
+const meetingItem = {
+  task: {
+    id: '01a22bdf-0000-7000-8000-00000000f1f1', title: 'Check SSO pricing', horizon: 'thisWeek', rank: 50, tags: ['fireflies'],
+    effectiveEffortSeconds: 1800, managerEffortSeconds: null, targetAt: null, deadlineAt: null, trigger: null, policy: null,
+  },
+  from: null,
+  fit: null,
+  held: [{ start: '2026-12-01T13:00:00Z', end: '2026-12-01T13:30:00Z' }],
+  source: 'Fireflies · Routy + Blexr Weekly Catch-up',
+}
+
 /**
  * The API in mock mode (`npm run dev:mock`, scripts/ui-check.mjs): answers /api from the fixtures in this folder, signed
  * in as Dana with no login. A call with no answer here gets 501 and the header X-Kept-Mock: missing, so the UI check
@@ -49,7 +61,8 @@ const routes: Route[] = [
   ['GET', /^\/api\/notifications$/, () => ok(notifications())],
   ['GET', /^\/api\/day$/, (_, q) => ok(ownDay(q.get('date')))],
   ['GET', /^\/api\/week$/, () => ok(ownWeek)],
-  ['GET', /^\/api\/attention$/, () => ok({ unassigned: [], toAccept: [], missed: [], team: [], handledToday: [], routines: [] })],
+  ['GET', /^\/api\/attention$/, () => ok({ unassigned: [], toAccept: [meetingItem], missed: [], team: [], handledToday: [], routines: [] })],
+  ['POST', /^\/api\/tasks\/[^/]+\/seen$/, () => ok({ seen: true })],
   ['GET', /^\/api\/incoming$/, () => ok({ items: [], page: 1, pageSize: 20, hasMore: false })],
   ['GET', /^\/api\/morning$/, () => ({ status: 204 })],
   ['GET', /^\/api\/sources\/status$/, () => ok({ sources: [], team: [] })],

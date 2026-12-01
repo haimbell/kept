@@ -25,11 +25,12 @@ internal static class AttentionItems
             && !db.AttentionDismissals.Any(d => d.UserId == me.Id && d.WorkItemId == i.Id));
 
     /// <summary>
-    /// Given to me by someone else and not answered by me yet: no commitment of mine (Accept or Pick a time), and not a
-    /// mission I claimed myself. Can't by then hands it back, so it leaves the list too.
+    /// Given to me by someone else, or by a source that asks first (a meeting's action item), and not answered by me yet:
+    /// no commitment of mine (Accept or Pick a time), and not a mission I claimed myself. Can't by then hands it back,
+    /// and Not relevant drops it, so either takes it off the list too.
     /// </summary>
     public static IQueryable<WorkItem> ToAccept(KeptDbContext db, Actor me) => db.WorkItems
-        .Where(i => i.OwnerId == me.Id && i.CreatedById != me.Id && i.Status == WorkStatus.Open
+        .Where(i => i.OwnerId == me.Id && (i.CreatedById != me.Id || i.AwaitsAccept) && i.Status == WorkStatus.Open
             && !db.Commitments.Any(c => c.WorkItemId == i.Id && c.CommittedById == me.Id)
             && !db.PlanEvents.Any(e => e.WorkItemId == i.Id && e.Kind == PlanEventKind.Claimed && e.ActorId == me.Id));
 
@@ -39,6 +40,28 @@ internal static class AttentionItems
     /// </summary>
     public static IQueryable<WorkItem> Tentative(KeptDbContext db, Actor me) => ToAccept(db, me)
         .Where(i => !db.Alerts.Any(a => a.WorkItemId == i.Id && a.UserId == me.Id && a.Level == AlertLevel.ActNow));
+
+    /// <summary>
+    /// Where tasks a source asked about came from, for "Fireflies · Weekly catch-up" where a person's name would be:
+    /// the provider and the place it names (the meeting). Only tasks waiting on <see cref="WorkItem.AwaitsAccept"/>.
+    /// </summary>
+    public static async Task<Dictionary<Guid, string>> SourcesAsync(KeptDbContext db, IEnumerable<WorkItem> items, CancellationToken ct)
+    {
+        var ids = items.Where(i => i.AwaitsAccept).Select(i => i.Id).ToList();
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var rows = await db.IncomingSignals.AsNoTracking().Where(s => s.WorkItemId != null && ids.Contains(s.WorkItemId.Value))
+            .OrderBy(s => s.ReceivedAt).Select(s => new { Id = s.WorkItemId!.Value, s.Provider, s.Channel }).ToListAsync(ct);
+        return rows.GroupBy(r => r.Id).ToDictionary(g => g.Key, g =>
+        {
+            var first = g.First();
+            var provider = Kept.Core.Intake.IntakeRules.ProviderName(first.Provider);
+            return first.Channel is { Length: > 0 } where ? $"{provider} · {where}" : provider;
+        });
+    }
 
     public static IQueryable<Routine> RoutinesToAccept(KeptDbContext db, Actor me) => db.Routines
         .Where(r => r.OwnerId == me.Id && r.CreatedById != me.Id && r.State == RoutineState.Proposed);

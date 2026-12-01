@@ -360,6 +360,8 @@ public sealed class IntakeService(
             SourceUrl = row.Url,
             // Seen through a Private account (a personal Gmail): the owner's alone.
             Private = await IsPrivateAsync(row.ConnectionId, ct),
+            // A meeting's action item: the source's guess at who does it, so the owner accepts it first (time held tentatively).
+            AwaitsAccept = s.AwaitsAccept,
             CreatedAt = now,
             UpdatedAt = now,
         };

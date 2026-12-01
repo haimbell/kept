@@ -35,6 +35,8 @@
   "appSetup": "הגדרת האפליקציה (מנהל)",
   "webhooksTile": "Webhooks נכנסים",
   "noWebhooks": "עדיין אין webhook. מדיניות תגובה עם טריגר webhook מקבלת כאן כתובת משלה.",
+  "firefliesKeyStep": "ב-Fireflies, היכנסו כמנהלי הצוות, פתחו את Integrations → Fireflies API והעתיקו את מפתח ה-API. מפתח של מנהל קורא את כל הפגישות של הצוות.",
+  "firefliesKeyLink": "לפתוח את הגדרות ה-API של Fireflies",
   "twentyKeyStep": "ב-Twenty, פתחו את Settings → APIs & Webhooks (בגרסאות חדשות Developers → API) ולחצו + Create key. העתיקו אותו מיד: Twenty מציג אותו פעם אחת בלבד.",
   "twentyKeyLink": "פתיחת הגדרות ה-API של Twenty",
   "assist": {

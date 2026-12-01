@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Kept.Api.Sources.Fireflies;
 using Kept.Api.Sources.Google;
 using Kept.Api.Sources.Twenty;
 using Kept.Core.Organisations;
@@ -11,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kept.Api.Tests.Sources;
 
-/// <summary>The API with fake Google and Twenty clients (no test ever calls them for real) over the class's database.</summary>
+/// <summary>The API with fake Google, Twenty and Fireflies clients (no test ever calls them for real) over the class's database.</summary>
 internal sealed class SourcesHost
 {
     private SourcesHost(KeptApiFactory factory)
@@ -25,6 +26,7 @@ internal sealed class SourcesHost
             {
                 s.AddSingleton<IGoogleClient>(Google);
                 s.AddSingleton<ITwentyClient>(Twenty);
+                s.AddSingleton<IFirefliesClient>(Fireflies);
             });
         });
     }
@@ -33,6 +35,7 @@ internal sealed class SourcesHost
     public WebApplicationFactory<Program> App { get; }
     public FakeGoogle Google { get; } = new();
     public FakeTwenty Twenty { get; } = new();
+    public FakeFireflies Fireflies { get; } = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

@@ -24,6 +24,7 @@ const pages = [
   { name: 'today', path: '/today' },
   { name: 'today-week', path: '/today?view=week' },
   { name: 'today-group', path: '/today', only: 'desktop', act: (p) => p.locator('.wide .blk', { hasText: 'tasks' }).first().click() },
+  { name: 'today-accept', path: '/today?attention=all' },
   { name: 'person', path: `/team/${brendon}` },
   { name: 'person-day', path: `/team/${brendon}?view=day` },
   { name: 'person-task', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: 'Find more SMS deals' }).first().click() },

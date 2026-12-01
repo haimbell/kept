@@ -85,6 +85,7 @@ watch([toAccept, () => route.query.pick], ([items, pick]) => {
         <article v-for="x in toAccept" :key="x.task.id" class="card item-card">
           <div class="line">
             <span v-if="x.from" class="chip">{{ t('calendar.source.person', { name: x.from }) }}</span>
+            <span v-else-if="x.source" class="chip">{{ x.source }}</span>
             <span class="chip">{{ t(`add.horizons.${x.task.horizon}`) }} · {{ t('calendar.rank', { rank: x.task.rank }) }}</span>
             <span v-if="dueOf(x)" class="chip due">{{ t('attention.dueBy', { when: a.when(dueOf(x)!) }) }}</span>
           </div>
@@ -94,7 +95,13 @@ watch([toAccept, () => route.query.pick], ([items, pick]) => {
             {{ x.held?.length ? t('attention.heldFor', { when: a.when(x.held[0]!.start) }) : a.fitLine(x.fit) }}
           </div>
           <div v-for="f in [a.accept[x.task.id]!]" :key="x.task.id" class="reply">
-            <div v-if="!f.cant" class="line bottom">
+            <div v-if="f.drop" class="line bottom">
+              <span class="s">{{ t('task.dismiss.ask') }}</span>
+              <button class="btn" type="button" :disabled="a.busy.value === `a:${x.task.id}`" @click="a.notRelevant(x.task.id, false)">{{ t('task.dismiss.one') }}</button>
+              <button class="btn" type="button" :disabled="a.busy.value === `a:${x.task.id}`" @click="a.notRelevant(x.task.id, true)">{{ t('task.dismiss.similar') }}</button>
+              <button class="btn" type="button" @click="f.drop = false">{{ t('attention.cancel') }}</button>
+            </div>
+            <div v-else-if="!f.cant" class="line bottom">
               <label class="fld">{{ t('attention.yourEstimate') }}<input v-model="f.estimate" type="text" class="w-est" /></label>
               <label v-if="!f.proposing" class="fld">
                 {{ t('attention.when') }}
@@ -103,7 +110,8 @@ watch([toAccept, () => route.query.pick], ([items, pick]) => {
               <label v-else class="fld">{{ t('attention.startAt') }}<input v-model="f.custom" type="datetime-local" class="w-when" /></label>
               <button class="btn pri" type="button" :disabled="a.busy.value === `a:${x.task.id}`" @click="a.commit(x.task.id)">{{ t('attention.accept') }}</button>
               <button v-if="!f.proposing" class="btn" type="button" @click="f.proposing = true">{{ t('attention.pickTime') }}</button>
-              <button class="btn" type="button" @click="f.cant = true">{{ t('attention.cantByThen') }}</button>
+              <button v-if="x.source && !x.from" class="btn" type="button" @click="f.drop = true">{{ t('task.dismiss.button') }}</button>
+              <button v-else class="btn" type="button" @click="f.cant = true">{{ t('attention.cantByThen') }}</button>
             </div>
             <form v-else class="line bottom" @submit.prevent="a.cantByThen(x.task.id)">
               <label class="fld grow">
