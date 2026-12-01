@@ -1,0 +1,43 @@
+{
+  "timeOff": {
+    "title": "Time off",
+    "hint": "Leave and holidays, from the last 3 months to the next 6. Dates only, never the reason.",
+    "upcoming": "Upcoming",
+    "noneUpcoming": "Nothing booked ahead.",
+    "past": "One earlier stretch | {n} earlier stretches",
+    "none": "{name} has no leave or holidays from {from} to {to}.",
+    "range": "{from} – {to}",
+    "hours": "{date}, {from}–{to}",
+    "days": "1 day | {n} days",
+    "now": "Off now",
+    "failed": "Couldn't load their time off."
+  },
+  "search": {
+    "title": "Find their work",
+    "hint": "Any of {name}'s tasks by title, any week, whatever it came from. Private work never shows. Pick an open one to change its priority.",
+    "label": "Search {name}'s tasks",
+    "placeholder": "Task title",
+    "find": "Find",
+    "results": "Tasks found",
+    "none": "No task of theirs matches.",
+    "failed": "Couldn't search. Try again.",
+    "next": "Next: {when}",
+    "notPlaced": "Not placed yet",
+    "doneOn": "Done {when}",
+    "due": "due {when}",
+    "fromYou": "You gave it",
+    "status": {
+      "open": "Open",
+      "done": "Done",
+      "dropped": "Dropped"
+    }
+  },
+  "filter": {
+    "label": "Show on the week",
+    "task": "Their tasks",
+    "fromYou": "Work you gave",
+    "busy": "Busy",
+    "free": "Free",
+    "off": "Off"
+  }
+}
