@@ -70,5 +70,6 @@
   "more": "More",
   "moreLabel": "More for this day",
   "actualOff": "Turn off actual time",
-  "goToday": "Go to today"
+  "goToday": "Go to today",
+  "groupHint": "Short tasks back to back, drawn as one block so each stays readable. Open one to see it."
 }

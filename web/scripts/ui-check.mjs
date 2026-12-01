@@ -19,10 +19,11 @@ const sizes = {
   phone: { ...devices['Pixel 7'] },
 }
 
-/** Each page: its path and, optionally, what to do there before the shot (named so its picture is separate). */
+/** Each page: its path and, optionally, what to do there before the shot (named so its picture is separate) and the one size it needs. */
 const pages = [
   { name: 'today', path: '/today' },
   { name: 'today-week', path: '/today?view=week' },
+  { name: 'today-group', path: '/today', only: 'desktop', act: (p) => p.locator('.wide .blk', { hasText: 'tasks' }).first().click() },
   { name: 'person', path: `/team/${brendon}` },
   { name: 'person-day', path: `/team/${brendon}?view=day` },
   { name: 'person-task', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: 'Find more SMS deals' }).first().click() },
@@ -39,7 +40,7 @@ const problems = []
 
 try {
   for (const s of pages) {
-    for (const [size, options] of Object.entries(sizes)) {
+    for (const [size, options] of Object.entries(sizes).filter(([size]) => !s.only || s.only === size)) {
       const context = await browser.newContext({ ...options, locale: 'en-GB', timezoneId: 'Asia/Jerusalem' })
       const page = await context.newPage()
       await page.clock.install({ time: new Date(now) })

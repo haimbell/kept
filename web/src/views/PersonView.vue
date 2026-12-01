@@ -9,13 +9,13 @@ import { remindersApi, type PersonReminderLevel, type ReminderLevel } from '../a
 import { levelName, levelSummary } from '../lib/reminders'
 import PersonPlan from '../components/team/PersonPlan.vue'
 import PersonTaskCard from '../components/team/PersonTaskCard.vue'
+import TaskGroupList from '../components/TaskGroupList.vue'
 import AssignWork from '../components/team/AssignWork.vue'
 import PriorityEditor from '../components/team/PriorityEditor.vue'
 import PersonSearch from '../components/team/PersonSearch.vue'
 import PersonTimeOff from '../components/team/PersonTimeOff.vue'
 import WeekFilter from '../components/team/WeekFilter.vue'
 import type { WeekFilterKind } from '../lib/personWeekFilter'
-import { blockGroupLabel } from '../lib/managerCalendar'
 import PersonToday from '../components/team/PersonToday.vue'
 import { isAdmin } from '../api/auth'
 import { currentUser } from '../session'
@@ -134,8 +134,6 @@ function onGroup(blocks: Block[], key: string) {
 async function reloadAll() {
   await Promise.all([load(), planRef.value?.reload()])
 }
-const tasksCount = (n: number) => t('person.group.count', { n }, n)
-const span = (b: Block) => `${formatTime(b.start, zone.value, locale.value)}–${formatTime(b.end, zone.value, locale.value)}`
 
 const kept = computed(() => {
   const c = history.value?.commitments
@@ -187,21 +185,8 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
       </PersonPlan>
 
       <div v-if="groupList || pickedBlock?.task || picked" class="side">
-        <section v-if="groupList" class="card" :aria-label="t('person.group.title')">
-          <div class="gtop">
-            <p class="ch">{{ blockGroupLabel(groupList, tasksCount) }}</p>
-            <button class="btn sm" type="button" :aria-label="t('person.priority.close')" @click="closePanel">✕</button>
-          </div>
-          <p class="s hint">{{ t('person.group.hint') }}</p>
-          <ul class="glist">
-            <li v-for="b in groupList" :key="b.task?.id ?? b.start">
-              <button class="gitem" :class="{ on: pickedBlock?.task?.id === b.task?.id, mine: !!b.task && planFromYou.includes(b.task.id) }" type="button"
-                :aria-pressed="pickedBlock?.task?.id === b.task?.id" @click="pickedBlock = b; picked = null">
-                <span class="t" dir="auto">{{ b.task?.title }}</span><span class="s">{{ span(b) }}</span>
-              </button>
-            </li>
-          </ul>
-        </section>
+        <TaskGroupList v-if="groupList" :blocks="groupList" :time-zone="zone" :selected-id="pickedBlock?.task?.id" :marked="planFromYou" :hint="t('person.group.hint')"
+          @pick="(b) => { pickedBlock = b; picked = null }" @close="closePanel" />
 
         <section v-if="pickedBlock?.task" class="card" :aria-label="t('person.priority.title')">
           <PersonTaskCard :user-id="userId" :person-name="week.person.name" :time-zone="zone" :block="pickedBlock" :from-you="planFromYou.includes(pickedBlock.task.id)"
@@ -356,14 +341,6 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
 .more { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; align-items: start; margin-block-end: 16px; }
 
 .half { flex: 1 1 400px; min-inline-size: 0; }
-.gtop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.gtop .ch { margin: 0; }
-.glist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-block-size: 320px; overflow-y: auto; }
-.gitem { all: unset; box-sizing: border-box; display: flex; justify-content: space-between; gap: 8px; inline-size: 100%; padding: 6px 8px; border-radius: var(--radius-sm); cursor: pointer; font-size: 13px; }
-.gitem:hover, .gitem.on { background: var(--line-soft); }
-.gitem.mine { border-inline-start: 3px solid var(--accent); }
-.gitem:focus-visible { outline: 2px solid var(--accent); }
-.gitem .s { flex: none; }
 .hint { margin: -4px 0 12px; }
 .add-routine { margin-block-start: 12px; }
 .hist { display: flex; gap: 8px; align-items: flex-end; overflow-x: auto; }
