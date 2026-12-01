@@ -1,5 +1,6 @@
 import { query, request } from './http'
 import type { Span } from './plan'
+import type { Localized } from './sources'
 
 /** The manager screens: teams, people, capacity targets, team load, a person's week and history, unassigned missions. */
 
@@ -172,6 +173,31 @@ export interface PersonWeek {
   load: LoadSummary
 }
 
+/**
+ * An app they connected: a source Kept reads for them, or a chatbot that reaches Kept for them. A source's health: ok,
+ * waiting (no sync yet), failing (its last sync failed) or reconnect (its sign-in ended). lastSyncAt is a chatbot's last call.
+ */
+export interface PersonApp {
+  kind: 'source' | 'chatbot'
+  provider: string
+  name: Localized
+  icon: string
+  connectedAt: string
+  lastSyncAt: string | null
+  health: 'ok' | 'waiting' | 'failing' | 'reconnect' | null
+  sample: boolean
+}
+
+/** An admin's look at someone today: their day (same privacy as the week), their apps and when they were last active. */
+export interface PersonToday {
+  id: string
+  name: string
+  timeZone: string
+  lastActiveAt: string | null
+  apps: PersonApp[]
+  day: ManagerDay
+}
+
 export type CommitmentState = 'open' | 'kept' | 'missed' | 'renegotiated'
 
 export interface PersonHistory {
@@ -244,6 +270,8 @@ export const teamApi = {
   priority: (userId: string, taskId: string) => request<Priority>('GET', `/api/people/${userId}/tasks/${taskId}/priority`),
   setPriority: (userId: string, taskId: string, body: { horizon: Horizon; rank: number }) =>
     request<Priority>('PUT', `/api/people/${userId}/tasks/${taskId}/priority`, body),
+  /** Admins only. */
+  today: (userId: string) => request<PersonToday>('GET', `/api/people/${userId}/today`),
   history: (userId: string, weeks?: number) => request<PersonHistory>('GET', `/api/people/${userId}/history${query({ weeks })}`),
 
   targets: () => request<Targets>('GET', '/api/targets'),

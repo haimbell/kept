@@ -1,5 +1,6 @@
 using Kept.Api.Platform;
 using Kept.Infrastructure.Identity;
+using Kept.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Identity;
@@ -50,7 +51,7 @@ public static class OidcEndpoints
             ? Results.Challenge(new AuthenticationProperties { RedirectUri = "/api/auth/oidc/callback" }, [OidcOptions.Scheme])
             : Results.NotFound());
 
-        group.MapGet("/callback", async (HttpContext http, OidcAccounts accounts, SignInManager<KeptUser> signIn) =>
+        group.MapGet("/callback", async (HttpContext http, OidcAccounts accounts, SignInManager<KeptUser> signIn, LastActive lastActive, KeptDbContext db) =>
         {
             var external = await http.AuthenticateAsync(IdentityConstants.ExternalScheme);
             await http.SignOutAsync(IdentityConstants.ExternalScheme);
@@ -61,6 +62,7 @@ public static class OidcEndpoints
             }
 
             await signIn.SignInAsync(user, isPersistent: true, authenticationMethod: OidcOptions.Scheme);
+            await lastActive.TouchAsync(db, user.Id, http.RequestAborted);
             return Results.Redirect("/");
         });
     }

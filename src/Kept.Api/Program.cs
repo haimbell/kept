@@ -94,6 +94,7 @@ try
     app.UseMiddleware<CurrentOrgMiddleware>();
     app.UseMiddleware<PasswordChangeGate>();
     app.UseAuthorization();
+    app.UseMiddleware<LastActiveMiddleware>();
 
     app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
     app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
