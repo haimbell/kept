@@ -27,7 +27,7 @@ public sealed class WorkItemSource : IOrgScoped
 }
 
 /// <summary>
-/// A per-person intake rule, made from "not mine / not now" feedback or the "ignore this kind" tool:
+/// A per-person intake rule, made from "not relevant / not now" feedback or the "ignore this kind" tool:
 /// "ignore mentions in #random", "plan Jira issues from FIN when there is room". Every field set must match.
 /// </summary>
 public sealed class IntakeRule : IOrgScoped

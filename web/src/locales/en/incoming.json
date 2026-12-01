@@ -7,7 +7,7 @@
   "keepOpen": "Keep open",
   "correct": "Correct what Kept did",
   "actions": {
-    "notMine": "Not mine",
+    "notRelevant": "Not relevant",
     "notNow": "Not now",
     "wrong": "Wrong"
   },
@@ -22,7 +22,7 @@
     "failed": "That didn't go through. Try again."
   },
   "youSaid": {
-    "notMine": "You said: not mine",
+    "notRelevant": "You said: not relevant",
     "notNow": "You said: not now",
     "wrong": "You said: wrong"
   },
@@ -41,5 +41,32 @@
     "ignored": "Ignored",
     "calendar": "On your calendar as busy time",
     "pending": "Being sorted"
+  },
+  "rules": {
+    "title": "Ignored and later",
+    "intro": "What Kept skips, or plans for when there is room, because you said so. Remove one to get those items back.",
+    "empty": "Nothing yet. Use Not relevant on a task to skip things like it.",
+    "failed": "Couldn't load these.",
+    "line": "{source} {what} {where}",
+    "inChannel": "in {value}",
+    "fromSender": "from {value}",
+    "badge": {
+      "ignore": "Skipped",
+      "later": "Later"
+    },
+    "kinds": {
+      "messageAwaitingReply": "messages waiting for a reply",
+      "mention": "mentions",
+      "actionItem": "action items",
+      "reviewRequest": "review requests",
+      "assignedIssue": "assigned issues",
+      "routine": "routines",
+      "meeting": "meetings",
+      "signup": "signups",
+      "other": "items",
+      "any": "items"
+    },
+    "remove": "Remove",
+    "removeLabel": "Remove rule: {rule}"
   }
 }

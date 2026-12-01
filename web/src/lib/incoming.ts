@@ -1,4 +1,4 @@
-import type { IncomingItem, IntakeFeedback } from '../api/incoming'
+import type { IncomingItem, IntakeFeedback, IntakeRule } from '../api/incoming'
 import { formatSlot } from './moveSlots'
 import { formatTime, todayIn } from './time'
 
@@ -38,8 +38,8 @@ export function plannedWhen(at: string, timeZone: string, locale: string, now: D
 export type FeedbackKind = Exclude<IntakeFeedback, 'none'>
 
 /**
- * The one-tap corrections an item offers. Open work Kept planned or linked: Not mine, Not now, Wrong (on a policy's
- * task, Not mine is recorded and the policy keeps the owner). Something it ignored: Wrong (plan it after all).
+ * The one-tap corrections an item offers. Open work Kept planned or linked: Not relevant, Not now, Wrong (on a policy's
+ * task, Not relevant is recorded and the policy keeps the owner). Something it ignored: Wrong (plan it after all).
  * Busy time from the calendar and items already corrected: none.
  */
 export function feedbackActions(item: IncomingItem): FeedbackKind[] {
@@ -47,10 +47,17 @@ export function feedbackActions(item: IncomingItem): FeedbackKind[] {
   if (item.outcome === 'ignored') return ['wrong']
   if (item.assignedElsewhere) return ['wrong']
   if (item.work && item.work.status !== 'open') return ['wrong']
-  return ['notMine', 'notNow', 'wrong']
+  return ['notRelevant', 'notNow', 'wrong']
 }
 
 /** The feed's title for an item: the work's title when there is work, else the source item's own title. */
 export function itemTitle(item: IncomingItem): string {
   return item.work?.title ?? item.title
+}
+
+/** Where a rule applies, narrowest first: a channel ("in #random"), else a sender ("from dana@acme.com"), else anywhere. */
+export function ruleWhere(rule: Pick<IntakeRule, 'channel' | 'actor'>): Line | null {
+  if (rule.channel) return { key: 'inChannel', values: { value: rule.channel } }
+  if (rule.actor) return { key: 'fromSender', values: { value: rule.actor } }
+  return null
 }

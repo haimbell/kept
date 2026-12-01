@@ -21,7 +21,7 @@ export type IntakeOutcome = 'pending' | 'created' | 'linked' | 'ignored' | 'cale
 
 export type IntakeDecider = 'rule' | 'policy' | 'ai' | 'fallback' | 'personRule'
 
-export type IntakeFeedback = 'none' | 'notMine' | 'notNow' | 'wrong'
+export type IntakeFeedback = 'none' | 'notRelevant' | 'notNow' | 'wrong'
 
 export type IntakeRuleScope = 'auto' | 'channel' | 'sender' | 'kind'
 

@@ -101,7 +101,7 @@ public static class IntakeRules
 
     /// <summary>
     /// The rule a piece of feedback makes: same provider and kind, narrowed to the channel ("mentions in #random"),
-    /// else to the sender, so one "not mine" never silences a whole source. A scope can say otherwise.
+    /// else to the sender, so one "not relevant" never silences a whole source. A scope can say otherwise.
     /// </summary>
     public static IntakeRule RuleFrom(Guid userId, IncomingSignal s, IntakeRuleAction action, IntakeRuleScope scope = IntakeRuleScope.Auto)
     {

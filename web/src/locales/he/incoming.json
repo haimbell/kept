@@ -7,7 +7,7 @@
   "keepOpen": "להשאיר פתוח",
   "correct": "תיקון מה ש-Kept עשה",
   "actions": {
-    "notMine": "לא שלי",
+    "notRelevant": "לא רלוונטי",
     "notNow": "לא עכשיו",
     "wrong": "טעות"
   },
@@ -22,7 +22,7 @@
     "failed": "זה לא עבר. נסו שוב."
   },
   "youSaid": {
-    "notMine": "סימנת: לא שלי",
+    "notRelevant": "סימנת: לא רלוונטי",
     "notNow": "סימנת: לא עכשיו",
     "wrong": "סימנת: טעות"
   },
@@ -41,5 +41,32 @@
     "ignored": "לא טופל",
     "calendar": "ביומן שלך כזמן תפוס",
     "pending": "בטיפול"
+  },
+  "rules": {
+    "title": "התעלמות ודחייה",
+    "intro": "על מה Kept מדלג, או דוחה לזמן שיש בו מקום, כי ביקשת. הסרת כלל תחזיר את הפריטים האלה.",
+    "empty": "עוד אין. אפשר לסמן ״לא רלוונטי״ במשימה כדי לדלג על דברים כאלה.",
+    "failed": "לא הצלחנו לטעון.",
+    "line": "{what} מ-{source} {where}",
+    "inChannel": "ב-{value}",
+    "fromSender": "מ-{value}",
+    "badge": {
+      "ignore": "מדלגים",
+      "later": "אחר כך"
+    },
+    "kinds": {
+      "messageAwaitingReply": "הודעות שמחכות לתשובה",
+      "mention": "אזכורים",
+      "actionItem": "משימות לביצוע",
+      "reviewRequest": "בקשות סקירה",
+      "assignedIssue": "משימות שהוקצו",
+      "routine": "שגרות",
+      "meeting": "פגישות",
+      "signup": "הרשמות",
+      "other": "פריטים",
+      "any": "פריטים"
+    },
+    "remove": "הסרה",
+    "removeLabel": "הסרת כלל: {rule}"
   }
 }

@@ -122,8 +122,8 @@ public enum IntakeFeedback
 {
     None = 0,
 
-    /// <summary>Not this person's work: the task is dropped and similar signals are ignored for them.</summary>
-    NotMine = 1,
+    /// <summary>Not relevant: the task is dropped and, unless asked otherwise, similar signals are ignored for them.</summary>
+    NotRelevant = 1,
 
     /// <summary>Real, but not now: the task waits for room, and similar signals are planned for when there is room.</summary>
     NotNow = 2,

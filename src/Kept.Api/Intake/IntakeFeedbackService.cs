@@ -11,19 +11,20 @@ namespace Kept.Api.Intake;
 public sealed record IntakeRuleDto(Guid Id, string Provider, SignalKind? Kind, string? Channel, string? Actor, IntakeRuleAction Action, string Description, DateTimeOffset CreatedAt);
 
 /// <summary>
-/// What feedback changed. Effect: <c>dropped</c> (not mine: the task is gone), <c>deferred</c> (not now: when there is
+/// What feedback changed. Effect: <c>dropped</c> (not relevant: the task is gone), <c>deferred</c> (not now: when there is
 /// room), <c>created</c> (wrong on an ignored signal: it is planned now), <c>policyOwned</c> (a response policy owns the
 /// task, so it stays; tell the manager), or <c>recorded</c> (kept for future decisions).
 /// </summary>
 public sealed record FeedbackResultDto(IncomingItemDto Item, IntakeRuleDto? Rule, string Effect);
 
 /// <summary>
-/// "Not mine", "not now" and "wrong" on an intake decision. Stored on the signal (the AI sees recent feedback in its
+/// "Not relevant", "not now" and "wrong" on an intake decision. Stored on the signal (the AI sees recent feedback in its
 /// prompt) and turned into a simple per-person rule, so the next similar signal is decided the same way without AI.
 /// </summary>
 public sealed class IntakeFeedbackService(KeptDbContext db, IntakeService intake, IncomingQueries queries, PlanningService planning, TimeProvider clock)
 {
-    public async Task<FeedbackResultDto> ApplyAsync(Actor me, IncomingSignal row, IntakeFeedback kind, string? note, IntakeRuleScope scope, CancellationToken ct)
+    public async Task<FeedbackResultDto> ApplyAsync(Actor me, IncomingSignal row, IntakeFeedback kind, string? note, IntakeRuleScope scope, CancellationToken ct,
+        bool makeRule = true)
     {
         var now = clock.GetUtcNow();
         row.Feedback = kind;
@@ -38,8 +39,8 @@ public sealed class IntakeFeedbackService(KeptDbContext db, IntakeService intake
 
         switch (kind)
         {
-            case IntakeFeedback.NotMine:
-                if (personal) rule = await RuleAsync(me, row, IntakeRuleAction.Ignore, scope, ct);
+            case IntakeFeedback.NotRelevant:
+                if (personal && makeRule) rule = await RuleAsync(me, row, IntakeRuleAction.Ignore, scope, ct);
                 if (mine && item!.TriggerEventId is not null)
                 {
                     effect = "policyOwned";
@@ -48,14 +49,14 @@ public sealed class IntakeFeedbackService(KeptDbContext db, IntakeService intake
                 {
                     item!.Status = WorkStatus.Dropped;
                     item.UpdatedAt = now;
-                    db.PlanEvents.Add(new PlanEvent { WorkItemId = item.Id, ActorId = me.Id, UserId = me.Id, Kind = PlanEventKind.Dropped, Reason = "Not mine (intake feedback)", At = now });
+                    db.PlanEvents.Add(new PlanEvent { WorkItemId = item.Id, ActorId = me.Id, UserId = me.Id, Kind = PlanEventKind.Dropped, Reason = "Not relevant (intake feedback)", At = now });
                     effect = "dropped";
                 }
 
                 break;
 
             case IntakeFeedback.NotNow:
-                if (personal) rule = await RuleAsync(me, row, IntakeRuleAction.Later, scope, ct);
+                if (personal && makeRule) rule = await RuleAsync(me, row, IntakeRuleAction.Later, scope, ct);
                 if (mine && item!.TriggerEventId is not null)
                 {
                     effect = "policyOwned";

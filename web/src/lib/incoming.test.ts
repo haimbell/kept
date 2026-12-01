@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { item } from '../test/fixtures'
-import { feedbackActions, itemTitle, outcomeLine } from './incoming'
+import { feedbackActions, itemTitle, outcomeLine, ruleWhere } from './incoming'
 
 const zone = 'Asia/Jerusalem'
 const now = new Date('2026-12-03T08:40:00Z') // 10:40 in Jerusalem
@@ -34,9 +34,9 @@ describe('outcomeLine', () => {
 })
 
 describe('feedbackActions', () => {
-  it('offers Not mine, Not now and Wrong on open work Kept planned or linked', () => {
-    expect(feedbackActions(item())).toEqual(['notMine', 'notNow', 'wrong'])
-    expect(feedbackActions(item({ outcome: 'linked' }))).toEqual(['notMine', 'notNow', 'wrong'])
+  it('offers Not relevant, Not now and Wrong on open work Kept planned or linked', () => {
+    expect(feedbackActions(item())).toEqual(['notRelevant', 'notNow', 'wrong'])
+    expect(feedbackActions(item({ outcome: 'linked' }))).toEqual(['notRelevant', 'notNow', 'wrong'])
   })
 
   it('offers only Wrong on something it ignored', () => {
@@ -54,5 +54,13 @@ describe('itemTitle', () => {
   it('shows the work’s title, else the source item’s', () => {
     expect(itemTitle(item())).toBe('Confirm the seat count with Adèle')
     expect(itemTitle(item({ work: null }))).toBe('Seat count before the renewal')
+  })
+})
+
+describe('ruleWhere', () => {
+  it('names the channel, else the sender, else nothing', () => {
+    expect(ruleWhere({ channel: '#random', actor: 'dana' })).toEqual({ key: 'inChannel', values: { value: '#random' } })
+    expect(ruleWhere({ channel: null, actor: 'dana@acme.example' })).toEqual({ key: 'fromSender', values: { value: 'dana@acme.example' } })
+    expect(ruleWhere({ channel: null, actor: null })).toBeNull()
   })
 })

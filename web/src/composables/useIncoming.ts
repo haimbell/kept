@@ -41,7 +41,7 @@ export function useIncoming() {
     }
   }
 
-  /** Not mine, Not now or Wrong. Returns the effect. */
+  /** Not relevant, Not now or Wrong. Returns the effect. */
   const feedback = (item: IncomingItem, kind: FeedbackKind) =>
     run(item.id, async () => {
       const result: FeedbackResult = await incomingApi.feedback(item.id, kind)

@@ -123,16 +123,16 @@ public sealed class IntakeTests(KeptApiFactory factory) : IClassFixture<KeptApiF
     }
 
     [Fact]
-    public async Task Not_mine_drops_the_task_and_becomes_a_rule_and_wrong_brings_it_back()
+    public async Task Not_relevant_drops_the_task_and_becomes_a_rule_and_wrong_brings_it_back()
     {
         factory.NextMondayMorning();
         var sam = await _host.MemberAsync("sam.feedback@example.com");
         var first = await _host.EmitAsync(Mention(sam.Id, "f-1", channel: "#random"));
         Assert.Equal(IntakeOutcome.Created, first.Outcome);
 
-        var notMine = await IntakeHost.Json(await sam.Client.PostAsJsonAsync($"/api/incoming/{first.SignalId}/feedback", new { kind = "notMine" }, Ct));
-        Assert.Equal("dropped", notMine.GetProperty("effect").GetString());
-        Assert.Equal("Ignore Fake-chat mentions in #random", notMine.GetProperty("rule").GetProperty("description").GetString());
+        var notRelevant = await IntakeHost.Json(await sam.Client.PostAsJsonAsync($"/api/incoming/{first.SignalId}/feedback", new { kind = "notRelevant" }, Ct));
+        Assert.Equal("dropped", notRelevant.GetProperty("effect").GetString());
+        Assert.Equal("Ignore Fake-chat mentions in #random", notRelevant.GetProperty("rule").GetProperty("description").GetString());
         Assert.Equal(WorkStatus.Dropped, (await _host.AsOrgAsync(async (_, db) => await db.WorkItems.SingleAsync(w => w.Id == first.WorkItemId, Ct))).Status);
 
         // The next mention in #random is ignored by Sam's rule; #sales still plans.
@@ -161,6 +161,39 @@ public sealed class IntakeTests(KeptApiFactory factory) : IClassFixture<KeptApiF
         });
 
         Assert.Equal(HttpStatusCode.BadRequest, (await sam.Client.PostAsJsonAsync($"/api/incoming/{first.SignalId}/feedback", new { kind = "none" }, Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Not_relevant_on_the_task_drops_it_alone_or_with_a_rule_and_only_for_its_owner()
+    {
+        factory.NextMondayMorning();
+        var rina = await _host.MemberAsync("rina.irrelevant@example.com");
+        var other = await _host.MemberAsync("other.irrelevant@example.com");
+        var one = await _host.EmitAsync(Mention(rina.Id, "nr-1", channel: "#news"));
+        var two = await _host.EmitAsync(Mention(rina.Id, "nr-2", channel: "#news"));
+        var panel = await rina.Client.GetFromJsonAsync<JsonElement>($"/api/tasks/{one.WorkItemId}/panel", Ct);
+        Assert.True(panel.GetProperty("canDismiss").GetBoolean());
+
+        // Someone else can't, and a task Rina made by hand has nothing to act on.
+        Assert.Equal(HttpStatusCode.NotFound, (await other.Client.PostAsJsonAsync($"/api/tasks/{one.WorkItemId}/not-relevant", new { }, Ct)).StatusCode);
+        var manual = await IntakeHost.Json(await rina.Client.PostAsJsonAsync("/api/tasks", new { title = "By hand" }, Ct));
+        Assert.Equal(HttpStatusCode.Conflict, (await rina.Client.PostAsJsonAsync($"/api/tasks/{manual.GetProperty("id").GetGuid()}/not-relevant", new { }, Ct)).StatusCode);
+
+        // Just this one: dropped, no rule, and the next one in #news still plans.
+        var alone = await IntakeHost.Json(await rina.Client.PostAsJsonAsync($"/api/tasks/{one.WorkItemId}/not-relevant", new { }, Ct));
+        Assert.Equal(("dropped", JsonValueKind.Null), (alone.GetProperty("effect").GetString(), alone.GetProperty("rule").ValueKind));
+        Assert.Empty((await rina.Client.GetFromJsonAsync<JsonElement>("/api/intake/rules", Ct)).EnumerateArray());
+        Assert.False((await rina.Client.GetFromJsonAsync<JsonElement>($"/api/tasks/{one.WorkItemId}/panel", Ct)).GetProperty("canDismiss").GetBoolean());
+
+        // And things like this: dropped, and the next mention in #news is ignored.
+        var similar = await IntakeHost.Json(await rina.Client.PostAsJsonAsync($"/api/tasks/{two.WorkItemId}/not-relevant", new { similar = true }, Ct));
+        Assert.Equal("Ignore Fake-chat mentions in #news", similar.GetProperty("rule").GetProperty("description").GetString());
+        Assert.Equal(IntakeOutcome.Ignored, (await _host.EmitAsync(Mention(rina.Id, "nr-3", channel: "#news"))).Outcome);
+        await _host.AsOrgAsync(async (_, db) =>
+        {
+            Assert.Equal(WorkStatus.Dropped, (await db.WorkItems.SingleAsync(w => w.Id == two.WorkItemId, Ct)).Status);
+            Assert.Equal(IntakeFeedback.NotRelevant, (await db.IncomingSignals.SingleAsync(s => s.Id == one.SignalId, Ct)).Feedback);
+        });
     }
 
     [Fact]
@@ -213,7 +246,7 @@ public sealed class IntakeTests(KeptApiFactory factory) : IClassFixture<KeptApiF
         {
             Assert.DoesNotContain("Salary review", await other.GetStringAsync("/api/incoming", Ct));
             Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/incoming/{secret.SignalId}", Ct)).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync($"/api/incoming/{secret.SignalId}/feedback", new { kind = "notMine" }, Ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync($"/api/incoming/{secret.SignalId}/feedback", new { kind = "notRelevant" }, Ct)).StatusCode);
         }
 
         // The manager may see the task as a manager does, but not where it came from.

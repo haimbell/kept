@@ -1,3 +1,4 @@
+import type { FeedbackResult } from './incoming'
 import type { Routine } from './routines'
 import { query, request } from './http'
 import type { Horizon, Task, TimeClass, TaskStatus } from './tasks'
@@ -98,6 +99,8 @@ export interface TaskPanel {
   detailsAvailable?: boolean
   /** Someone gave it to you and it waits for your reply: its time is held tentatively. */
   waiting?: boolean
+  /** Yours, open, and it came from your tools (not a response policy): offer Not relevant. */
+  canDismiss?: boolean
 }
 
 export type TierSource = 'none' | 'rule' | 'crm' | 'kept'
@@ -295,6 +298,8 @@ export const memberApi = {
   start: (id: string) => request<{ startedAt: string }>('POST', `/api/tasks/${id}/start`),
   done: (id: string) => request<Task>('POST', `/api/tasks/${id}/done`),
   notDone: (id: string) => request<Task>('POST', `/api/tasks/${id}/not-done`),
+  /** Drops a task that came from your tools; similar: also ignore things like it from now on. */
+  notRelevant: (id: string, similar: boolean) => request<FeedbackResult>('POST', `/api/tasks/${id}/not-relevant`, { similar }),
   move: (id: string, body: MoveRequest) => request<{ pastWindow: boolean; windowEnd: string | null; placed: Span }>('POST', `/api/tasks/${id}/move`, body),
   setTags: (id: string, tags: string[]) => request<{ tags: string[] }>('PUT', `/api/tasks/${id}/tags`, { tags }),
 

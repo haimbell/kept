@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kept.Api.Intake;
 
-/// <param name="Kind">notMine, notNow or wrong.</param>
+/// <param name="Kind">notRelevant, notNow or wrong.</param>
 /// <param name="Scope">How wide the rule is: auto (channel, else sender), channel, sender or kind.</param>
 public sealed record FeedbackRequest(IntakeFeedback Kind, string? Note = null, IntakeRuleScope Scope = IntakeRuleScope.Auto);
 
@@ -67,7 +67,7 @@ public sealed class IncomingModule : IEndpointModule
             var me = await Actor.LoadAsync(p, users, db);
             if (request.Kind == IntakeFeedback.None)
             {
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["kind"] = ["Use notMine, notNow or wrong."] });
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["kind"] = ["Use notRelevant, notNow or wrong."] });
             }
 
             var row = await queries.FindAsync(me, id, ct);

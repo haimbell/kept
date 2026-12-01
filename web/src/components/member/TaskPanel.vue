@@ -16,7 +16,7 @@ import TaskDetailSections from './TaskDetailSections.vue'
 
 /**
  * The block panel (design: Block): what the task is, where it came from, why it sits here and what happened to it,
- * with Start, Done, Move and Open source. The recap is built only on request, and only offered when an AI
+ * with Start, Done, Move, Not relevant (work from your tools: just this one, or things like it too) and Open source. The recap is built only on request, and only offered when an AI
  * provider is set up (the AI slice owns building it).
  */
 const props = defineProps<{ taskId: string; timeZone: string; now: string | null }>()
@@ -94,6 +94,20 @@ async function act(action: () => Promise<unknown>) {
 
 const start = () => act(() => memberApi.start(props.taskId))
 const done = () => act(() => memberApi.done(props.taskId))
+
+// Not relevant: drop it, and with "things like this" Kept ignores similar items from now on.
+const dismissing = ref(false)
+const notice = ref<string | null>(null)
+watch(() => props.taskId, () => {
+  dismissing.value = false
+  notice.value = null
+})
+const notRelevant = (similar: boolean) =>
+  act(async () => {
+    const result = await memberApi.notRelevant(props.taskId, similar)
+    dismissing.value = false
+    notice.value = t(result.rule ? 'task.dismiss.droppedRule' : 'task.dismiss.dropped')
+  })
 
 const openSource = computed(() => panel.value?.sources.find((s) => s.url))
 const sourceButton = computed(() => (openSource.value?.kind === 'email' ? t('task.openThread') : t('task.openSource')))
@@ -247,9 +261,20 @@ function readRecap() {
         <span v-else-if="panel.startedAt" class="chip due">{{ t('task.startedAt', { time: time(panel.startedAt) }) }}</span>
         <button v-if="panel.canEdit" class="btn sm" :class="{ pri: !panel.mine || !!panel.startedAt }" type="button" :disabled="busy" @click="done">{{ t('today.done') }}</button>
         <button v-if="panel.mine" class="btn sm" type="button" :disabled="busy" @click="emit('move', panel)">{{ t('task.move') }}</button>
+        <button v-if="panel.canDismiss" class="btn sm" type="button" :disabled="busy" :aria-expanded="dismissing" @click="dismissing = !dismissing">{{ t('task.dismiss.button') }}</button>
         <SampleLinkChip v-if="openSource && isSampleUrl(openSource.url)" />
         <a v-else-if="openSource" class="btn sm" :href="openSource.url!" target="_blank" rel="noopener noreferrer">{{ sourceButton }} ↗</a>
       </div>
+      <div v-if="dismissing && panel.canDismiss && panel.status === 'open'" class="dismiss" role="group" :aria-label="t('task.dismiss.button')">
+        <span class="s">{{ t('task.dismiss.ask') }}</span>
+        <div class="chips">
+          <button class="btn sm" type="button" :disabled="busy" @click="notRelevant(false)">{{ t('task.dismiss.one') }}</button>
+          <button class="btn sm" type="button" :disabled="busy" @click="notRelevant(true)">{{ t('task.dismiss.similar') }}</button>
+          <button class="link cancel" type="button" @click="dismissing = false">{{ t('task.dismiss.cancel') }}</button>
+        </div>
+        <span class="s muted">{{ t('task.dismiss.hint') }}</span>
+      </div>
+      <p v-if="notice" class="s" role="status">{{ notice }}</p>
       <p v-if="error" class="error s" role="alert">{{ error }}</p>
       <!-- The page puts the block's time fields here (today/TimeEdit) when a block on the calendar opened the panel. -->
       <slot name="schedule" />
@@ -319,6 +344,8 @@ function readRecap() {
 .grow { flex: 1 1 0; display: flex; flex-direction: column; gap: 8px; min-inline-size: 0; }
 .title { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
 .actions { gap: 8px; }
+.dismiss { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--line-soft); }
+.dismiss .cancel { margin: 0; }
 .kvs .kv { border-block-start: 1px solid var(--line-soft); }
 .kvs .kv > span:last-child { text-align: end; }
 .chips.end { justify-content: flex-end; }

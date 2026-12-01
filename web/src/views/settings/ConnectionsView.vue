@@ -16,6 +16,7 @@ import { removalLines } from '../../lib/sample'
 import Icon, { type IconName } from '../../components/Icon.vue'
 import AppTile from '../../components/sources/AppTile.vue'
 import ConnectorAppCard from '../../components/sources/ConnectorAppCard.vue'
+import IntakeRulesCard from '../../components/sources/IntakeRulesCard.vue'
 import SideDrawer from '../../components/sources/SideDrawer.vue'
 import SlackSettingsForm from '../../components/sources/SlackSettingsForm.vue'
 import SourcePanel from '../../components/sources/SourcePanel.vue'
@@ -32,7 +33,7 @@ import { currentUser } from '../../session'
  * what it reads and never does, and for admins the app's guided setup. Managers see who on their team connected each
  * source, yes or no only. Sources come from the provider catalog, so a new connector shows up without UI changes.
  * Two scopes: My connections (Chatbots and Yours, at /settings/connections, where OAuth callbacks land) and, under
- * Admin, Connector apps (Company and Apps to set up). A callback for a company source is passed on to Connector apps.
+ * Admin, Connector apps (Company and Apps to set up). My connections ends with the person's Ignored and later rules. A callback for a company source is passed on to Connector apps.
  */
 const props = withDefaults(defineProps<{ scope?: 'mine' | 'org' }>(), { scope: 'mine' })
 const { t, locale } = useI18n()
@@ -378,6 +379,7 @@ async function copy(text: string) {
         </div>
       </section>
     </template>
+    <IntakeRulesCard v-if="scope === 'mine' && loaded" />
     <p v-if="!loaded" class="s">{{ t('common.loading') }}</p>
 
     <SideDrawer :open="!!current" :title="currentFace?.name ?? ''" :subtitle="current?.kind === 'app' ? currentFace?.summary : null" :icon="currentFace?.icon ?? 'link'"

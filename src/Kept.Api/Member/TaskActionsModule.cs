@@ -35,7 +35,8 @@ public sealed record TaskPanelDto(
     int MinBlockMinutes, bool Splittable, string? Context, IReadOnlyList<SpanDto> Planned, WhyDto? Why, IReadOnlyList<HistoryDto> History,
     DateTimeOffset? StartedAt, bool Mine, bool CanEdit, bool RecapAvailable,
     Kept.Api.Tasks.Details.TaskClientDto? Client = null, IReadOnlyList<Kept.Api.Tasks.Details.TaskLinkDto>? Links = null,
-    IReadOnlyList<Kept.Api.Tasks.Details.TaskPersonDto>? People = null, bool DetailsAvailable = false, bool Waiting = false);
+    IReadOnlyList<Kept.Api.Tasks.Details.TaskPersonDto>? People = null, bool DetailsAvailable = false, bool Waiting = false,
+    bool CanDismiss = false);
 
 public sealed record MoveRequest(DateTimeOffset Start, int? Minutes = null, string? ReasonCode = null, string? Note = null);
 
@@ -69,6 +70,7 @@ public sealed class TaskActionsModule : IEndpointModule
             return Results.Ok(await PanelAsync(me, item, db, clock.GetUtcNow(), ct) with
             {
                 Client = extras.Client, Links = extras.Links, People = extras.People, DetailsAvailable = extras.DetailsAvailable,
+                CanDismiss = await Intake.IntakeRulesModule.DismissableSignalAsync(db, me, item, ct) is not null,
             });
         });
 

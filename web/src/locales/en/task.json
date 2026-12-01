@@ -176,5 +176,15 @@
     "line": "{name} gave you this: it waits for your reply. Its time is held for you until then.",
     "lineNoFrom": "This was given to you: it waits for your reply. Its time is held for you until then.",
     "reply": "Reply"
+  },
+  "dismiss": {
+    "button": "Not relevant",
+    "ask": "Drop it from your plan?",
+    "one": "Just this one",
+    "similar": "And things like this",
+    "hint": "Things like this: the same kind of item from the same channel, or else the same sender. You can undo it in Settings → Connections.",
+    "cancel": "Cancel",
+    "dropped": "Dropped.",
+    "droppedRule": "Dropped. Kept will skip things like this from now on."
   }
 }
