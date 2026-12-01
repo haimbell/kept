@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { notificationsApi, type NotificationChannel, type NotificationSettings, type NotificationsInfo, type PushDevice } from '../../api/notifications'
 import { slackNote } from '../../lib/push'
 import { currentEnvironment, pushBlock } from '../../lib/push'
 import { checkPush, subscribeThisBrowser } from '../../composables/usePushGate'
 import { currentUser } from '../../session'
-import { desktopEndpoint, keptDesktop } from '../../lib/desktop'
+import { desktopEndpoint, desktopOffer, keptDesktop, type DesktopOffer } from '../../lib/desktop'
+import DesktopDownload from '../../components/DesktopDownload.vue'
 import OwnReminderLevel from '../../components/settings/OwnReminderLevel.vue'
 
 /**
@@ -15,7 +17,8 @@ import OwnReminderLevel from '../../components/settings/OwnReminderLevel.vue'
  * a Slack DM from the Kept bot, or both, with what Slack still needs), the person's own reminder level for tasks someone
  * gives them (read-only: their manager sets it; not shown in a solo workspace), the devices that get them with Remove, and a test
  * push. Pushes wait outside the person's working hours. Where push can't work (no HTTPS, an iPhone outside the Home
- * Screen app, an old iOS) the page says what to do instead.
+ * Screen app, an old iOS) the page says what to do instead. On a Mac or Windows browser it offers the desktop app
+ * (#desktop, which the profile menu links to).
  */
 const { t, locale } = useI18n()
 const info = ref<NotificationsInfo | null>(null)
@@ -50,7 +53,20 @@ async function load() {
     endpoint.value = (await registration?.pushManager.getSubscription())?.endpoint ?? null
   }
 }
-onMounted(load)
+const route = useRoute()
+const offer = ref<DesktopOffer | null>(null)
+// From the profile menu's "Get the desktop app", also when this page is already open.
+async function showDesktop() {
+  if (route.hash !== '#desktop' || !offer.value) return
+  await nextTick()
+  document.getElementById('desktop')?.scrollIntoView({ block: 'start' })
+}
+onMounted(async () => {
+  offer.value = await desktopOffer()
+  await load()
+  await showDesktop()
+})
+watch(() => route.hash, showDesktop)
 
 /** Asks permission (only on the click), then subscribes this browser with the install's key and registers it. */
 async function enable() {
@@ -169,6 +185,14 @@ const slack = computed(() => (info.value ? slackNote(info.value.slack) : null))
         <button class="btn" type="button" :disabled="info.devices.length === 0 || busy !== null" @click="test">{{ busy === 'test' ? t('notifications.testing') : t('notifications.test') }}</button>
         <span v-if="message" class="s" :class="message.kind === 'ok' ? 'ok' : 'error'" :role="message.kind === 'ok' ? 'status' : 'alert'">{{ message.text }}</span>
       </div>
+    </section>
+
+    <section v-if="offer" id="desktop" class="card mine" aria-labelledby="desktop-h">
+      <div>
+        <h2 id="desktop-h" class="h2">{{ t('desktopApp.title') }}</h2>
+        <p class="s">{{ t('desktopApp.lead') }}</p>
+      </div>
+      <DesktopDownload :offer="offer" />
     </section>
 
     <section class="card mine" aria-labelledby="kinds-h">

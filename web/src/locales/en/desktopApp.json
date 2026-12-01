@@ -1,0 +1,23 @@
+{
+  "title": "Kept desktop app",
+  "lead": "Kept in its own window and in the tray. It starts when you log in and shows your notifications as the computer's own, so there's no browser tab to keep open.",
+  "gateLead": "Or use the desktop app instead: it shows Kept's notifications itself, with nothing to allow in the browser.",
+  "download": {
+    "mac": "Download for Mac",
+    "windows": "Download for Windows"
+  },
+  "howTo": "How to install",
+  "steps": {
+    "mac": [
+      "Open Kept-mac.dmg and drag Kept to Applications.",
+      "Open Kept from Applications. The first time, macOS says it can't check the app: open System Settings, then Privacy & Security, and click Open Anyway next to Kept.",
+      "Type {address}, click Connect and sign in."
+    ],
+    "windows": [
+      "Run Kept-windows-setup.exe. It installs for you only, without admin rights.",
+      "If Windows SmartScreen stops it, click More info, then Run anyway.",
+      "Type {address}, click Connect and sign in."
+    ]
+  },
+  "menu": "Get the desktop app"
+}

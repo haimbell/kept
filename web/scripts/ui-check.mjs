@@ -30,6 +30,11 @@ const pages = [
   { name: 'person-task', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: 'Find more SMS deals' }).first().click() },
   { name: 'person-group', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: '14 tasks' }).first().click() },
   { name: 'person-search', path: `/team/${brendon}`, act: async (p) => { await p.getByPlaceholder('Task title').fill('follow'); await p.getByPlaceholder('Task title').press('Enter') } },
+  { name: 'notifications', path: '/settings/notifications' },
+  // Notifications off: the page Kept shows instead of the app, with the desktop app offered on a computer.
+  { name: 'push-gate', path: '/today?mockGate=off' },
+  { name: 'push-gate-install', path: '/today?mockGate=off', only: 'desktop', act: (p) => p.getByText('How to install').click() },
+  { name: 'profile-menu', path: '/today', act: (p) => p.getByRole('button', { name: 'Your account menu' }).click() },
   { name: 'connection-feed', path: '/settings/connector-apps/01a23295-aa8f-7801-8c6a-57af79e8ff01/feed' },
   { name: 'connection-feed-late', path: '/settings/connector-apps/01a23295-aa8f-7801-8c6a-57af79e8ff01/feed', act: (p) => p.locator('.fchip[data-filter="late"]').click() },
 ].filter((s) => !only || s.name.startsWith(only))

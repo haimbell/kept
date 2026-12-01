@@ -9,6 +9,7 @@ Kept is an ASP.NET Core app, so every setting can be given as an environment var
 | Single sign-on | `Oidc__*` | `OIDC_*` | `oidc.*` |
 | Connector apps (optional overrides) | `Google__*`, `Slack__*`, `Atlassian__*`, `GitHub__*` | `GOOGLE_*`, `SLACK_*`, `ATLASSIAN_*`, `GITHUB_PUBLIC_URL` | `google.*`, `slack.*`, `atlassian.*` |
 | Web Push | `Push__*` | `PUSH_SUBJECT` | `push.subject` |
+| Desktop app download links (default: the latest GitHub release; empty hides one) | `Desktop__MacDownload`, `Desktop__WindowsDownload` | env | `env` |
 | Logs | `Logging__Format`, `Serilog__*` | `KEPT_LOG_FORMAT`, `KEPT_LOG_LEVEL` | `logging.*` |
 
 See also [Single sign-on](sso.md), [Connectors](connectors/README.md), [Notifications](notifications.md) and [AI providers](ai-providers.md).

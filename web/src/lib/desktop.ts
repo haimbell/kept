@@ -44,3 +44,31 @@ export async function pairDesktop(): Promise<string | null> {
   }
   return desktopEndpoint()
 }
+
+/** A computer the desktop app runs on; null for phones, tablets (an iPad says "Macintosh" but has touch) and Linux. */
+export type DesktopSystem = 'mac' | 'windows'
+export function desktopSystem(userAgent: string, touch = false): DesktopSystem | null {
+  if (/Windows NT/.test(userAgent)) return 'windows'
+  if (/Macintosh/.test(userAgent) && !touch) return 'mac'
+  return null
+}
+
+/** The installer to offer this browser: null inside the app, on other systems, or when the server hides it. */
+export interface DesktopOffer {
+  system: DesktopSystem
+  url: string
+}
+
+let downloads: Promise<{ mac: string | null; windows: string | null } | null> | null = null
+
+/** Asked once per page load (GET /api/desktop/downloads, anonymous); a failure just hides the offer. */
+export async function desktopOffer(): Promise<DesktopOffer | null> {
+  if (keptDesktop()) return null
+  const system = desktopSystem(navigator.userAgent, navigator.maxTouchPoints > 1)
+  if (!system) return null
+  downloads ??= fetch('/api/desktop/downloads', { credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null)
+  const url = (await downloads)?.[system] ?? null
+  return url ? { system, url } : null
+}
