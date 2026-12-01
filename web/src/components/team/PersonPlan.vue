@@ -51,6 +51,17 @@ const go = (query: Record<string, string | undefined>) => void router.replace({ 
 const setView = (v: 'day' | 'week') => go(v === 'day' ? { view: 'day', date: plan.value?.week.days.some((d) => d.date === today.value) ? today.value : plan.value?.week.start, start: undefined } : { view: undefined, date: undefined, start: plan.value?.week.start })
 const step = (n: number) => (view.value === 'day' ? go({ date: addDays(date.value, n) }) : go({ start: addDays(plan.value?.week.start ?? today.value, 7 * n) }))
 const jump = (d: string) => (view.value === 'day' ? go({ date: d || undefined }) : go({ start: d || undefined }))
+const picker = ref<HTMLInputElement | null>(null)
+function openPicker() {
+  const input = picker.value
+  if (!input) return
+  try {
+    input.showPicker()
+  } catch {
+    // No showPicker (older browsers): the field takes focus and opens with the keyboard.
+    input.focus()
+  }
+}
 const onCurrent = computed(() => (view.value === 'day' ? date.value === today.value : !!plan.value?.week.days.some((d) => d.date === today.value)))
 const toCurrent = () => (view.value === 'day' ? go({ date: undefined }) : go({ start: undefined }))
 
@@ -166,16 +177,19 @@ function select(item: CalendarItem) {
 <template>
   <section class="card pp" :aria-label="t('person.week.label', { name: personName })">
     <div class="pp-top">
-      <h2 class="pp-h">{{ heading }}</h2>
+      <h2 class="pp-h">
+        <!-- The heading is the date picker: it says which day or week this is, and a click picks another. -->
+        <button class="pp-pick" type="button" :aria-label="t('person.plan.pickDate', { current: heading })" @click="openPicker">
+          {{ heading }}<span class="pp-caret" aria-hidden="true">▾</span>
+        </button>
+        <input ref="picker" class="pp-date" type="date" tabindex="-1" aria-hidden="true" :value="view === 'day' ? date : (plan?.week.start ?? '')"
+          @change="jump(($event.target as HTMLInputElement).value)" />
+      </h2>
       <div class="chips">
         <button class="btn sm" type="button" :aria-label="t(view === 'day' ? 'person.plan.previousDay' : 'team.prevWeek')" @click="step(-1)">{{ rtl ? '›' : '‹' }}</button>
         <button class="btn sm" type="button" :aria-label="t(view === 'day' ? 'person.plan.nextDay' : 'team.nextWeek')" @click="step(1)">{{ rtl ? '‹' : '›' }}</button>
         <button v-if="!onCurrent" class="btn sm" type="button" @click="toCurrent">{{ t(view === 'day' ? 'person.plan.backToToday' : 'person.plan.backToThisWeek') }}</button>
       </div>
-      <label class="pp-jump">
-        <span class="sr-only">{{ t('person.week.jump') }}</span>
-        <input type="date" :value="view === 'day' ? date : (plan?.week.start ?? '')" :aria-label="t('person.week.jump')" @change="jump(($event.target as HTMLInputElement).value)" />
-      </label>
       <div class="spacer"></div>
       <div class="seg" role="group" :aria-label="t('person.plan.viewLabel')">
         <button type="button" :class="{ on: view === 'day' }" :aria-pressed="view === 'day'" @click="setView('day')">{{ t('person.plan.day') }}</button>
@@ -219,8 +233,13 @@ function select(item: CalendarItem) {
 <style scoped>
 .pp { padding: 20px 16px; min-inline-size: 0; }
 .pp-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.pp-h { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
-.pp-jump input { block-size: 32px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding-inline: 8px; font: inherit; font-size: 13px; background: var(--surface); color: var(--ink); }
+.pp-h { position: relative; margin: 0; font-size: 20px; letter-spacing: -0.01em; }
+.pp-pick { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; border-radius: var(--radius-sm); padding: 2px 6px; margin-inline-start: -6px; }
+.pp-pick:hover { background: var(--line-soft); }
+.pp-pick:focus-visible { outline: 2px solid var(--accent); }
+.pp-caret { font-size: 13px; color: var(--muted); }
+/* The picker opens from the heading; the field itself stays out of sight under it. */
+.pp-date { position: absolute; inset-inline-start: 0; inset-block-end: 0; inline-size: 1px; block-size: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
 .spacer { flex: 1 1 0; }
 .pp-note { margin: 6px 0 10px; color: var(--faint); }
 .pp-scroll { position: relative; overflow-x: auto; margin-block-start: 12px; }

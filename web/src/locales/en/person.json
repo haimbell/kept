@@ -109,6 +109,7 @@
     "due": "Due",
     "effort": "Effort",
     "source": "From",
-    "tags": "Tags"
+    "tags": "Tags",
+    "pickDate": "{current}: pick another date"
   }
 }
