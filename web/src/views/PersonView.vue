@@ -9,6 +9,10 @@ import { levelName, levelSummary } from '../lib/reminders'
 import DayCalendar from '../components/DayCalendar.vue'
 import AssignWork from '../components/team/AssignWork.vue'
 import PriorityEditor from '../components/team/PriorityEditor.vue'
+import PersonSearch from '../components/team/PersonSearch.vue'
+import PersonTimeOff from '../components/team/PersonTimeOff.vue'
+import WeekFilter from '../components/team/WeekFilter.vue'
+import { filterKindOf, type WeekFilterKind } from '../lib/personWeekFilter'
 import PersonToday from '../components/team/PersonToday.vue'
 import { isAdmin } from '../api/auth'
 import { currentUser } from '../session'
@@ -112,8 +116,10 @@ const days = computed<ManagerDay[]>(() => {
 
 const variant: Record<ManagerItem['kind'], CalendarVariant> = { task: 'deadline', busy: 'internal', off: 'off', free: 'free' }
 const byKey = new Map<string, ManagerItem>()
+// Kinds the manager chose to hide on the week (WeekFilter).
+const hidden = ref<WeekFilterKind[]>([])
 function items(day: ManagerDay): CalendarItem[] {
-  return day.items.map((i) => {
+  return day.items.filter((i) => !hidden.value.includes(filterKindOf(i))).map((i) => {
     const key = `${i.kind}:${i.start}`
     byKey.set(key, i)
     return { key, variant: variant[i.kind], start: i.start, end: i.end, source: { type: 'free', span: { start: i.start, end: i.end } } }
@@ -241,6 +247,7 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
             <input type="date" :value="start ?? ''" :aria-label="t('person.week.jump')" @change="jump(($event.target as HTMLInputElement).value)" />
           </label>
         </div>
+        <WeekFilter v-model="hidden" class="week-filter" />
         <div class="grid" :style="{ '--n': days.length }">
           <div v-for="d in days" :key="d.date" class="col">
             <div class="dh"><span class="dn">{{ dayHead(d.date) }}</span><span class="s">{{ d.load.off ? t('person.week.off') : pct(d.load.percent) }}</span></div>
@@ -281,6 +288,18 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
           <p class="ch">{{ t('person.priority.title') }}</p>
           <p class="s hint">{{ t('person.priority.hint', { name: week.person.name }) }}</p>
           <PriorityEditor :user-id="userId" :task-id="picked.taskId" :title="picked.title" :person-name="week.person.name" @saved="load" @close="picked = null" />
+        </section>
+
+        <section class="card" :aria-label="t('personFind.search.title')">
+          <p class="ch">{{ t('personFind.search.title') }}</p>
+          <p class="s hint">{{ t('personFind.search.hint', { name: week.person.name }) }}</p>
+          <PersonSearch :user-id="userId" :person-name="week.person.name" :time-zone="zone" :picked-id="picked?.taskId" @pick="picked = $event" />
+        </section>
+
+        <section class="card" :aria-label="t('personFind.timeOff.title')">
+          <p class="ch">{{ t('personFind.timeOff.title') }}</p>
+          <p class="s hint">{{ t('personFind.timeOff.hint') }}</p>
+          <PersonTimeOff :user-id="userId" :person-name="week.person.name" />
         </section>
 
         <section class="card" :aria-label="t('person.fit.title')">
@@ -377,6 +396,7 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
 .legend { padding-inline-start: 0; }
 .sq.off { background: repeating-linear-gradient(135deg, var(--off-a) 0 3px, var(--off-b) 3px 6px); border: 1px solid var(--line); }
 .foot { margin: 8px 0 0; }
+.week-filter { margin-block-end: 8px; }
 .jump input { block-size: 32px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding-inline: 8px; font: inherit; font-size: 13px; background: var(--surface); color: var(--ink); }
 .pick { all: unset; box-sizing: border-box; display: block; inline-size: 100%; block-size: 100%; cursor: pointer; border-radius: inherit; }
 .pick:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 1px; }

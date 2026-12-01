@@ -214,6 +214,35 @@ export interface PersonHistory {
   clientEmails: ClientEmails | null
 }
 
+/** A stretch of leave or holidays (never the reason): first and last local dates; wholeDays false when it starts or ends mid-day. */
+export interface TimeOff {
+  from: string
+  to: string
+  start: string
+  end: string
+  wholeDays: boolean
+}
+
+export interface PersonTimeOff {
+  from: string
+  to: string
+  timeZone: string
+  periods: TimeOff[]
+}
+
+/** One of their tasks found by title: never private work. nextStart/nextEnd: the next planned block of open work, null when not placed. */
+export interface PersonTask {
+  taskId: string
+  title: string
+  status: 'open' | 'done' | 'dropped'
+  horizon: Horizon
+  fromYou: boolean
+  nextStart: string | null
+  nextEnd: string | null
+  deadlineAt: string | null
+  completedAt: string | null
+}
+
 export interface Target {
   id: string
   scope: TargetScope
@@ -273,6 +302,10 @@ export const teamApi = {
   /** Admins only. */
   today: (userId: string) => request<PersonToday>('GET', `/api/people/${userId}/today`),
   history: (userId: string, weeks?: number) => request<PersonHistory>('GET', `/api/people/${userId}/history${query({ weeks })}`),
+  /** Their leave and holidays, 3 months back to 6 ahead, as dates only. */
+  timeOff: (userId: string) => request<PersonTimeOff>('GET', `/api/people/${userId}/time-off`),
+  /** Their tasks by title, any week and source; never private work. */
+  findTasks: (userId: string, q: string) => request<PersonTask[]>('GET', `/api/people/${userId}/tasks${query({ q })}`),
 
   targets: () => request<Targets>('GET', '/api/targets'),
   createTarget: (body: NewTarget) => request<{ id: string }>('POST', '/api/targets', body),

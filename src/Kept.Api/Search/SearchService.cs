@@ -40,7 +40,8 @@ public sealed class SearchService(KeptDbContext db, AiGateway ai)
           FROM search_documents d
           WHERE d.org_id = @org AND (@type::text IS NULL OR d.entity_type = @type::text) AND (
             (d.entity_type = 'Task' AND EXISTS (SELECT 1 FROM work_items w WHERE w.id = d.entity_id AND w.org_id = @org
-               AND (@mgr OR w.owner_id = @me OR w.owner_id IS NULL) AND (NOT w.private OR w.owner_id = @me)))
+               AND (@owner::uuid IS NULL AND (@mgr OR w.owner_id = @me OR w.owner_id IS NULL) AND (NOT w.private OR w.owner_id = @me)
+                 OR w.owner_id = @owner::uuid AND NOT w.private)))
             OR (d.entity_type = 'Goal' AND EXISTS (SELECT 1 FROM goals g WHERE g.id = d.entity_id AND g.org_id = @org
                AND (@mgr OR g.owner_id = @me OR g.assignee_id = @me)))
             OR (d.entity_type = 'Policy' AND @mgr AND EXISTS (SELECT 1 FROM response_policies p WHERE p.id = d.entity_id AND p.org_id = @org))
@@ -107,6 +108,20 @@ public sealed class SearchService(KeptDbContext db, AiGateway ai)
 
     public async Task<SearchResultDto> SearchAsync(Actor me, string query, SearchEntity? type, int limit = 20, CancellationToken ct = default)
     {
+        var (q, semantic, rows) = await RankAsync(me, query, type, null, limit, ct);
+        return new SearchResultDto(q, semantic, await DescribeAsync(me, rows, ct));
+    }
+
+    /// <summary>
+    /// One person's tasks matching the query, best first, for their manager (Person screen): any source, any week, never
+    /// private work, whoever is asking. The caller checks the viewer may see this person.
+    /// </summary>
+    public async Task<IReadOnlyList<Guid>> PersonTasksAsync(Actor me, Guid ownerId, string query, int limit = 20, CancellationToken ct = default) =>
+        [.. (await RankAsync(me, query, SearchEntity.Task, ownerId, limit, ct)).Rows.Select(r => r.Id)];
+
+    private async Task<(string Query, bool Semantic, List<(SearchEntity Type, Guid Id, string Title, string Language, double Score)> Rows)> RankAsync(
+        Actor me, string query, SearchEntity? type, Guid? owner, int limit, CancellationToken ct)
+    {
         query = (query ?? "").Trim();
         if (query.Length > 200)
         {
@@ -116,7 +131,7 @@ public sealed class SearchService(KeptDbContext db, AiGateway ai)
         var tsq = SearchText.TsQuery(query);
         if (tsq is null && query.Length < 3)
         {
-            return new SearchResultDto(query, false, []);
+            return (query, false, []);
         }
 
         // Semantic search only when an embedding provider is set up; the query embedding is metered like any call.
@@ -146,6 +161,7 @@ public sealed class SearchService(KeptDbContext db, AiGateway ai)
             command.Parameters.Add(new NpgsqlParameter("org", NpgsqlDbType.Uuid) { Value = me.OrgId });
             command.Parameters.Add(new NpgsqlParameter("me", NpgsqlDbType.Uuid) { Value = me.Id });
             command.Parameters.Add(new NpgsqlParameter("mgr", NpgsqlDbType.Boolean) { Value = me.IsManager });
+            command.Parameters.Add(new NpgsqlParameter("owner", NpgsqlDbType.Uuid) { Value = (object?)owner ?? DBNull.Value });
             command.Parameters.Add(new NpgsqlParameter("type", NpgsqlDbType.Text) { Value = (object?)type?.ToString() ?? DBNull.Value });
             command.Parameters.Add(new NpgsqlParameter("tsq", NpgsqlDbType.Text) { Value = (object?)tsq ?? DBNull.Value });
             command.Parameters.Add(new NpgsqlParameter("q", NpgsqlDbType.Text) { Value = query });
@@ -166,7 +182,7 @@ public sealed class SearchService(KeptDbContext db, AiGateway ai)
             }
         }
 
-        return new SearchResultDto(query, embedding is not null, await DescribeAsync(me, rows, ct));
+        return (query, embedding is not null, rows);
     }
 
     private async Task<List<SearchHitDto>> DescribeAsync(Actor me, List<(SearchEntity Type, Guid Id, string Title, string Language, double Score)> rows, CancellationToken ct)

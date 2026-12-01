@@ -339,4 +339,95 @@ public sealed class ManagerTests(KeptApiFactory factory) : IClassFixture<KeptApi
         Assert.Equal(HttpStatusCode.BadRequest, (await oren.Client.PutAsJsonAsync(Path(given), new { horizon = "today", rank = 101 }, Ct)).StatusCode);
         await factory.AsOrgAsync(async (db, _) => Assert.Equal(WorkItem.DefaultRank, (await db.WorkItems.SingleAsync(i => i.Id == secret, Ct)).Rank));
     }
+
+    [Fact]
+    public async Task A_manager_sees_someone_s_time_off_as_dates_only_and_only_for_their_own_people()
+    {
+        factory.Clock.Set(NineLocal);
+        var dana = await factory.ManagerAsync();
+        var oren = await ManagerOnlyAsync("oren.timeoff@example.com");
+        var maya = await factory.MemberAsync("maya.timeoff@example.com");
+        var lea = await factory.MemberAsync("lea.timeoff@example.com");
+        await CreateTeamAsync(dana, "Sales time off", null, maya.Id);
+        await CreateTeamAsync(dana, "Partners time off", oren.Id, lea.Id);
+        await factory.AsOrgAsync((db, org) =>
+        {
+            CalendarEvent Off(string title, DateTimeOffset start, DateTimeOffset end, CalendarEventKind kind = CalendarEventKind.Leave, bool allDay = true) =>
+                new() { OrgId = org, UserId = maya.Id, Title = title, Start = start, End = end, AllDay = allDay, Kind = kind };
+            db.CalendarEvents.AddRange(
+                Off("Fertility clinic", Local("00:00", 1), Local("00:00", 2)),
+                Off("Christmas", Local("00:00", 22), Local("00:00", 23), CalendarEventKind.Holiday),
+                // Two entries back to back read as one stretch: how many there were doesn't show either.
+                Off("Family trip", Local("00:00", 25), Local("00:00", 26)),
+                Off("Family trip, day 2", Local("00:00", 26), Local("00:00", 27)),
+                Off("Dentist", Local("10:00", 34), Local("12:00", 34), allDay: false),
+                Off("Board meeting", Local("14:00", 1), Local("15:00", 1), CalendarEventKind.Meeting, allDay: false),
+                Off("Birthday", Local("00:00", 5), Local("00:00", 6), CalendarEventKind.Note),
+                // Outside the window: more than 3 months back.
+                Off("Old leave", Local("00:00", -120), Local("00:00", -119)));
+            return Task.CompletedTask;
+        });
+
+        var path = $"/api/people/{maya.Id}/time-off";
+        var body = await dana.GetStringAsync(path, Ct);
+        foreach (var secret in new[] { "Fertility", "Christmas", "Family", "Dentist", "Board", "Birthday", "Old leave", "title" })
+        {
+            Assert.False(body.Contains(secret, StringComparison.OrdinalIgnoreCase), $"time off leaked {secret}");
+        }
+
+        var result = JsonDocument.Parse(body).RootElement;
+        Assert.Equal(("2026-09-03", "2027-06-03"), (result.GetProperty("from").GetString(), result.GetProperty("to").GetString()));
+        var periods = result.GetProperty("periods").EnumerateArray()
+            .Select(p => (p.GetProperty("from").GetString(), p.GetProperty("to").GetString(), p.GetProperty("wholeDays").GetBoolean())).ToList();
+        Assert.Equal([("2026-12-04", "2026-12-04", true), ("2026-12-25", "2026-12-25", true), ("2026-12-28", "2026-12-29", true), ("2027-01-06", "2027-01-06", false)], periods);
+        Assert.Equal(["from", "to", "start", "end", "wholeDays"], result.GetProperty("periods")[0].EnumerateObject().Select(p => p.Name));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await oren.Client.GetAsync(path, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lea.Client.GetAsync(path, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await oren.Client.GetAsync($"/api/people/{lea.Id}/time-off", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await maya.Client.GetAsync(path, Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_manager_finds_any_of_someone_s_tasks_by_title_but_never_their_private_work()
+    {
+        factory.Clock.Set(NineLocal);
+        var dana = await factory.ManagerAsync();
+        var oren = await ManagerOnlyAsync("oren.find@example.com");
+        var maya = await factory.MemberAsync("maya.find@example.com");
+        var lea = await factory.MemberAsync("lea.find@example.com");
+        await CreateTeamAsync(dana, "Sales find", oren.Id, maya.Id);
+        await CreateTeamAsync(dana, "Partners find", null, lea.Id);
+        async Task<Guid> Created(HttpResponseMessage r) => (await r.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        var given = await Created(await oren.Client.PostAsJsonAsync("/api/tasks", new { title = "Quokka forecast for Q1", ownerId = maya.Id, effortSeconds = 3600 }, Ct));
+        await maya.Client.PostAsJsonAsync("/api/tasks", new { title = "Quokka demo prep", effortSeconds = 1800 }, Ct);
+        await lea.Client.PostAsJsonAsync("/api/tasks", new { title = "Quokka partner deck", effortSeconds = 1800 }, Ct);
+        await factory.AsOrgAsync((db, org) =>
+        {
+            // From the CRM, finished weeks ago, and private work from her personal account.
+            db.WorkItems.Add(new WorkItem { OrgId = org, OwnerId = maya.Id, CreatedById = maya.Id, Title = "Quokka renewal call", EffortSeconds = 1800, SourceUrl = "https://app.twenty.com/object/company/co-quokka" });
+            db.WorkItems.Add(new WorkItem { OrgId = org, OwnerId = maya.Id, CreatedById = maya.Id, Title = "Quokka onboarding notes", EffortSeconds = 1800, Status = WorkStatus.Done, CompletedAt = NineLocal.AddDays(-30) });
+            db.WorkItems.Add(new WorkItem { OrgId = org, OwnerId = maya.Id, CreatedById = maya.Id, Title = "Quokka private appointment", EffortSeconds = 1800, Private = true });
+            return Task.CompletedTask;
+        });
+        (await oren.Client.GetAsync($"/api/people/{maya.Id}/week?start=2026-12-03", Ct)).EnsureSuccessStatusCode();
+
+        var path = $"/api/people/{maya.Id}/tasks?q=quokka";
+        var body = await oren.Client.GetStringAsync(path, Ct);
+        Assert.DoesNotContain("private appointment", body, StringComparison.OrdinalIgnoreCase);
+        var hits = JsonDocument.Parse(body).RootElement.EnumerateArray().ToDictionary(h => h.GetProperty("title").GetString()!);
+        Assert.Equal(["Quokka demo prep", "Quokka forecast for Q1", "Quokka onboarding notes", "Quokka renewal call"], hits.Keys.Order());
+        Assert.Equal("done", hits["Quokka onboarding notes"].GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, hits["Quokka onboarding notes"].GetProperty("nextStart").ValueKind);
+        var forecast = hits["Quokka forecast for Q1"];
+        Assert.Equal((given, "open", true), (forecast.GetProperty("taskId").GetGuid(), forecast.GetProperty("status").GetString(), forecast.GetProperty("fromYou").GetBoolean()));
+        Assert.True(forecast.GetProperty("nextStart").GetDateTimeOffset() >= NineLocal);
+        Assert.False(hits["Quokka demo prep"].GetProperty("fromYou").GetBoolean());
+
+        // Her own private work doesn't match even for her; someone else's people are not yours to search.
+        Assert.DoesNotContain("private appointment", await maya.Client.GetStringAsync(path, Ct), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(HttpStatusCode.Forbidden, (await oren.Client.GetAsync($"/api/people/{lea.Id}/tasks?q=quokka", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lea.Client.GetAsync(path, Ct)).StatusCode);
+        Assert.Equal("[]", await oren.Client.GetStringAsync($"/api/people/{maya.Id}/tasks?q=", Ct));
+    }
 }
