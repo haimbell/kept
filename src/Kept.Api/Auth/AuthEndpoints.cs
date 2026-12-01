@@ -17,7 +17,7 @@ public static class AuthEndpoints
     {
         var auth = app.MapGroup("/api/auth");
 
-        auth.MapPost("/login", async (LoginRequest request, UserManager<KeptUser> users, SignInManager<KeptUser> signIn, KeptDbContext db) =>
+        auth.MapPost("/login", async (LoginRequest request, UserManager<KeptUser> users, SignInManager<KeptUser> signIn, KeptDbContext db, LastActive lastActive, CancellationToken ct) =>
         {
             var user = await users.FindByEmailAsync(request.Email ?? "");
             if (user is null)
@@ -31,6 +31,7 @@ public static class AuthEndpoints
                 return Results.Unauthorized();
             }
 
+            await lastActive.TouchAsync(db, user.Id, ct);
             return Results.Ok(await LoadCurrentUser(user, users, db, signedInWithSso: false));
         });
 

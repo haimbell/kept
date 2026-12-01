@@ -13,6 +13,9 @@ import PersonSearch from '../components/team/PersonSearch.vue'
 import PersonTimeOff from '../components/team/PersonTimeOff.vue'
 import WeekFilter from '../components/team/WeekFilter.vue'
 import { filterKindOf, type WeekFilterKind } from '../lib/personWeekFilter'
+import PersonToday from '../components/team/PersonToday.vue'
+import { isAdmin } from '../api/auth'
+import { currentUser } from '../session'
 import RoutineForm from '../components/routines/RoutineForm.vue'
 import RoutineList from '../components/routines/RoutineList.vue'
 import { routinesApi, type Routine } from '../api/routines'
@@ -182,6 +185,8 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
       <span class="chip" :class="{ ok: week.person.connected.mailbox }">{{ week.person.connected.mailbox ? t('person.mailboxConnected') : t('person.mailboxNotConnected') }}</span>
       <span class="chip" :class="{ ok: week.person.connected.calendar }">{{ week.person.connected.calendar ? t('person.calendarConnected') : t('person.calendarNotConnected') }}</span>
     </div>
+
+    <PersonToday v-if="isAdmin(currentUser)" :user-id="userId" :person-name="week.person.name" />
 
     <div v-if="level" class="card reminders">
       <label class="rl">

@@ -1,6 +1,6 @@
 # Connect your tools
 
-Work comes into Kept from the tools people already use. Each person connects their own accounts (calendar, mailbox, chat, docs, code) under **My settings → My connections**, after a consent screen that says exactly what Kept reads. Managers see who connected, never what Kept read. An admin sets up each OAuth app once and connects the org-level sources (CRM, shared inboxes, webhooks) under **Admin → Connector apps**. Settings open from the profile menu at the top right.
+Work comes into Kept from the tools people already use. Each person connects their own accounts (calendar, mailbox, chat, docs, code) under **My settings → My connections**, after a consent screen that says exactly what Kept reads. Managers see who connected, never what Kept read. On a person's page an admin also sees each of their connected apps (including chatbots) with when it last synced and whether it is failing, and when they were last active in Kept; never the account, the error text or anything read through it. An admin sets up each OAuth app once and connects the org-level sources (CRM, shared inboxes, webhooks) under **Admin → Connector apps**. Settings open from the profile menu at the top right.
 
 | Provider | What Kept reads | Who connects | Guide |
 |---|---|---|---|

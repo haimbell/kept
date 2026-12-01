@@ -39,6 +39,12 @@ public sealed class KeptUser : IdentityUser<Guid>
     public bool MustChangePassword { get; set; }
 
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// When the person last signed in or made a signed-in call (web app, API, MCP), to within a few minutes (writes are
+    /// throttled). Only this one time is kept: there is no record of what they did.
+    /// </summary>
+    public DateTimeOffset? LastActiveAt { get; set; }
 }
 
 public static class Roles

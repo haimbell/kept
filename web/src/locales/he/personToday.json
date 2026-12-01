@@ -1,0 +1,25 @@
+{
+  "title": "היום",
+  "label": "{name} היום",
+  "lastActive": "פעילות אחרונה: {when}",
+  "neverActive": "עדיין לא היה פעיל ב־Kept",
+  "todayAt": "היום {time}",
+  "yesterdayAt": "אתמול {time}",
+  "dateAt": "{date} {time}",
+  "apps": "אפליקציות מחוברות",
+  "noApps": "{name} עדיין לא חיבר אפליקציות.",
+  "connectedSince": "מחובר מ־{date}",
+  "lastSync": "סנכרון אחרון {when}",
+  "neverSynced": "עדיין אין סנכרון",
+  "lastUsed": "שימוש אחרון {when}",
+  "notUsed": "עדיין לא בשימוש",
+  "sample": "דוגמה",
+  "health": {
+    "ok": "מסתנכרן",
+    "waiting": "ממתין לסנכרון ראשון",
+    "failing": "הסנכרון נכשל",
+    "reconnect": "צריך להתחבר מחדש"
+  },
+  "hint": "רק אם ומתי חיברו וסונכרנו, אף פעם לא מה ש־Kept קרא.",
+  "error": "לא הצלחנו לטעון את היום שלהם."
+}
