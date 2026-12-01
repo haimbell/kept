@@ -1,0 +1,72 @@
+import type { NotificationsInfo, PushDevice } from '../api/notifications'
+import { BRENDON, me, MOCK_NOW } from './org'
+import * as person from './person'
+
+/**
+ * The API in mock mode (`npm run dev:mock`, scripts/ui-check.mjs): answers /api from the fixtures in this folder, signed
+ * in as Dana with no login. A call with no answer here gets 501 and the header X-Kept-Mock: missing, so the UI check
+ * fails loudly and the fixture can be added. Writes answer as the real API would, without keeping anything.
+ */
+export interface MockAnswer {
+  status: number
+  body?: unknown
+}
+
+type Route = [method: string, pattern: RegExp, answer: (m: RegExpMatchArray, query: URLSearchParams, body: unknown) => MockAnswer]
+const ok = (body: unknown): MockAnswer => ({ status: 200, body })
+
+/**
+ * Push is required to use Kept (usePushGate). A real VAPID public key, so a browser can subscribe; the devices it
+ * registers are kept in memory until the dev server restarts. scripts/ui-check.mjs fakes the subscription itself
+ * (headless Chromium has no push service) with the endpoint MOCK_DEVICE, which is always known.
+ */
+export const MOCK_VAPID = 'BBW1GLG15rL3XHQVGF6a-RJNKegtkYwSVMrvHFEfVyKjkU8zwHR-YvG7VOnVLR6bf6awUbECox7lIhQk3SIqeyA'
+export const MOCK_DEVICE = 'https://push.mock/ui-check'
+const device = (endpoint: string, label: string): PushDevice =>
+  ({ id: `dev-${devices.length + 1}`, label, endpoint, createdAt: MOCK_NOW, lastSuccessAt: MOCK_NOW, lastFailureAt: null, failures: 0 })
+const devices: PushDevice[] = []
+devices.push(device(MOCK_DEVICE, 'Playwright'))
+const notifications = (): NotificationsInfo => ({
+  publicKey: MOCK_VAPID,
+  settings: { actNow: true, needsYou: true, morning: true, checkIns: true, channel: 'push' },
+  devices,
+  slack: { bot: false, connected: false, interactive: false, publicUrl: null },
+  reminders: { key: 'firm', name: null, intervalMinutes: 60, atBlockEnd: true, bySlack: false },
+})
+const P = `/api/people/${BRENDON}`
+
+const routes: Route[] = [
+  ['GET', /^\/api\/setup$/, () => ok({ needsSetup: false })],
+  ['GET', /^\/api\/me$/, () => ok(me)],
+  ['GET', /^\/api\/auth\/providers$/, () => ok({ oidc: null })],
+  ['GET', /^\/api\/notifications$/, () => ok(notifications())],
+  ['POST', /^\/api\/notifications\/devices$/, (_, __, body) => {
+    const input = body as { endpoint: string; label: string }
+    const found = devices.find((d) => d.endpoint === input.endpoint) ?? device(input.endpoint, input.label)
+    if (!devices.includes(found)) devices.push(found)
+    return ok(found)
+  }],
+  ['GET', new RegExp(`^${P}/week$`), () => ok(person.week)],
+  ['GET', new RegExp(`^${P}/history$`), () => ok(person.history)],
+  ['GET', new RegExp(`^${P}/today$`), () => ok(person.today)],
+  ['GET', new RegExp(`^${P}/time-off$`), () => ok(person.timeOff)],
+  ['GET', new RegExp(`^${P}/routines$`), () => ok([])],
+  ['GET', new RegExp(`^${P}/tasks$`), (_, q) => ok(person.findTasks(q.get('q') ?? ''))],
+  ['GET', new RegExp(`^${P}/tasks/([^/]+)/priority$`), (m) => ok({ taskId: m[1], horizon: 'thisWeek', rank: 50 })],
+  ['PUT', new RegExp(`^${P}/tasks/([^/]+)/priority$`), (m, _, body) => ok({ taskId: m[1], ...(body as object) })],
+  ['GET', new RegExp(`^${P}/reminder-level$`), () => ok({ userId: BRENDON, levelId: null, effectiveLevelId: 'firm' })],
+  ['GET', /^\/api\/reminder-levels$/, () => ok([
+    { id: 'gentle', key: 'gentle', name: null, intervalMinutes: 180, atBlockEnd: false, bySlack: false, isDefault: false, people: 0 },
+    { id: 'firm', key: 'firm', name: null, intervalMinutes: 60, atBlockEnd: true, bySlack: false, isDefault: true, people: 0 },
+    { id: 'relentless', key: 'relentless', name: null, intervalMinutes: 30, atBlockEnd: true, bySlack: true, isDefault: false, people: 0 },
+  ])],
+]
+
+export function answer(method: string, url: string, body: unknown): MockAnswer | null {
+  const { pathname, searchParams } = new URL(url, 'http://mock')
+  for (const [m, pattern, respond] of routes) {
+    const match = m === method ? pathname.match(pattern) : null
+    if (match) return respond(match, searchParams, body)
+  }
+  return null
+}

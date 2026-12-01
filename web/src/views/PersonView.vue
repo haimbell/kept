@@ -13,6 +13,7 @@ import PersonSearch from '../components/team/PersonSearch.vue'
 import PersonTimeOff from '../components/team/PersonTimeOff.vue'
 import WeekFilter from '../components/team/WeekFilter.vue'
 import { filterKindOf, type WeekFilterKind } from '../lib/personWeekFilter'
+import { calendarItems, groupLabel, managerEntries, titleLines, type ManagerEntry } from '../lib/managerCalendar'
 import PersonToday from '../components/team/PersonToday.vue'
 import { isAdmin } from '../api/auth'
 import { currentUser } from '../session'
@@ -20,7 +21,7 @@ import RoutineForm from '../components/routines/RoutineForm.vue'
 import RoutineList from '../components/routines/RoutineList.vue'
 import { routinesApi, type Routine } from '../api/routines'
 import { weekNumber, percent, statusChip, workingSummary } from '../lib/load'
-import { hourRange, type CalendarItem, type CalendarVariant } from '../lib/planCalendar'
+import { hourRange, type CalendarItem } from '../lib/planCalendar'
 import { addDays, formatMinutes, formatTime } from '../lib/time'
 
 /**
@@ -114,32 +115,47 @@ const days = computed<ManagerDay[]>(() => {
   return working.length ? working : all.slice(0, 5)
 })
 
-const variant: Record<ManagerItem['kind'], CalendarVariant> = { task: 'deadline', busy: 'internal', off: 'off', free: 'free' }
-const byKey = new Map<string, ManagerItem>()
+const byKey = new Map<string, ManagerEntry>()
 // Kinds the manager chose to hide on the week (WeekFilter).
 const hidden = ref<WeekFilterKind[]>([])
 function items(day: ManagerDay): CalendarItem[] {
-  return day.items.filter((i) => !hidden.value.includes(filterKindOf(i))).map((i) => {
-    const key = `${i.kind}:${i.start}`
-    byKey.set(key, i)
-    return { key, variant: variant[i.kind], start: i.start, end: i.end, source: { type: 'free', span: { start: i.start, end: i.end } } }
-  })
+  const entries = managerEntries({ ...day, items: day.items.filter((i) => !hidden.value.includes(filterKindOf(i))) })
+  for (const [key, e] of entries) byKey.set(`${day.date}|${key}`, e)
+  return calendarItems(entries).map((c) => ({ ...c, key: `${day.date}|${c.key}` }))
 }
-// The work you gave them whose priority is open, from a click on its block.
+// The task whose priority is open, from a click on its block or a pick from a group of short tasks.
 const picked = ref<{ taskId: string; title: string } | null>(null)
-watch(() => props.userId, () => (picked.value = null))
-const pickable = (key: string) => {
-  const i = byKey.get(key)
-  return i?.kind === 'task' && i.taskId ? i : null
+const group = ref<ManagerItem[] | null>(null)
+watch(() => props.userId, () => {
+  picked.value = null
+  group.value = null
+})
+const entry = (key: string) => {
+  const e = byKey.get(key)
+  return e && (e.group || (e.item.kind === 'task' && e.item.taskId)) ? e : null
 }
 function pick(key: string) {
-  const i = pickable(key)
-  if (i?.taskId) picked.value = { taskId: i.taskId, title: i.title ?? '' }
+  const e = entry(key)
+  if (e?.group) {
+    group.value = e.group
+    picked.value = null
+  } else if (e?.item.taskId) {
+    group.value = null
+    picked.value = { taskId: e.item.taskId, title: e.item.title ?? '' }
+  }
 }
+const isOpen = (key: string) => {
+  const e = entry(key)
+  return !!e && (e.group ? e.group === group.value : picked.value?.taskId === e.item.taskId)
+}
+const tasksCount = (n: number) => t('person.group.count', { n }, n)
 const label = (key: string) => {
-  const i = byKey.get(key)
+  const e = byKey.get(key)
+  const i = e?.item
+  if (e?.group) return groupLabel(e.group, tasksCount)
   return i?.kind === 'task' ? (i.title ?? '') : i?.kind === 'busy' ? t('person.week.busy') : i?.kind === 'off' ? t('person.week.off') : ''
 }
+const span = (i: ManagerItem) => `${formatTime(i.start, zone.value, locale.value)}–${formatTime(i.end, zone.value, locale.value)}`
 
 // One hour range for every column, so the days line up.
 const hours = computed<[number, number]>(() => {
@@ -252,17 +268,18 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
           <div v-for="d in days" :key="d.date" class="col">
             <div class="dh"><span class="dn">{{ dayHead(d.date) }}</span><span class="s">{{ d.load.off ? t('person.week.off') : pct(d.load.percent) }}</span></div>
             <DayCalendar :day-start="d.dayStart" :time-zone="zone" :items="items(d)" :range="hours" :hour-height="40" :working-hours="d.workingHours" compact :legend="false" :label="dayHead(d.date)">
-              <template #block="{ item }">
+              <template #block="{ item, height }">
                 <button
-                  v-if="pickable(item.key)"
+                  v-if="entry(item.key)"
                   class="pick"
-                  :class="{ on: picked?.taskId === pickable(item.key)?.taskId, mine: pickable(item.key)?.fromYou }"
+                  :class="{ on: isOpen(item.key), mine: entry(item.key)?.item.fromYou, group: !!entry(item.key)?.group }"
                   type="button"
-                  :aria-label="t('person.priority.open', { title: label(item.key) })"
-                  :aria-pressed="picked?.taskId === pickable(item.key)?.taskId"
+                  :title="label(item.key)"
+                  :aria-label="entry(item.key)?.group ? t('person.group.open', { what: label(item.key) }) : t('person.priority.open', { title: label(item.key) })"
+                  :aria-pressed="isOpen(item.key)"
                   @click="pick(item.key)"
-                ><span class="t">{{ label(item.key) }}</span></button>
-                <span v-else class="t">{{ label(item.key) }}</span>
+                ><span class="t clamp" :style="{ '-webkit-line-clamp': titleLines(height) }">{{ label(item.key) }}</span></button>
+                <span v-else class="t clamp" :style="{ '-webkit-line-clamp': titleLines(height) }">{{ label(item.key) }}</span>
               </template>
             </DayCalendar>
             <div class="room">
@@ -284,6 +301,22 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
       </section>
 
       <div class="side">
+        <section v-if="group" class="card" :aria-label="t('person.group.title')">
+          <div class="gtop">
+            <p class="ch">{{ groupLabel(group, tasksCount) }}</p>
+            <button class="btn sm" type="button" :aria-label="t('person.priority.close')" @click="group = null; picked = null">✕</button>
+          </div>
+          <p class="s hint">{{ t('person.group.hint') }}</p>
+          <ul class="glist">
+            <li v-for="i in group" :key="i.taskId ?? i.start">
+              <button class="gitem" :class="{ on: picked?.taskId === i.taskId, mine: i.fromYou }" type="button" :aria-pressed="picked?.taskId === i.taskId"
+                @click="picked = { taskId: i.taskId!, title: i.title ?? '' }">
+                <span class="t" dir="auto">{{ i.title }}</span><span class="s">{{ span(i) }}</span>
+              </button>
+            </li>
+          </ul>
+        </section>
+
         <section v-if="picked" class="card" :aria-label="t('person.priority.title')">
           <p class="ch">{{ t('person.priority.title') }}</p>
           <p class="s hint">{{ t('person.priority.hint', { name: week.person.name }) }}</p>
@@ -400,11 +433,21 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
 .jump input { block-size: 32px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding-inline: 8px; font: inherit; font-size: 13px; background: var(--surface); color: var(--ink); }
 .pick { all: unset; box-sizing: border-box; display: block; inline-size: 100%; block-size: 100%; cursor: pointer; border-radius: inherit; }
 .pick:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 1px; }
-.pick.on { text-decoration: underline; }
-/* Work you gave them: a thick start edge on the block, the same mark as in the legend. */
-.pick.mine { box-shadow: inset 3px 0 0 var(--accent); }
-:global([dir='rtl']) .pick.mine { box-shadow: inset -3px 0 0 var(--accent); }
-.sq.mine { box-shadow: inset 3px 0 0 var(--accent); }
+.pick.on .t { text-decoration: underline; }
+.clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+/* Work you gave them: a thick start edge on the block itself (not over its text), the same mark as in the legend. */
+.grid :deep(.blk:has(> .pick.mine)) { border-inline-start: 4px solid var(--accent); }
+/* A group of short tasks: stacked edges, so it doesn't read as one long task. */
+.grid :deep(.blk:has(> .pick.group)) { box-shadow: 3px 3px 0 -1px var(--surface), 3px 3px 0 0 var(--line-2); }
+.sq.mine { border-inline-start: 4px solid var(--accent); }
+.gtop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gtop .ch { margin: 0; }
+.glist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-block-size: 320px; overflow-y: auto; }
+.gitem { all: unset; box-sizing: border-box; display: flex; justify-content: space-between; gap: 8px; inline-size: 100%; padding: 6px 8px; border-radius: var(--radius-sm); cursor: pointer; font-size: 13px; }
+.gitem:hover, .gitem.on { background: var(--line-soft); }
+.gitem.mine { border-inline-start: 3px solid var(--accent); }
+.gitem:focus-visible { outline: 2px solid var(--accent); }
+.gitem .s { flex: none; }
 .hint { margin: -4px 0 12px; }
 .add-routine { margin-block-start: 12px; }
 .hist { display: flex; gap: 8px; align-items: flex-end; overflow-x: auto; }

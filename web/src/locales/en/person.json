@@ -84,5 +84,11 @@
     "failed": "Couldn't save it. Try again.",
     "gone": "This task is done, private, or no longer theirs.",
     "close": "Close"
+  },
+  "group": {
+    "count": "1 task | {n} tasks",
+    "title": "Short tasks",
+    "open": "Show {what}",
+    "hint": "Short tasks back to back, drawn as one block. Pick one to change its priority."
   }
 }

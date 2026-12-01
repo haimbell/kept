@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { teamApi, type ManagerItem, type PersonApp, type PersonToday } from '../../api/team'
+import { teamApi, type PersonApp, type PersonToday } from '../../api/team'
 import { loc } from '../../api/sources'
 import type { IconName } from '../Icon.vue'
 import DayCalendar from '../DayCalendar.vue'
 import ProviderIcon from '../sources/ProviderIcon.vue'
-import type { CalendarItem, CalendarVariant } from '../../lib/planCalendar'
+import type { CalendarItem } from '../../lib/planCalendar'
+import { calendarItems, groupLabel, managerEntries, titleLines, type ManagerEntry } from '../../lib/managerCalendar'
 import { addDays, formatTime, todayIn } from '../../lib/time'
 
 /**
@@ -50,12 +51,13 @@ function lastLine(a: PersonApp): string {
   return a.lastSyncAt ? t('personToday.lastSync', { when: seen(a.lastSyncAt) }) : t('personToday.neverSynced')
 }
 
-const variant: Record<ManagerItem['kind'], CalendarVariant> = { task: 'deadline', busy: 'internal', off: 'off', free: 'free' }
-const items = computed<CalendarItem[]>(() =>
-  (today.value?.day.items ?? []).map((i) => ({ key: `${i.kind}:${i.start}`, variant: variant[i.kind], start: i.start, end: i.end, source: { type: 'free', span: { start: i.start, end: i.end } } })),
-)
+// Short tasks back to back are one "N tasks" block, as on the week (lib/managerCalendar).
+const entries = computed(() => (today.value ? managerEntries(today.value.day) : new Map<string, ManagerEntry>()))
+const items = computed<CalendarItem[]>(() => calendarItems(entries.value))
 const label = (key: string) => {
-  const i = today.value?.day.items.find((x) => `${x.kind}:${x.start}` === key)
+  const e = entries.value.get(key)
+  const i = e?.item
+  if (e?.group) return groupLabel(e.group, (n) => t('person.group.count', { n }, n))
   return i?.kind === 'task' ? (i.title ?? '') : i?.kind === 'busy' ? t('person.week.busy') : i?.kind === 'off' ? t('person.week.off') : ''
 }
 </script>
@@ -73,8 +75,8 @@ const label = (key: string) => {
 
     <div v-else class="pt-cols">
       <div class="pt-day">
-        <DayCalendar :day-start="today.day.dayStart" :time-zone="zone" :items="items" :hour-height="32" :working-hours="today.day.workingHours" compact :legend="false" :label="t('personToday.title')">
-          <template #block="{ item }"><span class="t">{{ label(item.key) }}</span></template>
+        <DayCalendar :day-start="today.day.dayStart" :time-zone="zone" :items="items" :hour-height="40" :working-hours="today.day.workingHours" :legend="false" :label="t('personToday.title')">
+          <template #block="{ item, height }"><span class="t pt-clamp" :title="label(item.key)" :style="{ '-webkit-line-clamp': titleLines(height) }">{{ label(item.key) }}</span></template>
         </DayCalendar>
       </div>
 
@@ -113,4 +115,5 @@ const label = (key: string) => {
 .pt-name { font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
 .pt-sample { block-size: 18px; font-size: 11px; }
 .pt-hint { margin: 8px 0 0; color: var(--faint); }
+.pt-clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 </style>
