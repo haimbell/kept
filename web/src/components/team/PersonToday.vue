@@ -48,20 +48,30 @@ function lastLine(a: PersonApp): string {
   return a.lastSyncAt ? t('personToday.lastSync', { when: seen(a.lastSyncAt) }) : t('personToday.neverSynced')
 }
 
+/**
+ * Setup is what matters here only until it's done: an app to connect, a sync failing or waiting, a sign-in to redo, or
+ * never having used Kept. Then the card steps aside for one line, "Last active: today 09:48 · 2 apps syncing".
+ */
+const sources = computed(() => today.value?.apps.filter((a) => a.kind === 'source' && !a.sample) ?? [])
+const unfinished = computed(() => !!today.value && (!today.value.lastActiveAt || !sources.value.length || sources.value.some((a) => a.health !== 'ok')))
+const doneLine = computed(() => [
+  today.value?.lastActiveAt ? t('personToday.lastActive', { when: seen(today.value.lastActiveAt) }) : '',
+  t('personToday.appsSyncing', { n: sources.value.length }, sources.value.length),
+].filter(Boolean).join(' · '))
 </script>
 
 <template>
-  <section class="card pt" :aria-label="t('personToday.label', { name: personName })">
+  <span v-if="today && !unfinished" class="s pt-done" role="status">{{ doneLine }}</span>
+  <p v-else-if="error && !today" class="s error pt-done" role="alert">{{ t('personToday.error') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
+  <section v-else-if="today" class="card pt" :aria-label="t('personToday.label', { name: personName })">
     <div class="pt-top">
       <p class="ch">{{ t('personToday.title') }}</p>
       <span v-if="today" class="pt-active" role="status">
         {{ today.lastActiveAt ? t('personToday.lastActive', { when: seen(today.lastActiveAt) }) : t('personToday.neverActive') }}
       </span>
     </div>
-    <p v-if="error" class="error" role="alert">{{ t('personToday.error') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
-    <p v-else-if="!today" class="muted">{{ t('common.loading') }}</p>
-
-    <template v-else>
+    <p class="s pt-lead">{{ t('personToday.lead', { name: personName }) }}</p>
+    <template v-if="today">
       <p v-if="!today.apps.length" class="s">{{ t('personToday.noApps', { name: personName }) }}</p>
       <ul v-else class="pt-list">
         <li v-for="(a, i) in today.apps" :key="i">
@@ -78,7 +88,9 @@ function lastLine(a: PersonApp): string {
 </template>
 
 <style scoped>
-.pt { margin-block-end: 16px; }
+.pt { flex-basis: 100%; margin-block-start: 4px; border-color: #fed7aa; background: #fffbf5; }
+.pt-done { color: var(--muted); }
+.pt-lead { margin: 0 0 8px; }
 .pt-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-block-end: 8px; }
 .pt-top .ch { margin: 0; }
 .pt-active { font-size: 13px; color: var(--ink-2, var(--ink)); }

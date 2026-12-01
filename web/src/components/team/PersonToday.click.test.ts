@@ -70,4 +70,15 @@ describe('PersonToday (clicks)', () => {
     expect(textOf(m.root)).toContain('Not active in Kept yet')
     expect(textOf(m.root)).toContain("Maya hasn't connected any apps yet.")
   })
+
+  it('steps aside for one line once everything is connected and syncing', async () => {
+    vi.useFakeTimers({ now, toFake: ['Date'] })
+    const all = today()
+    vi.spyOn(teamApi, 'today').mockResolvedValue({ ...all, apps: all.apps.map((a) => (a.kind === 'source' ? { ...a, health: 'ok' as const } : a)) })
+    const m = await mount(PersonTodayView, { userId: 'maya', personName: 'Maya' })
+    await flush()
+    const text = textOf(m.root)
+    expect(text).toBe('Last active: today 10:42 · 2 apps syncing')
+    expect(m.find('section')).toHaveLength(0)
+  })
 })

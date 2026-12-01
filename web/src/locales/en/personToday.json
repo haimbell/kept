@@ -1,5 +1,5 @@
 {
-  "title": "Apps and activity",
+  "title": "Setup not finished",
   "label": "{name} today",
   "lastActive": "Last active: {when}",
   "neverActive": "Not active in Kept yet",
@@ -21,5 +21,7 @@
     "reconnect": "Needs sign-in again"
   },
   "hint": "Only whether and when they connected and synced, never what Kept read.",
-  "error": "Couldn't load their day."
+  "error": "Couldn't load their day.",
+  "lead": "Until {name} is set up, Kept can't see all their work. This goes away once everything is connected and syncing.",
+  "appsSyncing": "1 app syncing | {n} apps syncing"
 }

@@ -172,11 +172,10 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
     <div class="top">
       <h1 class="h1">{{ week.person.name }}</h1>
       <span class="muted">{{ [week.person.jobRole, workingSummary(week.person.workingHours, locale)].filter(Boolean).join(' · ') }}</span>
-      <span class="chip" :class="{ ok: week.person.connected.mailbox }">{{ week.person.connected.mailbox ? t('person.mailboxConnected') : t('person.mailboxNotConnected') }}</span>
-      <span class="chip" :class="{ ok: week.person.connected.calendar }">{{ week.person.connected.calendar ? t('person.calendarConnected') : t('person.calendarNotConnected') }}</span>
+      <span v-if="!week.person.connected.mailbox" class="chip warn">{{ t('person.mailboxNotConnected') }}</span>
+      <span v-if="!week.person.connected.calendar" class="chip warn">{{ t('person.calendarNotConnected') }}</span>
+      <PersonToday v-if="isAdmin(currentUser)" class="setup" :user-id="userId" :person-name="week.person.name" />
     </div>
-
-    <PersonToday v-if="isAdmin(currentUser)" :user-id="userId" :person-name="week.person.name" />
 
 
 
@@ -187,7 +186,7 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
         <template #filter><WeekFilter v-model="hidden" class="week-filter" /></template>
       </PersonPlan>
 
-      <div class="side">
+      <div v-if="groupList || pickedBlock?.task || picked" class="side">
         <section v-if="groupList" class="card" :aria-label="t('person.group.title')">
           <div class="gtop">
             <p class="ch">{{ blockGroupLabel(groupList, tasksCount) }}</p>
@@ -213,7 +212,10 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
           <p class="s hint">{{ t('person.priority.hint', { name: week.person.name }) }}</p>
           <PriorityEditor :user-id="userId" :task-id="picked.taskId" :title="picked.title" :person-name="week.person.name" @saved="reloadAll" @close="picked = null" />
         </section>
+      </div>
+    </div>
 
+    <div class="more">
         <section class="card" :aria-label="t('personFind.search.title')">
           <p class="ch">{{ t('personFind.search.title') }}</p>
           <p class="s hint">{{ t('personFind.search.hint', { name: week.person.name }) }}</p>
@@ -253,7 +255,6 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
             </div>
           </div>
         </section>
-      </div>
     </div>
 
     <div v-if="week.load.flagged" class="note" role="note">
@@ -350,7 +351,10 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
 .chip.ok { background: #dcfce7; color: #14532d; }
 .cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin-block-end: 16px; }
 .wide { flex: 3 1 520px; min-inline-size: 0; }
-.side { flex: 1 1 300px; min-inline-size: 0; display: flex; flex-direction: column; gap: 16px; }
+.side { flex: 1 1 320px; max-inline-size: 400px; min-inline-size: 0; display: flex; flex-direction: column; gap: 16px; position: sticky; inset-block-start: 72px; }
+/* Everything but the calendar: below it, in columns that fill the width. */
+.more { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; align-items: start; margin-block-end: 16px; }
+
 .half { flex: 1 1 400px; min-inline-size: 0; }
 .gtop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .gtop .ch { margin: 0; }
