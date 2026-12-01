@@ -35,6 +35,8 @@
   "appSetup": "App setup (admin)",
   "webhooksTile": "Inbound webhooks",
   "noWebhooks": "No webhook yet. A response policy with a webhook trigger gets its own address here.",
+  "firefliesKeyStep": "In Fireflies, sign in as a team admin, open Integrations → Fireflies API and copy the API key. An admin’s key reads every meeting on the team.",
+  "firefliesKeyLink": "Open Fireflies’ API settings",
   "twentyKeyStep": "In Twenty, open Settings → APIs & Webhooks (Developers → API on newer versions) and click + Create key. Copy it at once: Twenty shows it only once.",
   "twentyKeyLink": "Open Twenty's API settings",
   "assist": {

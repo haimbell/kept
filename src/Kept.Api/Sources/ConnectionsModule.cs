@@ -26,7 +26,8 @@ public sealed record ConnectionDto(
     TwentySettingsDto? Twenty,
     string? Label = null,
     bool Private = false,
-    bool Sample = false);
+    bool Sample = false,
+    Fireflies.FirefliesStatusDto? Fireflies = null);
 
 /// <summary>
 /// A person's change to their own account: its label ("Work", "Personal", "Side project") and whether it is Private.
@@ -92,7 +93,8 @@ public sealed class ConnectionsModule : IEndpointModule
                 c.Id, c.Provider, c.Scope, c.DisplayName, c.Status, c.ConnectedAt, c.LastSyncedAt,
                 details ? errors.GetValueOrDefault(c.Id) : null,
                 details && c.Provider == Providers.Twenty && c.CredentialsCiphertext is { } cipher ? TwentyDto(protector.Unprotect(cipher), c.SyncCursor) : null,
-                c.Label, c.Private, c.IsSample);
+                c.Label, c.Private, c.IsSample,
+                details && c.Provider == Kept.Core.Intake.SignalProviders.Fireflies && c.CredentialsCiphertext is { } key ? Fireflies.FirefliesModule.Status(protector.Unprotect(key), c.SyncCursor) : null);
 
             var mine = all.Where(c => c.Scope == ConnectionScope.User && c.UserId == me.Id).Select(c => Dto(c, true)).ToList();
             var org = all.Where(c => c.Scope == ConnectionScope.Org).Select(c => Dto(c, me.IsAdmin)).ToList();

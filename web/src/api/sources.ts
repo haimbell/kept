@@ -108,6 +108,8 @@ export interface Connection {
     includeAutoCreated: boolean
     tasks: TwentyTasks
   } | null
+  /** Fireflies (admins): whose key it is and what the last read found; counts are null until the first read. */
+  fireflies?: { account: string | null; meetings: number | null; items: number | null; assigned: number | null; readAt: string | null } | null
   /** A Google account's name ("Work", "Personal"); null for other connections. */
   label?: string | null
   /** What comes through it is the person's alone: others see only busy time. */
@@ -207,4 +209,6 @@ export const sourcesApi = {
   disconnect: (connectionId: string) => request<void>('DELETE', `/api/connections/${connectionId}`),
   twenty: (input: TwentyInput) => request<Connection>('PUT', '/api/connections/twenty', input),
   twentyTasks: (enabled: boolean) => request<Connection>('PUT', '/api/connections/twenty/tasks', { enabled }),
+  /** Checked with Fireflies before it is saved; empty keeps the saved key. */
+  fireflies: (apiKey: string | undefined) => request<Connection>('PUT', '/api/connections/fireflies', { apiKey }),
 }

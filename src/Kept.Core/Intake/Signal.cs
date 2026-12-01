@@ -64,6 +64,12 @@ public sealed record Signal
     /// <summary>Done in the source: the reply was sent, the box ticked, the issue closed. Kept suggests done; the person confirms.</summary>
     public bool ResolvedInSource { get; init; }
 
+    /// <summary>
+    /// Someone else's view of the person's work (an action item a meeting notetaker attributed to them): the task it
+    /// becomes waits for their Accept, its time held tentatively, instead of going into the plan firm.
+    /// </summary>
+    public bool AwaitsAccept { get; init; }
+
     public DateTimeOffset? ResolvedAt { get; init; }
 
     /// <summary>Who resolved it in the source, when known (a shared inbox credits whoever answered).</summary>
@@ -134,6 +140,7 @@ public static class SignalProviders
     public const string Confluence = "confluence";
     public const string GitHub = "github";
     public const string Jira = "jira";
+    public const string Fireflies = "fireflies";
 }
 
 /// <summary>Keys of <see cref="Signal.Hints"/>.</summary>

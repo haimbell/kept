@@ -189,10 +189,12 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
             var toAccept = await AttentionItems.ToAccept(db, me).AsNoTracking()
                 .Where(i => i.UpdatedAt >= from)
                 .OrderBy(i => i.UpdatedAt).Take(50)
-                .Select(i => new { i.Id, i.Title, i.UpdatedAt, From = db.Users.Where(u => u.Id == i.CreatedById).Select(u => u.DisplayName).FirstOrDefault() })
+                .Select(i => new { i.Id, i.Title, i.UpdatedAt, i.AwaitsAccept, From = i.CreatedById == userId ? null : db.Users.Where(u => u.Id == i.CreatedById).Select(u => u.DisplayName).FirstOrDefault() })
                 .ToListAsync(ct);
+            var sources = await AttentionItems.SourcesAsync(db, toAccept.Where(a => a.AwaitsAccept).Select(a => new WorkItem { Id = a.Id, Title = a.Title, AwaitsAccept = true }), ct);
             found.AddRange(toAccept.Select(a => New(userId, NotificationType.NeedsYou, $"accept:{a.Id}", a.Title,
-                a.From is { } who ? text.S("accept", who) : text.S("acceptNoFrom"), $"/today?attention=a:{a.Id}&from=push", a.UpdatedAt)));
+                a.From is { } who ? text.S("accept", who) : sources.GetValueOrDefault(a.Id) is { } source ? text.S("acceptSource", source) : text.S("acceptNoFrom"),
+                $"/today?attention=a:{a.Id}&from=push", a.UpdatedAt)));
 
             // A routine someone else set up for them, once; their own needs no accepting.
             var routinesToAccept = await AttentionItems.RoutinesToAccept(db, me).AsNoTracking()

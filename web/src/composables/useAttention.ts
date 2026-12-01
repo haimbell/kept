@@ -22,7 +22,7 @@ export function attentionEntries(list: AttentionList | null): AttentionEntry[] {
   if (!list) return []
   return [
     ...list.unassigned.map((u) => ({ key: `u:${u.task.id}`, kind: 'unassigned' as const, title: u.task.title, from: null })),
-    ...list.toAccept.map((a) => ({ key: `a:${a.task.id}`, kind: 'toAccept' as const, title: a.task.title, from: a.from })),
+    ...list.toAccept.map((a) => ({ key: `a:${a.task.id}`, kind: 'toAccept' as const, title: a.task.title, from: a.from ?? a.source ?? null })),
     ...(list.routines ?? []).map((r) => ({ key: `r:${r.id}`, kind: 'routine' as const, title: r.title, from: r.from })),
     ...list.missed.map((m) => ({ key: `m:${m.commitmentId}`, kind: 'missed' as const, title: m.task.title, from: null })),
     ...list.team.map((e) => ({ key: `t:${e.planEventId}`, kind: 'team' as const, title: e.taskTitle, from: e.person })),
@@ -111,10 +111,10 @@ export function useAttention() {
   }
 
   // ---- To accept: your estimate and Kept's time, a time of your own, or can't by then (with why) ----
-  const accept = reactive<Record<string, { estimate: string; when: string; custom: string; proposing: boolean; cant: boolean; reason: string }>>({})
+  const accept = reactive<Record<string, { estimate: string; when: string; custom: string; proposing: boolean; cant: boolean; reason: string; drop: boolean }>>({})
   /** when: the end of the time Kept holds (or would find) for it; Accept makes it firm there. None: straight to Pick a time. */
   function acceptForm(id: string, when: string, effortSeconds: number) {
-    return (accept[id] ??= { estimate: formatEffort(effortSeconds, locale.value), when, custom: '', proposing: !when, cant: false, reason: '' })
+    return (accept[id] ??= { estimate: formatEffort(effortSeconds, locale.value), when, custom: '', proposing: !when, cant: false, reason: '', drop: false })
   }
   function commit(id: string) {
     const f = accept[id]!
@@ -138,6 +138,11 @@ export function useAttention() {
     const reason = accept[id]!.reason.trim()
     if (!reason) return
     return run(`a:${id}`, () => memberApi.cantByThen(id, reason))
+  }
+
+  /** From a source (a meeting's action item): nobody to hand it back to, so it is dropped, alone or with things like it. */
+  function notRelevant(id: string, similar: boolean) {
+    return run(`a:${id}`, () => memberApi.notRelevant(id, similar))
   }
 
   // ---- Seen: logged once per task per visit, from the push or in the app ----
@@ -186,7 +191,7 @@ export function useAttention() {
 
   return {
     list, failed, busy, messages, entries, count, accept, missed, routineAccept,
-    load, set, fmt, time, when, minutesTo, policyLine, fitLine, run, claim, commit, cantByThen, markSeen, acceptRoutine, pastWindow, reschedule,
+    load, set, fmt, time, when, minutesTo, policyLine, fitLine, run, claim, commit, cantByThen, notRelevant, markSeen, acceptRoutine, pastWindow, reschedule,
     changed: (fn: () => void) => (onChanged = fn),
   }
 }

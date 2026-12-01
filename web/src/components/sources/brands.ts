@@ -76,6 +76,7 @@ const aliases: Record<string, string> = {
 /** Providers with no brand of their own that still get a coloured generic icon. */
 const generic: Record<string, IconName> = {
   webhook: 'webhook',
+  fireflies: 'speaker',
   bot: 'bot',
   chatbot: 'bot',
 }

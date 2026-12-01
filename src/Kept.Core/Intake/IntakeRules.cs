@@ -317,6 +317,7 @@ public static class IntakeRules
         SignalProviders.Confluence => "Confluence",
         SignalProviders.GitHub => "GitHub",
         SignalProviders.Jira => "Jira",
+        SignalProviders.Fireflies => "Fireflies",
         _ => provider.Length == 0 ? provider : char.ToUpperInvariant(provider[0]) + provider[1..],
     };
 

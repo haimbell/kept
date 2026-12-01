@@ -49,6 +49,7 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
         ["mission"] = ("A mission to claim", "משימה פתוחה לקחת"),
         ["missionDue"] = ("A mission to claim, due {0}", "משימה פתוחה לקחת, עד {0}"),
         ["accept"] = ("From {0}: accept it, pick a time, or say if you can't by then", "מאת {0}: לקבל, לבחור זמן, או לומר אם לא מספיקים עד אז"),
+        ["acceptSource"] = ("{0}: accept it, pick a time, or say it's not relevant", "{0}: לקבל, לבחור זמן, או לסמן שלא רלוונטי"),
         ["acceptNoFrom"] = ("Given to you: accept it, pick a time, or say if you can't by then", "הועבר אליך: לקבל, לבחור זמן, או לומר אם לא מספיקים עד אז"),
         ["routine"] = ("{0} gave you a routine: {1} · {2}", "שגרה מאת {0}: {1} · {2}"),
         ["routineNoFrom"] = ("A routine for you: {0} · {1}", "שגרה בשבילך: {0} · {1}"),

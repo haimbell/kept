@@ -10,7 +10,7 @@ import { connectionState, type ConnectionState, type SourceRow } from './connect
 export type TileState = 'connected' | 'needsSetup' | 'notConnected' | 'error'
 export type TileGroup = 'apps' | 'chatbots' | 'yours' | 'company'
 /** Which drawer the tile opens. */
-export type TileKind = 'chatbots' | 'source' | 'twenty' | 'webhooks' | 'app'
+export type TileKind = 'chatbots' | 'source' | 'twenty' | 'fireflies' | 'webhooks' | 'app'
 
 /** One connection of a source: a mailbox, a workspace, a shared inbox, one of the person's Google accounts. */
 export interface Instance {
@@ -122,6 +122,7 @@ const countKeys: Record<string, string> = {
   slack: 'workspaces',
   github: 'repos',
   twenty: 'workspaces',
+  fireflies: 'workspaces',
   confluence: 'accounts',
   gmail: 'mailboxes',
   'google-calendar': 'calendars',
@@ -174,6 +175,7 @@ const brands: Record<string, string> = {
   confluence: '#1868db',
   atlassian: '#1868db',
   twenty: '#4338ca',
+  fireflies: '#7c3aed',
   github: '#24292f',
   webhook: '#c2410c',
   chatbots: '#7c3aed',

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using Kept.Api.Sources.Fireflies;
 using Kept.Api.Sources.Google;
 using Kept.Api.Sources.Twenty;
 
@@ -149,5 +150,34 @@ internal sealed class FakeTwenty : ITwentyClient
         Calls.Enqueue((objectName, query));
         var records = Records.GetValueOrDefault(objectName, []).Select(json => JsonDocument.Parse(json).RootElement.Clone()).ToList();
         return Task.FromResult(new TwentyPage(records, null));
+    }
+}
+
+/// <summary>Fireflies in memory: the team's meetings, and the one key it accepts.</summary>
+internal sealed class FakeFireflies : IFirefliesClient
+{
+    public const string GoodKey = "ff-good";
+
+    public List<FirefliesMeeting> Meetings { get; } = [];
+
+    /// <summary>The fromDate of every meetings read.</summary>
+    public ConcurrentQueue<DateTimeOffset> Reads { get; } = new();
+
+    public Task<IReadOnlyList<FirefliesMeeting>> MeetingsAsync(string apiKey, DateTimeOffset from, CancellationToken ct)
+    {
+        Check(apiKey);
+        Reads.Enqueue(from);
+        return Task.FromResult<IReadOnlyList<FirefliesMeeting>>([.. Meetings.Where(m => m.Date > from).OrderByDescending(m => m.Date)]);
+    }
+
+    public Task<FirefliesAccount> AccountAsync(string apiKey, CancellationToken ct)
+    {
+        Check(apiKey);
+        return Task.FromResult(new FirefliesAccount("dana@example.com", "Dana Levi", true));
+    }
+
+    private static void Check(string apiKey)
+    {
+        if (apiKey != GoodKey) throw new Kept.Core.Intake.ConnectorAuthException("Fireflies refused the API key.");
     }
 }

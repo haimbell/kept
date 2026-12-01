@@ -9,6 +9,7 @@ Work comes into Kept from the tools people already use. Each person connects the
 | GitHub | Issues and PRs assigned to you, review requests, @mentions | Each person, after an admin creates the GitHub App | [github.md](github.md) |
 | Twenty CRM | Clients, account owners, tiers, open tasks | An admin, for the org | [twenty.md](twenty.md) |
 | Confluence Cloud | Tasks assigned to you, @mentions, comments for you | Each person | [confluence.md](confluence.md) |
+| Fireflies | Meetings' action items, for each person to accept; never transcripts or recordings | An admin, for the org | [fireflies.md](fireflies.md) |
 | Inbound webhooks | What the sending system posts (a signup, a form) | An admin, per response policy | [webhooks.md](webhooks.md) |
 
 All connectors are read-only: Kept never sends, posts, comments or changes anything in the source.

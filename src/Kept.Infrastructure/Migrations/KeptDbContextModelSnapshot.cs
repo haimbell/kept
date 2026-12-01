@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201095149_NotRelevantFeedback";
+    public override string LastMigrationId => "20261201131247_FirefliesAwaitsAccept";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -3171,6 +3171,10 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid")
                     .HasColumnName("id");
+
+                b.Property<bool>("AwaitsAccept")
+                    .HasColumnType("boolean")
+                    .HasColumnName("awaits_accept");
 
                 b.Property<DateTimeOffset?>("CompletedAt")
                     .HasColumnType("timestamp with time zone")
