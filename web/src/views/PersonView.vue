@@ -77,6 +77,9 @@ async function setLevel(value: string) {
 }
 
 const go = (s: string | undefined) => void router.replace({ query: { ...route.query, start: s } })
+// "This week" is lit only when the week shown is the current one; any date jumps to the week that holds it.
+const thisWeek = computed(() => !start.value)
+const jump = (date: string) => go(date || undefined)
 const zone = computed(() => week.value?.timeZone ?? 'UTC')
 const pct = (v: number | null) => percent(v, locale.value)
 const minutes = (m: number) => formatMinutes(m, locale.value)
@@ -224,9 +227,13 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
           <p class="ch">{{ t('person.week.title') }} · {{ t('team.week', { n: weekNumber(week.weekStart), range: `${shortDate(week.weekStart)} – ${shortDate(addDays(week.weekStart, 6))}` }) }}</p>
           <div class="seg" role="group">
             <button type="button" :aria-label="t('team.prevWeek')" @click="go(addDays(week.weekStart, -7))"><span class="arr">‹</span></button>
-            <button type="button" @click="go(undefined)">{{ t('team.thisWeek') }}</button>
+            <button type="button" :class="{ on: thisWeek }" :aria-pressed="thisWeek" @click="go(undefined)">{{ t('team.thisWeek') }}</button>
             <button type="button" :aria-label="t('team.nextWeek')" @click="go(addDays(week.weekStart, 7))"><span class="arr">›</span></button>
           </div>
+          <label class="jump">
+            <span class="sr-only">{{ t('person.week.jump') }}</span>
+            <input type="date" :value="start ?? ''" :aria-label="t('person.week.jump')" @change="jump(($event.target as HTMLInputElement).value)" />
+          </label>
         </div>
         <div class="grid" :style="{ '--n': days.length }">
           <div v-for="d in days" :key="d.date" class="col">
@@ -363,6 +370,7 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
 .legend { padding-inline-start: 0; }
 .sq.off { background: repeating-linear-gradient(135deg, var(--off-a) 0 3px, var(--off-b) 3px 6px); border: 1px solid var(--line); }
 .foot { margin: 8px 0 0; }
+.jump input { block-size: 32px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding-inline: 8px; font: inherit; font-size: 13px; background: var(--surface); color: var(--ink); }
 .pick { all: unset; box-sizing: border-box; display: block; inline-size: 100%; block-size: 100%; cursor: pointer; border-radius: inherit; }
 .pick:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 1px; }
 .pick.on { text-decoration: underline; }

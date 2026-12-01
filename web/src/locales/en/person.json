@@ -36,7 +36,8 @@
     "legendFree": "Free",
     "legendOff": "Off",
     "footer": "Work you assigned shows by name; the rest shows as busy. Constants appear the way {name} chose: named, unnamed, or as plain busy time, and never at a time of day. Known constants hold {room} this week.",
-    "dayLoad": "{percent}"
+    "dayLoad": "{percent}",
+    "jump": "Go to the week of a date"
   },
   "moved": {
     "title": "Moved past the window",
