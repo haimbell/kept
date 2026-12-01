@@ -89,7 +89,7 @@ helm install kept deploy/helm/kept \
 ## Privacy and security
 
 - **Read-only.** Kept never sends, posts, comments or changes anything in the tools it reads.
-- **Managers see who connected, never what Kept read.** Items from a private account show to others only as busy time, and are left out of their search and chatbot answers.
+- **Managers see who connected and their people's tasks by title, never what Kept read behind them.** A manager can change a task's priority (horizon and rank) and Kept tells the person; meetings stay busy, since they hold other people's time. Items from a private account show to others only as busy time, and are left out of their search and chatbot answers.
 - **Live content isn't stored.** When you open an item, its source content is fetched for you and not kept; Kept stores the link, sender, time and a line of up to 280 characters.
 - **Your keys stay on your install.** The OAuth apps are your own; tokens and secrets are encrypted at rest. AI is optional, and one switch keeps work text out of AI prompts.
 

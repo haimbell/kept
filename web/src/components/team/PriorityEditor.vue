@@ -5,8 +5,8 @@ import { ApiError } from '../../api/http'
 import { teamApi, type Horizon } from '../../api/team'
 
 /**
- * Person screen: the horizon and rank of one piece of work the manager gave this person (a named block on their week).
- * Saving pins the rank, replans their week and tells them; their own work stays busy and isn't theirs to change.
+ * Person screen: the horizon and rank of one of this person's tasks (a named block on their week), from Kept or any
+ * source. Saving pins the rank, replans their week and tells them.
  */
 const props = defineProps<{ userId: string; taskId: string; title: string; personName: string }>()
 const emit = defineEmits<{ saved: []; close: [] }>()

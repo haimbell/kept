@@ -17,11 +17,12 @@ import { hourRange, type CalendarItem, type CalendarVariant } from '../lib/planC
 import { addDays, formatMinutes, formatTime } from '../lib/time'
 
 /**
- * Person (design: Person): one member's week as their manager sees it, on the shared day calendar. Work you
- * assigned shows by name; the rest is busy; constants appear only as known room, never at a time of day.
+ * Person (design: Person): one member's week as their manager sees it, on the shared day calendar. Their tasks show by
+ * name, whatever they came from (work you gave is marked); meetings and private work are busy; constants appear only
+ * as known room, never at a time of day.
  * Then load history, commitments kept or missed, moves past the window, "does it fit?" before assigning, and their
- * routines: monthly or weekly work with a due day, how each cycle went, and giving them a new one. Clicking work you gave
- * them opens its priority (horizon and rank) to change; their own work stays busy and theirs to order. The manager also
+ * routines: monthly or weekly work with a due day, how each cycle went, and giving them a new one. Clicking a task opens
+ * its priority (horizon and rank) to change; meetings hold other people's time and private work is theirs alone. The manager also
  * sets how persistently Kept reminds them about work waiting for their reply (never shown to them).
  */
 const props = defineProps<{ userId: string }>()
@@ -106,7 +107,7 @@ const days = computed<ManagerDay[]>(() => {
   return working.length ? working : all.slice(0, 5)
 })
 
-const variant: Record<ManagerItem['kind'], CalendarVariant> = { assigned: 'deadline', busy: 'internal', off: 'off', free: 'free' }
+const variant: Record<ManagerItem['kind'], CalendarVariant> = { task: 'deadline', busy: 'internal', off: 'off', free: 'free' }
 const byKey = new Map<string, ManagerItem>()
 function items(day: ManagerDay): CalendarItem[] {
   return day.items.map((i) => {
@@ -120,7 +121,7 @@ const picked = ref<{ taskId: string; title: string } | null>(null)
 watch(() => props.userId, () => (picked.value = null))
 const pickable = (key: string) => {
   const i = byKey.get(key)
-  return i?.kind === 'assigned' && i.taskId ? i : null
+  return i?.kind === 'task' && i.taskId ? i : null
 }
 function pick(key: string) {
   const i = pickable(key)
@@ -128,7 +129,7 @@ function pick(key: string) {
 }
 const label = (key: string) => {
   const i = byKey.get(key)
-  return i?.kind === 'assigned' ? (i.title ?? '') : i?.kind === 'busy' ? t('person.week.busy') : i?.kind === 'off' ? t('person.week.off') : ''
+  return i?.kind === 'task' ? (i.title ?? '') : i?.kind === 'busy' ? t('person.week.busy') : i?.kind === 'off' ? t('person.week.off') : ''
 }
 
 // One hour range for every column, so the days line up.
@@ -243,7 +244,7 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
                 <button
                   v-if="pickable(item.key)"
                   class="pick"
-                  :class="{ on: picked?.taskId === pickable(item.key)?.taskId }"
+                  :class="{ on: picked?.taskId === pickable(item.key)?.taskId, mine: pickable(item.key)?.fromYou }"
                   type="button"
                   :aria-label="t('person.priority.open', { title: label(item.key) })"
                   :aria-pressed="picked?.taskId === pickable(item.key)?.taskId"
@@ -260,7 +261,8 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
           </div>
         </div>
         <div class="legend">
-          <span><span class="sq deadline"></span>{{ t('person.week.legendAssigned') }}</span>
+          <span><span class="sq deadline"></span>{{ t('person.week.legendTask') }}</span>
+          <span><span class="sq deadline mine"></span>{{ t('person.week.legendFromYou') }}</span>
           <span><span class="sq internal"></span>{{ t('person.week.legendBusy') }}</span>
           <span><span class="sq constant"></span>{{ t('person.week.legendConstant') }}</span>
           <span><span class="sq free"></span>{{ t('person.week.legendFree') }}</span>
@@ -374,6 +376,10 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
 .pick { all: unset; box-sizing: border-box; display: block; inline-size: 100%; block-size: 100%; cursor: pointer; border-radius: inherit; }
 .pick:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 1px; }
 .pick.on { text-decoration: underline; }
+/* Work you gave them: a thick start edge on the block, the same mark as in the legend. */
+.pick.mine { box-shadow: inset 3px 0 0 var(--accent); }
+:global([dir='rtl']) .pick.mine { box-shadow: inset -3px 0 0 var(--accent); }
+.sq.mine { box-shadow: inset 3px 0 0 var(--accent); }
 .hint { margin: -4px 0 12px; }
 .add-routine { margin-block-start: 12px; }
 .hist { display: flex; gap: 8px; align-items: flex-end; overflow-x: auto; }

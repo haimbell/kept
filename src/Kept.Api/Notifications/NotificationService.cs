@@ -212,7 +212,7 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
             found.AddRange(missed.Select(m => New(userId, NotificationType.NeedsYou, $"missed:{m.Id}", m.Title,
                 text.S("missed", text.When(m.DueAt, now)), $"/today?attention=m:{m.Id}", m.DueAt)));
 
-            // Work someone gave them, re-prioritised by that person: the latest change per task, while it is still open. Not
+            // Their work, re-prioritised by their manager: the latest change per task, while it is still open. Not
             // while it still waits for their reply: the push asking them to accept it already takes them there.
             var reprioritised = (await db.PlanEvents.AsNoTracking()
                     .Where(e => e.Kind == PlanEventKind.Reprioritised && e.UserId == userId && e.ActorId != userId && e.At >= from)

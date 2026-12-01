@@ -137,11 +137,12 @@ export interface Priority {
   rank: number
 }
 
-/** assigned: work you gave them (named); busy: everything else; off: leave; free. Constants are never placed in time. */
+/** task: their work by name (fromYou when you gave it); busy: meetings, private work, constants shown as busy; off: leave; free. Constants are never placed in time. */
 export interface ManagerItem extends Span {
-  kind: 'assigned' | 'busy' | 'off' | 'free'
+  kind: 'task' | 'busy' | 'off' | 'free'
   title: string | null
   taskId: string | null
+  fromYou: boolean
 }
 
 export interface KnownRoom {

@@ -27,7 +27,7 @@ describe('PriorityEditor (clicks)', () => {
     vi.spyOn(teamApi, 'priority').mockRejectedValue(new ApiError(404, {}, {}))
     const m = await mount(PriorityEditor, props)
     await flush()
-    expect(textOf(m.root)).toContain('This task is done or no longer yours to change.')
+    expect(textOf(m.root)).toContain('This task is done, private, or no longer theirs.')
     expect(m.find('button').some((b) => textOf(b) === 'Save')).toBe(false)
   })
 })

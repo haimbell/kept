@@ -6,7 +6,7 @@
   "reads": "What Kept reads",
   "never": "What Kept never does",
   "managerSees": "Your manager sees",
-  "managerSeesValue": "That you connected; never what Kept read",
+  "managerSeesValue": "That you connected, and the tasks Kept made from it by title, to prioritise your work with you. Never the messages, pages or meetings behind them. Mark the account Private to keep it to yourself.",
   "youSee": "You see",
   "youSeeValue": "Everything Kept acted on, in Today's Incoming feed",
   "agree": "I understand what Kept reads and agree to connect my {name}.",
