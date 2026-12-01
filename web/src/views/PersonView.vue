@@ -3,17 +3,19 @@ import { shownTitle } from '../lib/privateTitle'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { teamApi, type ManagerDay, type ManagerItem, type PersonHistory, type PersonWeek } from '../api/team'
+import { teamApi, type PersonHistory, type PersonWeek } from '../api/team'
+import type { Block } from '../api/plan'
 import { remindersApi, type PersonReminderLevel, type ReminderLevel } from '../api/reminders'
 import { levelName, levelSummary } from '../lib/reminders'
-import DayCalendar from '../components/DayCalendar.vue'
+import PersonPlan from '../components/team/PersonPlan.vue'
+import PersonTaskCard from '../components/team/PersonTaskCard.vue'
 import AssignWork from '../components/team/AssignWork.vue'
 import PriorityEditor from '../components/team/PriorityEditor.vue'
 import PersonSearch from '../components/team/PersonSearch.vue'
 import PersonTimeOff from '../components/team/PersonTimeOff.vue'
 import WeekFilter from '../components/team/WeekFilter.vue'
-import { filterKindOf, type WeekFilterKind } from '../lib/personWeekFilter'
-import { calendarItems, groupLabel, managerEntries, titleLines, type ManagerEntry } from '../lib/managerCalendar'
+import type { WeekFilterKind } from '../lib/personWeekFilter'
+import { blockGroupLabel } from '../lib/managerCalendar'
 import PersonToday from '../components/team/PersonToday.vue'
 import { isAdmin } from '../api/auth'
 import { currentUser } from '../session'
@@ -21,8 +23,7 @@ import RoutineForm from '../components/routines/RoutineForm.vue'
 import RoutineList from '../components/routines/RoutineList.vue'
 import { routinesApi, type Routine } from '../api/routines'
 import { weekNumber, percent, statusChip, workingSummary } from '../lib/load'
-import { hourRange, type CalendarItem } from '../lib/planCalendar'
-import { addDays, formatMinutes, formatTime } from '../lib/time'
+import { formatTime } from '../lib/time'
 
 /**
  * Person (design: Person): one member's week as their manager sees it, on the shared day calendar. Their tasks show by
@@ -85,15 +86,9 @@ async function setLevel(value: string) {
   }
 }
 
-const go = (s: string | undefined) => void router.replace({ query: { ...route.query, start: s } })
-// "This week" is lit only when the week shown is the current one; any date jumps to the week that holds it.
-const thisWeek = computed(() => !start.value)
-const jump = (date: string) => go(date || undefined)
 const zone = computed(() => week.value?.timeZone ?? 'UTC')
 const pct = (v: number | null) => percent(v, locale.value)
-const minutes = (m: number) => formatMinutes(m, locale.value)
 const shortDate = (date: string) => new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
-const dayHead = (date: string) => new Intl.DateTimeFormat(locale.value, { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
 const when = (iso: string) =>
   `${new Intl.DateTimeFormat(locale.value, { weekday: 'short', day: 'numeric', month: 'short', timeZone: zone.value }).format(new Date(iso))} ${formatTime(iso, zone.value, locale.value)}`
 
@@ -108,60 +103,39 @@ const rangeText = computed(() => {
     : t('team.rangeFrom', { label, min: r.minPercent, max: r.maxPercent })
 })
 
-// Days to draw: the ones they work, or Monday to Friday if none.
-const days = computed<ManagerDay[]>(() => {
-  const all = week.value?.days ?? []
-  const working = all.filter((d) => d.workingHours.length > 0 || d.items.some((i) => i.kind !== 'free'))
-  return working.length ? working : all.slice(0, 5)
-})
-
-const byKey = new Map<string, ManagerEntry>()
-// Kinds the manager chose to hide on the week (WeekFilter).
+// Kinds the manager chose to hide on the calendar (WeekFilter).
 const hidden = ref<WeekFilterKind[]>([])
-function items(day: ManagerDay): CalendarItem[] {
-  const entries = managerEntries({ ...day, items: day.items.filter((i) => !hidden.value.includes(filterKindOf(i))) })
-  for (const [key, e] of entries) byKey.set(`${day.date}|${key}`, e)
-  return calendarItems(entries).map((c) => ({ ...c, key: `${day.date}|${c.key}` }))
-}
-// The task whose priority is open, from a click on its block or a pick from a group of short tasks.
+
+// The side panel: a task clicked on the calendar (or picked from a group of short tasks), or one found by search.
+const planRef = ref<InstanceType<typeof PersonPlan> | null>(null)
+const pickedBlock = ref<Block | null>(null)
+const groupList = ref<Block[] | null>(null)
 const picked = ref<{ taskId: string; title: string } | null>(null)
-const group = ref<ManagerItem[] | null>(null)
-watch(() => props.userId, () => {
+const selKey = ref<string | null>(null)
+const planFromYou = ref<string[]>([])
+const planPastWindow = ref<string[]>([])
+function closePanel() {
+  pickedBlock.value = null
+  groupList.value = null
   picked.value = null
-  group.value = null
-})
-const entry = (key: string) => {
-  const e = byKey.get(key)
-  return e && (e.group || (e.item.kind === 'task' && e.item.taskId)) ? e : null
+  selKey.value = null
 }
-function pick(key: string) {
-  const e = entry(key)
-  if (e?.group) {
-    group.value = e.group
-    picked.value = null
-  } else if (e?.item.taskId) {
-    group.value = null
-    picked.value = { taskId: e.item.taskId, title: e.item.title ?? '' }
-  }
+watch(() => props.userId, closePanel)
+function onTask(block: Block, key: string) {
+  closePanel()
+  pickedBlock.value = block
+  selKey.value = key
 }
-const isOpen = (key: string) => {
-  const e = entry(key)
-  return !!e && (e.group ? e.group === group.value : picked.value?.taskId === e.item.taskId)
+function onGroup(blocks: Block[], key: string) {
+  closePanel()
+  groupList.value = blocks
+  selKey.value = key
+}
+async function reloadAll() {
+  await Promise.all([load(), planRef.value?.reload()])
 }
 const tasksCount = (n: number) => t('person.group.count', { n }, n)
-const label = (key: string) => {
-  const e = byKey.get(key)
-  const i = e?.item
-  if (e?.group) return groupLabel(e.group, tasksCount)
-  return i?.kind === 'task' ? (i.title ?? '') : i?.kind === 'busy' ? t('person.week.busy') : i?.kind === 'off' ? t('person.week.off') : ''
-}
-const span = (i: ManagerItem) => `${formatTime(i.start, zone.value, locale.value)}–${formatTime(i.end, zone.value, locale.value)}`
-
-// One hour range for every column, so the days line up.
-const hours = computed<[number, number]>(() => {
-  const ranges = days.value.map((d) => hourRange(d.dayStart, [...d.workingHours, ...d.items]))
-  return ranges.length ? [Math.min(...ranges.map((r) => r[0])), Math.max(...ranges.map((r) => r[1]))] : [8, 18]
-})
+const span = (b: Block) => `${formatTime(b.start, zone.value, locale.value)}–${formatTime(b.end, zone.value, locale.value)}`
 
 const kept = computed(() => {
   const c = history.value?.commitments
@@ -204,129 +178,46 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
 
     <PersonToday v-if="isAdmin(currentUser)" :user-id="userId" :person-name="week.person.name" />
 
-    <div v-if="level" class="card reminders">
-      <label class="rl">
-        <span class="t">{{ t('person.reminders.label') }}</span>
-        <select :value="level.levelId ?? 'default'" @change="setLevel(($event.target as HTMLSelectElement).value)">
-          <option value="default">{{ t('person.reminders.default', { level: defaultLevel ? levelName(defaultLevel, t) : '' }) }}</option>
-          <option v-for="l in levels" :key="l.id" :value="l.id">{{ levelName(l, t) }}</option>
-        </select>
-      </label>
-      <span v-if="effectiveLevel" class="s">{{ levelSummary(effectiveLevel, t, locale) }}</span>
-      <span class="s hint">{{ t('person.reminders.hint', { name: week.person.name }) }}</span>
-      <span v-if="levelMessage" class="s" role="status">{{ levelMessage }}</span>
-    </div>
 
-    <div v-if="week.load.flagged" class="note" role="note">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 3 2 20h20z"></path><path d="M12 10v4M12 17h.01"></path>
-      </svg>
-      <span>{{ week.load.status === 'over' ? t('person.noteOver', { n: week.load.weeks }) : t('person.noteUnder', { n: week.load.weeks }) }}</span>
-    </div>
 
-    <div class="stats">
-      <div class="card stat">
-        <span class="s">{{ t('person.stats.load') }}</span>
-        <span class="v">{{ pct(week.load.percent) }}</span>
-        <div class="bar"><span :class="{ cool: week.load.status !== 'over' }" :style="{ inlineSize: `${Math.min(100, week.load.percent ?? 0)}%` }"></span></div>
-        <span class="s">{{ chip && chip.cls !== 'ok' && week.load.status !== 'unknown' ? t('person.stats.loadSubWeeks', { range: rangeText, status: t(chip.key, { n: chip.weeks }) }) : t('person.stats.loadSub', { range: rangeText }) }}</span>
-      </div>
-      <div class="card stat">
-        <span class="s">{{ t('person.stats.kept') }}</span>
-        <template v-if="kept && kept.total > 0">
-          <span class="v">{{ t('person.stats.keptValue', { kept: kept.kept, total: kept.total }) }}</span>
-          <span class="s">{{ [kept.renegotiated ? t('person.stats.keptSub', { n: kept.renegotiated }) : '', kept.missed ? t('person.stats.missedSub', { n: kept.missed }) : ''].filter(Boolean).join(' · ') }}</span>
-        </template>
-        <span v-else class="s">{{ t('person.stats.keptNone') }}</span>
-      </div>
-      <div class="card stat">
-        <span class="s">{{ t('person.stats.accuracy') }}</span>
-        <template v-if="accuracy"><span class="v">{{ accuracy.value }}</span><span class="s">{{ accuracy.sub }}</span></template>
-        <span v-else class="s">{{ t('person.stats.accuracyNone') }}</span>
-      </div>
-      <div v-if="clientShare" class="card stat">
-        <span class="s">{{ t('person.stats.clientEmails') }}</span><span class="v">{{ clientShare.value }}</span><span class="s">{{ clientShare.sub }}</span>
-      </div>
-    </div>
 
     <div class="cols">
-      <section class="card wide" :aria-label="t('person.week.label', { name: week.person.name })">
-        <div class="wtop">
-          <p class="ch">{{ t('person.week.title') }} · {{ t('team.week', { n: weekNumber(week.weekStart), range: `${shortDate(week.weekStart)} – ${shortDate(addDays(week.weekStart, 6))}` }) }}</p>
-          <div class="seg" role="group">
-            <button type="button" :aria-label="t('team.prevWeek')" @click="go(addDays(week.weekStart, -7))"><span class="arr">‹</span></button>
-            <button type="button" :class="{ on: thisWeek }" :aria-pressed="thisWeek" @click="go(undefined)">{{ t('team.thisWeek') }}</button>
-            <button type="button" :aria-label="t('team.nextWeek')" @click="go(addDays(week.weekStart, 7))"><span class="arr">›</span></button>
-          </div>
-          <label class="jump">
-            <span class="sr-only">{{ t('person.week.jump') }}</span>
-            <input type="date" :value="start ?? ''" :aria-label="t('person.week.jump')" @change="jump(($event.target as HTMLInputElement).value)" />
-          </label>
-        </div>
-        <WeekFilter v-model="hidden" class="week-filter" />
-        <div class="grid" :style="{ '--n': days.length }">
-          <div v-for="d in days" :key="d.date" class="col">
-            <div class="dh"><span class="dn">{{ dayHead(d.date) }}</span><span class="s">{{ d.load.off ? t('person.week.off') : pct(d.load.percent) }}</span></div>
-            <DayCalendar :day-start="d.dayStart" :time-zone="zone" :items="items(d)" :range="hours" :hour-height="40" :working-hours="d.workingHours" compact :legend="false" :label="dayHead(d.date)">
-              <template #block="{ item, height }">
-                <button
-                  v-if="entry(item.key)"
-                  class="pick"
-                  :class="{ on: isOpen(item.key), mine: entry(item.key)?.item.fromYou, group: !!entry(item.key)?.group }"
-                  type="button"
-                  :title="label(item.key)"
-                  :aria-label="entry(item.key)?.group ? t('person.group.open', { what: label(item.key) }) : t('person.priority.open', { title: label(item.key) })"
-                  :aria-pressed="isOpen(item.key)"
-                  @click="pick(item.key)"
-                ><span class="t clamp" :style="{ '-webkit-line-clamp': titleLines(height) }">{{ label(item.key) }}</span></button>
-                <span v-else class="t clamp" :style="{ '-webkit-line-clamp': titleLines(height) }">{{ label(item.key) }}</span>
-              </template>
-            </DayCalendar>
-            <div class="room">
-              <span v-for="(c, i) in d.constants" :key="i" class="const">
-                {{ c.name ? t('person.week.constantNamed', { name: c.name, minutes: minutes(c.minutes) }) : t('person.week.constant', { minutes: minutes(c.minutes) }) }}
-              </span>
-            </div>
-          </div>
-        </div>
-        <div class="legend">
-          <span><span class="sq deadline"></span>{{ t('person.week.legendTask') }}</span>
-          <span><span class="sq deadline mine"></span>{{ t('person.week.legendFromYou') }}</span>
-          <span><span class="sq internal"></span>{{ t('person.week.legendBusy') }}</span>
-          <span><span class="sq constant"></span>{{ t('person.week.legendConstant') }}</span>
-          <span><span class="sq free"></span>{{ t('person.week.legendFree') }}</span>
-          <span><span class="sq off"></span>{{ t('person.week.legendOff') }}</span>
-        </div>
-        <p class="s foot">{{ t('person.week.footer', { name: week.person.name, room: minutes(week.knownRoomMinutes) }) }}</p>
-      </section>
+      <PersonPlan ref="planRef" class="wide" :user-id="userId" :person-name="week.person.name" :time-zone="zone" :hidden="hidden" :selected-key="selKey"
+        @task="onTask" @group="onGroup" @loaded="(p) => { planFromYou = p.fromYou; planPastWindow = p.pastWindow }">
+        <template #filter><WeekFilter v-model="hidden" class="week-filter" /></template>
+      </PersonPlan>
 
       <div class="side">
-        <section v-if="group" class="card" :aria-label="t('person.group.title')">
+        <section v-if="groupList" class="card" :aria-label="t('person.group.title')">
           <div class="gtop">
-            <p class="ch">{{ groupLabel(group, tasksCount) }}</p>
-            <button class="btn sm" type="button" :aria-label="t('person.priority.close')" @click="group = null; picked = null">✕</button>
+            <p class="ch">{{ blockGroupLabel(groupList, tasksCount) }}</p>
+            <button class="btn sm" type="button" :aria-label="t('person.priority.close')" @click="closePanel">✕</button>
           </div>
           <p class="s hint">{{ t('person.group.hint') }}</p>
           <ul class="glist">
-            <li v-for="i in group" :key="i.taskId ?? i.start">
-              <button class="gitem" :class="{ on: picked?.taskId === i.taskId, mine: i.fromYou }" type="button" :aria-pressed="picked?.taskId === i.taskId"
-                @click="picked = { taskId: i.taskId!, title: i.title ?? '' }">
-                <span class="t" dir="auto">{{ i.title }}</span><span class="s">{{ span(i) }}</span>
+            <li v-for="b in groupList" :key="b.task?.id ?? b.start">
+              <button class="gitem" :class="{ on: pickedBlock?.task?.id === b.task?.id, mine: !!b.task && planFromYou.includes(b.task.id) }" type="button"
+                :aria-pressed="pickedBlock?.task?.id === b.task?.id" @click="pickedBlock = b; picked = null">
+                <span class="t" dir="auto">{{ b.task?.title }}</span><span class="s">{{ span(b) }}</span>
               </button>
             </li>
           </ul>
         </section>
 
-        <section v-if="picked" class="card" :aria-label="t('person.priority.title')">
+        <section v-if="pickedBlock?.task" class="card" :aria-label="t('person.priority.title')">
+          <PersonTaskCard :user-id="userId" :person-name="week.person.name" :time-zone="zone" :block="pickedBlock" :from-you="planFromYou.includes(pickedBlock.task.id)"
+            :past-window="planPastWindow.includes(pickedBlock.task.id)" @saved="reloadAll" @close="closePanel" />
+        </section>
+        <section v-else-if="picked" class="card" :aria-label="t('person.priority.title')">
           <p class="ch">{{ t('person.priority.title') }}</p>
           <p class="s hint">{{ t('person.priority.hint', { name: week.person.name }) }}</p>
-          <PriorityEditor :user-id="userId" :task-id="picked.taskId" :title="picked.title" :person-name="week.person.name" @saved="load" @close="picked = null" />
+          <PriorityEditor :user-id="userId" :task-id="picked.taskId" :title="picked.title" :person-name="week.person.name" @saved="reloadAll" @close="picked = null" />
         </section>
 
         <section class="card" :aria-label="t('personFind.search.title')">
           <p class="ch">{{ t('personFind.search.title') }}</p>
           <p class="s hint">{{ t('personFind.search.hint', { name: week.person.name }) }}</p>
-          <PersonSearch :user-id="userId" :person-name="week.person.name" :time-zone="zone" :picked-id="picked?.taskId" @pick="picked = $event" />
+          <PersonSearch :user-id="userId" :person-name="week.person.name" :time-zone="zone" :picked-id="picked?.taskId" @pick="picked = $event; pickedBlock = null; groupList = null" />
         </section>
 
         <section class="card" :aria-label="t('personFind.timeOff.title')">
@@ -363,6 +254,49 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
           </div>
         </section>
       </div>
+    </div>
+
+    <div v-if="week.load.flagged" class="note" role="note">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3 2 20h20z"></path><path d="M12 10v4M12 17h.01"></path>
+      </svg>
+      <span>{{ week.load.status === 'over' ? t('person.noteOver', { n: week.load.weeks }) : t('person.noteUnder', { n: week.load.weeks }) }}</span>
+    </div>
+    <div class="stats">
+      <div class="card stat">
+        <span class="s">{{ t('person.stats.load') }}</span>
+        <span class="v">{{ pct(week.load.percent) }}</span>
+        <div class="bar"><span :class="{ cool: week.load.status !== 'over' }" :style="{ inlineSize: `${Math.min(100, week.load.percent ?? 0)}%` }"></span></div>
+        <span class="s">{{ chip && chip.cls !== 'ok' && week.load.status !== 'unknown' ? t('person.stats.loadSubWeeks', { range: rangeText, status: t(chip.key, { n: chip.weeks }) }) : t('person.stats.loadSub', { range: rangeText }) }}</span>
+      </div>
+      <div class="card stat">
+        <span class="s">{{ t('person.stats.kept') }}</span>
+        <template v-if="kept && kept.total > 0">
+          <span class="v">{{ t('person.stats.keptValue', { kept: kept.kept, total: kept.total }) }}</span>
+          <span class="s">{{ [kept.renegotiated ? t('person.stats.keptSub', { n: kept.renegotiated }) : '', kept.missed ? t('person.stats.missedSub', { n: kept.missed }) : ''].filter(Boolean).join(' · ') }}</span>
+        </template>
+        <span v-else class="s">{{ t('person.stats.keptNone') }}</span>
+      </div>
+      <div class="card stat">
+        <span class="s">{{ t('person.stats.accuracy') }}</span>
+        <template v-if="accuracy"><span class="v">{{ accuracy.value }}</span><span class="s">{{ accuracy.sub }}</span></template>
+        <span v-else class="s">{{ t('person.stats.accuracyNone') }}</span>
+      </div>
+      <div v-if="clientShare" class="card stat">
+        <span class="s">{{ t('person.stats.clientEmails') }}</span><span class="v">{{ clientShare.value }}</span><span class="s">{{ clientShare.sub }}</span>
+      </div>
+    </div>
+    <div v-if="level" class="card reminders">
+      <label class="rl">
+        <span class="t">{{ t('person.reminders.label') }}</span>
+        <select :value="level.levelId ?? 'default'" @change="setLevel(($event.target as HTMLSelectElement).value)">
+          <option value="default">{{ t('person.reminders.default', { level: defaultLevel ? levelName(defaultLevel, t) : '' }) }}</option>
+          <option v-for="l in levels" :key="l.id" :value="l.id">{{ levelName(l, t) }}</option>
+        </select>
+      </label>
+      <span v-if="effectiveLevel" class="s">{{ levelSummary(effectiveLevel, t, locale) }}</span>
+      <span class="s hint">{{ t('person.reminders.hint', { name: week.person.name }) }}</span>
+      <span v-if="levelMessage" class="s" role="status">{{ levelMessage }}</span>
     </div>
 
     <div class="cols">
@@ -418,28 +352,6 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
 .wide { flex: 3 1 520px; min-inline-size: 0; }
 .side { flex: 1 1 300px; min-inline-size: 0; display: flex; flex-direction: column; gap: 16px; }
 .half { flex: 1 1 400px; min-inline-size: 0; }
-.wtop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 8px; }
-.wtop .ch { margin: 0; }
-.grid { display: grid; grid-template-columns: repeat(var(--n), minmax(110px, 1fr)); gap: 6px; overflow-x: auto; }
-.col { min-inline-size: 0; }
-.dh { display: flex; justify-content: space-between; gap: 4px; font-size: 13px; padding-inline: 4px; }
-.dn { font-weight: 600; }
-.room { display: flex; flex-direction: column; gap: 4px; padding-inline: 4px; }
-.const { display: block; font-size: 11.5px; padding: 3px 6px; border-radius: 6px; background: var(--constant-bg); border: 1px dashed var(--constant-line); color: var(--constant-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.legend { padding-inline-start: 0; }
-.sq.off { background: repeating-linear-gradient(135deg, var(--off-a) 0 3px, var(--off-b) 3px 6px); border: 1px solid var(--line); }
-.foot { margin: 8px 0 0; }
-.week-filter { margin-block-end: 8px; }
-.jump input { block-size: 32px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding-inline: 8px; font: inherit; font-size: 13px; background: var(--surface); color: var(--ink); }
-.pick { all: unset; box-sizing: border-box; display: block; inline-size: 100%; block-size: 100%; cursor: pointer; border-radius: inherit; }
-.pick:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 1px; }
-.pick.on .t { text-decoration: underline; }
-.clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-/* Work you gave them: a thick start edge on the block itself (not over its text), the same mark as in the legend. */
-.grid :deep(.blk:has(> .pick.mine)) { border-inline-start: 4px solid var(--accent); }
-/* A group of short tasks: stacked edges, so it doesn't read as one long task. */
-.grid :deep(.blk:has(> .pick.group)) { box-shadow: 3px 3px 0 -1px var(--surface), 3px 3px 0 0 var(--line-2); }
-.sq.mine { border-inline-start: 4px solid var(--accent); }
 .gtop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .gtop .ch { margin: 0; }
 .glist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-block-size: 320px; overflow-y: auto; }

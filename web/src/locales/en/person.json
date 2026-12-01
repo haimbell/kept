@@ -90,5 +90,25 @@
     "title": "Short tasks",
     "open": "Show {what}",
     "hint": "Short tasks back to back, drawn as one block. Pick one to change its priority."
+  },
+  "plan": {
+    "day": "Day",
+    "week": "Week",
+    "viewLabel": "Day or week",
+    "today": "Today · {date}",
+    "previousDay": "Previous day",
+    "nextDay": "Next day",
+    "backToToday": "Today",
+    "backToThisWeek": "This week",
+    "asYouSee": "{name}'s plan as you see it: their tasks as they see them; meetings and private work only as busy time.",
+    "waitingFor": "waiting for {name}",
+    "waitingCount": "{n} waiting for {name}",
+    "deadlineBound": "Deadline-bound",
+    "flexible": "Flexible",
+    "placed": "Placed",
+    "due": "Due",
+    "effort": "Effort",
+    "source": "From",
+    "tags": "Tags"
   }
 }

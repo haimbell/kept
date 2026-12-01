@@ -1,5 +1,6 @@
-import type { ManagerDay, ManagerItem, PersonHistory, PersonTask, PersonTimeOff, PersonToday, PersonWeek, Weekday } from '../api/team'
-import { MOCK_NOW, ZONE, OFFSET, BRENDON, DANA } from './org'
+import type { Block, CalendarEventView, DayView } from '../api/plan'
+import type { ManagerDay, ManagerItem, PersonHistory, PersonPlan, PersonTask, PersonTimeOff, PersonToday, PersonWeek, Weekday } from '../api/team'
+import { MOCK_NOW, ZONE, OFFSET, BRENDON } from './org'
 
 /**
  * Brendon Spiteri's week as Dana (admin and his manager) sees it, shaped like the real beta data that showed the bugs:
@@ -164,4 +165,48 @@ export function findTasks(q: string): PersonTask[] {
     .map((i) => ({ taskId: i.taskId!, title: i.title!, status: 'open', horizon: 'thisWeek', fromYou: i.fromYou, nextStart: i.start, nextEnd: i.end, deadlineAt: null, completedAt: null }))
 }
 
-export const manager = DANA
+
+/** Due times, waiting replies and where tasks came from, for the plan drawn like his own week. */
+const details: Record<string, { due?: string; waiting?: boolean; source?: { kind: string; label: string | null } }> = {
+  'Find more SMS deals in the UK': { due: at('2026-12-02', '17:00'), source: { kind: 'person', label: 'Dana Levi' } },
+  'Onboard TrafficKnights brands onto the platform': { waiting: true, source: { kind: 'person', label: 'Dana Levi' } },
+  'Discuss SMS traffic with Ostra': { due: at('2026-12-02', '12:00'), source: { kind: 'person', label: 'Dana Levi' } },
+  'Catch-up call with Blexr': { due: at('2026-11-30', '17:00'), source: { kind: 'email', label: null } },
+  'Netrefer catch-up': { source: { kind: 'slack', label: null } },
+}
+
+function planDay(m: ManagerDay): DayView {
+  const blocks: Block[] = m.items.filter((i) => i.kind === 'task').map((i) => {
+    const d = details[i.title!] ?? {}
+    const lead = i.title!.startsWith('Follow up on new lead')
+    return {
+      id: `blk-${i.taskId}-${i.start}`, start: i.start, end: i.end, blockType: d.due ? 'deadline' : 'focus', pinned: false, part: 1, partCount: 1, recurring: null,
+      task: {
+        id: i.taskId!, title: i.title!, timeClass: d.due ? 'deadlineBound' : 'flexible', horizon: lead ? 'today' : 'thisWeek', rank: lead ? 60 : 50, tags: lead ? ['lead'] : [],
+        sources: d.source ? [{ ...d.source, url: null }] : lead ? [{ kind: 'twenty', label: null, url: null }] : [], targetAt: null, deadlineAt: d.due ?? null,
+        context: null, effortSeconds: (new Date(i.end).getTime() - new Date(i.start).getTime()) / 1000, goalId: null, waiting: !!d.waiting,
+      },
+    }
+  })
+  const events: CalendarEventView[] = m.items.filter((i) => i.kind === 'busy' || i.kind === 'off').map((i) => ({
+    id: `ev-${i.start}`, title: '', start: i.start, end: i.end, allDay: false, kind: i.kind === 'off' ? 'leave' : 'meeting', fixed: true, audience: 'none', lateness: 'lateIsOk', url: null, blocksOverride: null,
+  }))
+  const minutes = (xs: { start: string; end: string }[]) => xs.reduce((n, x) => n + (new Date(x.end).getTime() - new Date(x.start).getTime()) / 60_000, 0)
+  const working = minutes(m.workingHours)
+  const meeting = minutes(events.filter((e) => e.kind === 'meeting'))
+  const task = minutes(blocks)
+  const off = minutes(events.filter((e) => e.kind === 'leave'))
+  return {
+    date: m.date, timeZone: ZONE, dayStart: m.dayStart, dayEnd: m.dayEnd, workingHours: m.workingHours, events, blocks, shoulders: [], constants: [],
+    free: m.items.filter((i) => i.kind === 'free').map((i) => ({ start: i.start, end: i.end })),
+    summary: { workingMinutes: working, availableMinutes: working - off, meetingMinutes: meeting, taskMinutes: task, plannedMinutes: meeting + task, shoulderMinutes: 0, switchCount: 0, switchMinutes: 0, prepMinutes: 0, wrapUpMinutes: 0, actualMinutes: 0, freeMinutes: working - off - meeting - task, constantMinutes: 0 },
+    now: null, report: null,
+  }
+}
+
+export const personPlan: PersonPlan = {
+  week: { start: WEEK_START, timeZone: ZONE, days: week.days.map(planDay), report: { notFitted: [], atRisk: [], switchCount: 0, moves: [], recurringBelowMinimum: [] } },
+  fromYou: [...new Set(week.days.flatMap((d) => d.items).filter((i) => i.fromYou && i.taskId).map((i) => i.taskId!))],
+  pastWindow: [taskId('Catch-up call with Blexr')],
+  rooms: Object.fromEntries(week.days.map((d) => [d.date, d.constants])),
+}

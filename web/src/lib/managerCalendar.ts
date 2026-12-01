@@ -1,4 +1,5 @@
 import type { ManagerDay, ManagerItem } from '../api/team'
+import type { Block } from '../api/plan'
 import type { CalendarItem, CalendarVariant } from './planCalendar'
 
 /**
@@ -72,3 +73,39 @@ export function groupLabel(group: ManagerItem[], count: (n: number) => string): 
 
 /** How many lines of title fit in a block this tall (pixels), at least one. */
 export const titleLines = (height: number) => Math.max(1, Math.floor((height - 6) / 15))
+
+/**
+ * The same grouping for a plan drawn like the person's own (Person screen): task blocks that are short and back to back
+ * become one item, keyed `g:<start>`, standing for the blocks in `groups`.
+ */
+export function groupBlocks(items: CalendarItem[]): { items: CalendarItem[]; groups: Map<string, Block[]> } {
+  const out: CalendarItem[] = []
+  const groups = new Map<string, Block[]>()
+  let run: CalendarItem[] = []
+  const len = (i: CalendarItem) => ms(i.end) - ms(i.start)
+  const isShort = (i: CalendarItem) => i.source.type === 'block' && !!i.source.block.task && len(i) <= SHORT_MS
+  const flush = () => {
+    if (run.length >= GROUP_MIN || (run.length === 2 && run.some((i) => len(i) < TINY_MS))) {
+      const key = `g:${run[0]!.start}`
+      groups.set(key, run.map((i) => (i.source as { block: Block }).block))
+      out.push({ key, variant: 'deadline', start: run[0]!.start, end: run[run.length - 1]!.end, source: { type: 'free', span: { start: run[0]!.start, end: run[run.length - 1]!.end } } })
+    } else out.push(...run)
+    run = []
+  }
+  for (const i of [...items].sort((a, b) => a.start.localeCompare(b.start))) {
+    const last = run[run.length - 1]
+    if (isShort(i) && (!last || ms(i.start) - ms(last.end) <= GAP_MS)) {
+      run.push(i)
+      continue
+    }
+    flush()
+    if (isShort(i)) run.push(i)
+    else out.push(i)
+  }
+  flush()
+  return { items: out, groups }
+}
+
+/** A group's label from its blocks, as groupLabel does for a manager's items. */
+export const blockGroupLabel = (blocks: Block[], count: (n: number) => string) =>
+  groupLabel(blocks.map((b) => ({ kind: 'task', start: b.start, end: b.end, title: b.task?.title ?? null, taskId: b.task?.id ?? null, fromYou: false })), count)

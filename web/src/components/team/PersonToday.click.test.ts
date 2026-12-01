@@ -38,7 +38,7 @@ const today = (over: Partial<PersonToday> = {}): PersonToday => ({
 })
 
 describe('PersonToday (clicks)', () => {
-  it('shows when they were last active, their day and each app with how it is syncing', async () => {
+  it('shows when they were last active and each app with how it is syncing', async () => {
     vi.useFakeTimers({ now, toFake: ['Date'] })
     vi.spyOn(teamApi, 'today').mockResolvedValue(today())
     const m = await mount(PersonTodayView, { userId: 'maya', personName: 'Maya' })
@@ -46,8 +46,8 @@ describe('PersonToday (clicks)', () => {
 
     const text = textOf(m.root)
     expect(text).toContain('Last active: today 10:42')
-    expect(text).toContain('Renewal plan · Ostra')
-    expect(text).toContain('Busy')
+    // Their day is on the Person calendar now (PersonPlan), not repeated here.
+    expect(text).not.toContain('Renewal plan · Ostra')
     expect(text).toContain('Gmail')
     expect(text).toContain('last sync today 10:40')
     expect(text).toContain('Syncing')

@@ -4,10 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { teamApi, type PersonApp, type PersonToday } from '../../api/team'
 import { loc } from '../../api/sources'
 import type { IconName } from '../Icon.vue'
-import DayCalendar from '../DayCalendar.vue'
 import ProviderIcon from '../sources/ProviderIcon.vue'
-import type { CalendarItem } from '../../lib/planCalendar'
-import { calendarItems, groupLabel, managerEntries, titleLines, type ManagerEntry } from '../../lib/managerCalendar'
 import { addDays, formatTime, todayIn } from '../../lib/time'
 
 /**
@@ -51,15 +48,6 @@ function lastLine(a: PersonApp): string {
   return a.lastSyncAt ? t('personToday.lastSync', { when: seen(a.lastSyncAt) }) : t('personToday.neverSynced')
 }
 
-// Short tasks back to back are one "N tasks" block, as on the week (lib/managerCalendar).
-const entries = computed(() => (today.value ? managerEntries(today.value.day) : new Map<string, ManagerEntry>()))
-const items = computed<CalendarItem[]>(() => calendarItems(entries.value))
-const label = (key: string) => {
-  const e = entries.value.get(key)
-  const i = e?.item
-  if (e?.group) return groupLabel(e.group, (n) => t('person.group.count', { n }, n))
-  return i?.kind === 'task' ? (i.title ?? '') : i?.kind === 'busy' ? t('person.week.busy') : i?.kind === 'off' ? t('person.week.off') : ''
-}
 </script>
 
 <template>
@@ -73,29 +61,19 @@ const label = (key: string) => {
     <p v-if="error" class="error" role="alert">{{ t('personToday.error') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
     <p v-else-if="!today" class="muted">{{ t('common.loading') }}</p>
 
-    <div v-else class="pt-cols">
-      <div class="pt-day">
-        <DayCalendar :day-start="today.day.dayStart" :time-zone="zone" :items="items" :hour-height="40" :working-hours="today.day.workingHours" :legend="false" :label="t('personToday.title')">
-          <template #block="{ item, height }"><span class="t pt-clamp" :title="label(item.key)" :style="{ '-webkit-line-clamp': titleLines(height) }">{{ label(item.key) }}</span></template>
-        </DayCalendar>
-      </div>
-
-      <div class="pt-apps">
-        <p class="s pt-sub">{{ t('personToday.apps') }}</p>
-        <p v-if="!today.apps.length" class="s">{{ t('personToday.noApps', { name: personName }) }}</p>
-        <ul v-else class="pt-list">
-          <li v-for="(a, i) in today.apps" :key="i">
-            <ProviderIcon :provider="a.kind === 'source' ? a.provider : null" :icon="a.icon as IconName" size="sm" />
-            <span class="pt-what">
-              <span class="pt-name">{{ loc(a.name, locale) }}<span v-if="a.sample" class="chip pt-sample">{{ t('personToday.sample') }}</span></span>
-              <span class="s">{{ t('personToday.connectedSince', { date: since(a.connectedAt) }) }} · {{ lastLine(a) }}</span>
-            </span>
-            <span v-if="a.health" class="chip" :class="health[a.health]">{{ t(`personToday.health.${a.health}`) }}</span>
-          </li>
-        </ul>
-        <p class="s pt-hint">{{ t('personToday.hint') }}</p>
-      </div>
-    </div>
+    <template v-else>
+      <p v-if="!today.apps.length" class="s">{{ t('personToday.noApps', { name: personName }) }}</p>
+      <ul v-else class="pt-list">
+        <li v-for="(a, i) in today.apps" :key="i">
+          <ProviderIcon :provider="a.kind === 'source' ? a.provider : null" :icon="a.icon as IconName" size="sm" />
+          <span class="pt-what">
+            <span class="pt-name">{{ loc(a.name, locale) }}<span v-if="a.sample" class="chip pt-sample">{{ t('personToday.sample') }}</span><span v-if="a.health" class="chip" :class="health[a.health]">{{ t(`personToday.health.${a.health}`) }}</span></span>
+            <span class="s">{{ t('personToday.connectedSince', { date: since(a.connectedAt) }) }} · {{ lastLine(a) }}</span>
+          </span>
+        </li>
+      </ul>
+      <p class="s pt-hint">{{ t('personToday.hint') }}</p>
+    </template>
   </section>
 </template>
 
@@ -104,16 +82,10 @@ const label = (key: string) => {
 .pt-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-block-end: 8px; }
 .pt-top .ch { margin: 0; }
 .pt-active { font-size: 13px; color: var(--ink-2, var(--ink)); }
-.pt-cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
-.pt-day { flex: 1 1 240px; min-inline-size: 0; max-inline-size: 420px; }
-.pt-apps { flex: 2 1 280px; min-inline-size: 0; }
-.pt-sub { margin: 0 0 4px; font-weight: 600; }
-.pt-list { list-style: none; margin: 0; padding: 0; }
-.pt-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-block-start: 1px solid var(--grid); }
-.pt-list li:first-child { border-block-start: 0; }
+.pt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.pt-list li { display: flex; align-items: center; gap: 10px; flex: 0 1 320px; min-inline-size: 0; }
 .pt-what { flex: 1 1 auto; min-inline-size: 0; display: flex; flex-direction: column; gap: 2px; }
 .pt-name { font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
 .pt-sample { block-size: 18px; font-size: 11px; }
 .pt-hint { margin: 8px 0 0; color: var(--faint); }
-.pt-clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 </style>

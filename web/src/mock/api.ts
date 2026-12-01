@@ -48,6 +48,7 @@ const routes: Route[] = [
   }],
   ['GET', new RegExp(`^${P}/week$`), () => ok(person.week)],
   ['GET', new RegExp(`^${P}/history$`), () => ok(person.history)],
+  ['GET', new RegExp(`^${P}/plan$`), () => ok(person.personPlan)],
   ['GET', new RegExp(`^${P}/today$`), () => ok(person.today)],
   ['GET', new RegExp(`^${P}/time-off$`), () => ok(person.timeOff)],
   ['GET', new RegExp(`^${P}/routines$`), () => ok([])],

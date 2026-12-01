@@ -1,0 +1,250 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { directionOf } from '../../i18n'
+import { teamApi, type PersonPlan } from '../../api/team'
+import type { Block, DayView } from '../../api/plan'
+import DayCalendar from '../DayCalendar.vue'
+import { dayItems, hourRange, isTentative, type CalendarItem } from '../../lib/planCalendar'
+import { blockGroupLabel, groupBlocks, titleLines } from '../../lib/managerCalendar'
+import { filterKindOf, type WeekFilterKind } from '../../lib/personWeekFilter'
+import { weekNumber } from '../../lib/load'
+import { addDays, formatDue, formatMinutes, formatTime, todayIn } from '../../lib/time'
+
+/**
+ * Person screen: their plan drawn like their own Today and Week (design: Week, Main), from GET /api/people/{id}/plan.
+ * Day and Week share the URL (?view=day&date= or ?start=). Their tasks show as they see them, with due, "waiting for
+ * {name}" and past-window chips; meetings, private work and busy constants are untitled busy time, leave has no reason,
+ * and constants are room under each day, never at a time. Short tasks back to back are one "N tasks" block. Clicking a
+ * task or a group emits it for the side panel; there is no drag or Start/Done here: those are the person's.
+ */
+const props = defineProps<{ userId: string; personName: string; timeZone: string; hidden: WeekFilterKind[]; selectedKey: string | null }>()
+const emit = defineEmits<{ task: [block: Block, key: string]; group: [blocks: Block[], key: string]; loaded: [plan: PersonPlan] }>()
+defineExpose({ reload: () => load() })
+const { t, locale } = useI18n()
+const route = useRoute()
+const router = useRouter()
+const rtl = computed(() => directionOf(locale.value) === 'rtl')
+// Chips are narrow: "waiting for Brendon", not the full name.
+const firstName = computed(() => props.personName.split(' ')[0] ?? props.personName)
+
+const view = computed<'day' | 'week'>(() => (route.query.view === 'day' ? 'day' : 'week'))
+const today = computed(() => todayIn(props.timeZone))
+const date = computed(() => (typeof route.query.date === 'string' ? route.query.date : today.value))
+const start = computed(() => (view.value === 'day' ? date.value : typeof route.query.start === 'string' ? route.query.start : undefined))
+
+const plan = ref<PersonPlan | null>(null)
+const failed = ref(false)
+async function load() {
+  try {
+    plan.value = await teamApi.plan(props.userId, start.value)
+    failed.value = false
+    emit('loaded', plan.value)
+  } catch {
+    failed.value = true
+  }
+}
+watch(() => [props.userId, start.value], load, { immediate: true })
+
+const go = (query: Record<string, string | undefined>) => void router.replace({ query: { ...route.query, ...query } })
+const setView = (v: 'day' | 'week') => go(v === 'day' ? { view: 'day', date: plan.value?.week.days.some((d) => d.date === today.value) ? today.value : plan.value?.week.start, start: undefined } : { view: undefined, date: undefined, start: plan.value?.week.start })
+const step = (n: number) => (view.value === 'day' ? go({ date: addDays(date.value, n) }) : go({ start: addDays(plan.value?.week.start ?? today.value, 7 * n) }))
+const jump = (d: string) => (view.value === 'day' ? go({ date: d || undefined }) : go({ start: d || undefined }))
+const onCurrent = computed(() => (view.value === 'day' ? date.value === today.value : !!plan.value?.week.days.some((d) => d.date === today.value)))
+const toCurrent = () => (view.value === 'day' ? go({ date: undefined }) : go({ start: undefined }))
+
+// Working days, plus any day with something on it; in day mode, that day.
+const days = computed(() => {
+  const all = plan.value?.week.days ?? []
+  if (view.value === 'day') return all.filter((d) => d.date === date.value)
+  return all.filter((d) => d.summary.workingMinutes > 0 || d.events.length > 0 || d.blocks.length > 0)
+})
+
+const fmt = (m: number) => formatMinutes(m, locale.value)
+const dayLabel = (d: string) => new Intl.DateTimeFormat(locale.value, { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))
+const longDate = (d: string) => new Intl.DateTimeFormat(locale.value, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))
+const heading = computed(() => {
+  if (!plan.value) return ''
+  if (view.value === 'day') return date.value === today.value ? t('person.plan.today', { date: longDate(date.value) }) : longDate(date.value)
+  const d = days.value
+  const f = new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  const range = d.length ? f.formatRange(new Date(`${d[0]!.date}T00:00:00Z`), new Date(`${d[d.length - 1]!.date}T00:00:00Z`)) : ''
+  return onCurrent.value ? t('week.thisWeekRange', { range }) : t('week.numberRange', { n: weekNumber(plan.value.week.start), range })
+})
+
+const fromYou = (b: Block) => !!b.task && !!plan.value?.fromYou.includes(b.task.id)
+const pastWindow = (b: Block) => !!b.task && !!plan.value?.pastWindow.includes(b.task.id)
+
+/** What the filter calls each item: work you gave, their other tasks, busy, free or off. */
+function kindOf(item: CalendarItem): WeekFilterKind | null {
+  const s = item.source
+  if (s.type === 'block') return filterKindOf({ kind: 'task', fromYou: fromYou(s.block) })
+  if (s.type === 'event') return s.event.kind === 'meeting' ? 'busy' : 'off'
+  if (s.type === 'free') return 'free'
+  return null
+}
+
+const groups = new Map<string, Block[]>()
+function items(d: DayView): CalendarItem[] {
+  const shown = dayItems(d, { free: view.value === 'day' }).filter((i) => { const k = kindOf(i); return !k || !props.hidden.includes(k) })
+  const grouped = groupBlocks(shown)
+  for (const [k, v] of grouped.groups) groups.set(`${d.date}|${k}`, v)
+  return grouped.items.map((i) => (i.key.startsWith('g:') ? { ...i, key: `${d.date}|${i.key}` } : i))
+}
+const group = (key: string) => groups.get(key) ?? null
+const tasksCount = (n: number) => t('person.group.count', { n }, n)
+
+// One hour range for every column, so the days line up.
+const range = computed<[number, number]>(() => {
+  const first = days.value[0]
+  if (!first) return [8, 18]
+  const shift = (d: DayView, iso: string) => new Date(Date.parse(iso) - (Date.parse(d.dayStart) - Date.parse(first.dayStart))).toISOString()
+  return hourRange(first.dayStart, days.value.flatMap((d) => [...d.workingHours, ...d.events.filter((e) => !e.allDay), ...d.blocks].map((s) => ({ start: shift(d, s.start), end: shift(d, s.end) }))))
+})
+const hourHeight = computed(() => (view.value === 'day' ? 64 : 48))
+const hours = computed(() => Array.from({ length: range.value[1] - range.value[0] + 1 }, (_, i) => range.value[0] + i))
+
+const load01 = (d: DayView) => (d.summary.availableMinutes > 0 ? d.summary.plannedMinutes / d.summary.availableMinutes : 0)
+function dayLine(d: DayView) {
+  const out = d.events.find((e) => e.kind !== 'meeting')
+  const parts = [t('week.ofAvailable', { planned: fmt(d.summary.plannedMinutes), available: fmt(d.summary.workingMinutes) })]
+  if (out?.allDay) parts.push(t('person.week.off'))
+  else if (out) parts.push(t('week.outFrom', { time: formatTime(out.start, d.timeZone, locale.value) }))
+  else if (load01(d) >= 0.85) parts.push(t('week.tight'))
+  return parts.join(' · ')
+}
+const rooms = (d: DayView) => plan.value?.rooms[d.date] ?? []
+
+function title(item: CalendarItem): string {
+  const g = group(item.key)
+  if (g) return blockGroupLabel(g, tasksCount)
+  const s = item.source
+  if (s.type === 'block') return s.block.task?.title ?? s.block.recurring?.title ?? t('calendar.focus')
+  if (s.type === 'event') return s.event.kind === 'meeting' ? t('person.week.busy') : t('person.week.off')
+  if (s.type === 'free') return t('calendar.free', { duration: fmt((Date.parse(item.end) - Date.parse(item.start)) / 60_000) })
+  return ''
+}
+function chips(item: CalendarItem): { label: string; cls: string }[] {
+  const g = group(item.key)
+  if (g) {
+    const waiting = g.filter((b) => b.task?.waiting).length
+    return waiting ? [{ label: t('person.plan.waitingCount', { n: waiting, name: firstName.value }), cls: 'waiting' }] : []
+  }
+  if (item.source.type !== 'block') return []
+  const b = item.source.block
+  const out: { label: string; cls: string }[] = []
+  if (pastWindow(b)) out.push({ label: t('week.pastWindow'), cls: 'warn' })
+  if (isTentative(item)) out.push({ label: t('person.plan.waitingFor', { name: firstName.value }), cls: 'waiting' })
+  const due = b.blockType === 'deadline' ? (b.task?.deadlineAt ?? b.task?.targetAt) : null
+  if (due) out.push({ label: t('calendar.due', { time: formatDue(due, item.start, props.timeZone, locale.value) }), cls: 'due' })
+  return out
+}
+function sub(item: CalendarItem): string | null {
+  if (item.source.type !== 'block' || group(item.key)) return null
+  const b = item.source.block
+  if (b.recurring) return t('calendar.legend.recurring')
+  if (b.task?.horizon === 'whenThereIsRoom') return t('week.whenThereIsRoom')
+  return b.blockType === 'deadline' ? null : t('week.flexible', { duration: fmt((Date.parse(b.end) - Date.parse(b.start)) / 60_000) })
+}
+/** Lines for the title once the chip row and the subtitle (shown only when a line is left for it) are counted. */
+function lines(item: CalendarItem, height: number) {
+  const all = titleLines(height)
+  const chipRow = chips(item).length ? 1 : 0
+  return Math.max(1, all - chipRow - (showSub(item, height) ? 1 : 0))
+}
+const showSub = (item: CalendarItem, height: number) => !!sub(item) && titleLines(height) - (chips(item).length ? 1 : 0) >= 3
+const mine = (item: CalendarItem) => (group(item.key)?.some(fromYou) ?? (item.source.type === 'block' && fromYou(item.source.block)))
+
+function select(item: CalendarItem) {
+  const g = group(item.key)
+  if (g) emit('group', g, item.key)
+  else if (item.source.type === 'block' && item.source.block.task) emit('task', item.source.block, item.key)
+}
+</script>
+
+<template>
+  <section class="card pp" :aria-label="t('person.week.label', { name: personName })">
+    <div class="pp-top">
+      <h2 class="pp-h">{{ heading }}</h2>
+      <div class="chips">
+        <button class="btn sm" type="button" :aria-label="t(view === 'day' ? 'person.plan.previousDay' : 'team.prevWeek')" @click="step(-1)">{{ rtl ? '›' : '‹' }}</button>
+        <button class="btn sm" type="button" :aria-label="t(view === 'day' ? 'person.plan.nextDay' : 'team.nextWeek')" @click="step(1)">{{ rtl ? '‹' : '›' }}</button>
+        <button v-if="!onCurrent" class="btn sm" type="button" @click="toCurrent">{{ t(view === 'day' ? 'person.plan.backToToday' : 'person.plan.backToThisWeek') }}</button>
+      </div>
+      <label class="pp-jump">
+        <span class="sr-only">{{ t('person.week.jump') }}</span>
+        <input type="date" :value="view === 'day' ? date : (plan?.week.start ?? '')" :aria-label="t('person.week.jump')" @change="jump(($event.target as HTMLInputElement).value)" />
+      </label>
+      <div class="spacer"></div>
+      <div class="seg" role="group" :aria-label="t('person.plan.viewLabel')">
+        <button type="button" :class="{ on: view === 'day' }" :aria-pressed="view === 'day'" @click="setView('day')">{{ t('person.plan.day') }}</button>
+        <button type="button" :class="{ on: view === 'week' }" :aria-pressed="view === 'week'" @click="setView('week')">{{ t('person.plan.week') }}</button>
+      </div>
+    </div>
+    <p class="s pp-note">{{ t('person.plan.asYouSee', { name: personName }) }}</p>
+    <slot name="filter" />
+
+    <p v-if="failed" class="error" role="alert">{{ t('person.error') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
+    <p v-else-if="!plan" class="muted">{{ t('common.loading') }}</p>
+    <div v-else class="pp-scroll">
+      <div class="pp-grid" :class="view" :style="{ gridTemplateColumns: `48px repeat(${days.length}, minmax(${view === 'day' ? 280 : 150}px, 1fr))` }">
+        <div></div>
+        <div v-for="d in days" :key="`h${d.date}`" class="dh" :class="{ today: d.date === today }">
+          <span class="d">{{ d.date === today ? t('week.today', { day: dayLabel(d.date) }) : dayLabel(d.date) }}</span>
+          <div class="bar" role="img" :aria-label="dayLine(d)"><span :class="{ tight: load01(d) >= 0.85 }" :style="{ inlineSize: `${Math.min(100, Math.round(load01(d) * 100))}%` }"></span></div>
+          <span class="s">{{ dayLine(d) }}</span>
+          <span v-for="(c, i) in rooms(d)" :key="i" class="room">{{ c.name ? t('person.week.constantNamed', { name: c.name, minutes: fmt(c.minutes) }) : t('person.week.constant', { minutes: fmt(c.minutes) }) }}</span>
+        </div>
+        <div class="hrs" :style="{ blockSize: `${(range[1] - range[0]) * hourHeight}px` }">
+          <div v-for="h in hours" :key="h" class="hl" :style="{ insetBlockStart: `${(h - range[0]) * hourHeight}px` }">{{ h }}:00</div>
+        </div>
+        <div v-for="d in days" :key="d.date" class="col" :class="{ today: d.date === today }">
+          <DayCalendar :day-start="d.dayStart" :time-zone="d.timeZone" :items="items(d)" :now="d.date === today ? new Date().toISOString() : null" :hour-height="hourHeight"
+            :range="range" compact :legend="false" selectable :selected-key="selectedKey" :working-hours="d.workingHours" :label="dayLabel(d.date)" @select="select">
+            <template #block="{ item, height, oneline }">
+              <span class="pp-b" :class="{ mine: mine(item), grp: !!group(item.key) }" :title="title(item)">
+                <span class="t pp-clamp" dir="auto" :style="{ '-webkit-line-clamp': oneline ? 1 : lines(item, height) }">{{ title(item) }}</span>
+                <span v-if="chips(item).length && !oneline" class="pp-chips"><span v-for="c in chips(item)" :key="c.label" class="chip mini" :class="c.cls">{{ c.label }}</span></span>
+                <span v-if="!oneline && showSub(item, height)" class="s pp-sub">{{ sub(item) }}</span>
+              </span>
+            </template>
+          </DayCalendar>
+        </div>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.pp { padding: 20px 16px; min-inline-size: 0; }
+.pp-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.pp-h { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
+.pp-jump input { block-size: 32px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding-inline: 8px; font: inherit; font-size: 13px; background: var(--surface); color: var(--ink); }
+.spacer { flex: 1 1 0; }
+.pp-note { margin: 6px 0 10px; color: var(--faint); }
+.pp-scroll { position: relative; overflow-x: auto; margin-block-start: 12px; }
+.pp-grid { display: grid; column-gap: 8px; }
+.pp-grid.week { min-inline-size: 820px; }
+.dh { padding: 0 4px 12px; display: flex; flex-direction: column; gap: 6px; min-inline-size: 0; }
+.dh .d { font-weight: 600; }
+.dh.today .d { color: var(--link); }
+.bar { block-size: 6px; border-radius: 3px; background: var(--line-soft); overflow: hidden; }
+.bar span { display: block; block-size: 100%; background: var(--muted); border-radius: 3px; }
+.bar span.tight { background: var(--risk); }
+.room { align-self: flex-start; font-size: 11.5px; padding: 2px 6px; border-radius: 6px; background: var(--constant-bg); border: 1px dashed var(--constant-line); color: var(--constant-ink); }
+.hrs { position: relative; }
+.hrs .hl { inset-inline-start: auto; inset-inline-end: 4px; inline-size: auto; margin-block-start: -8px; }
+.col { position: relative; border-inline-start: 1px solid var(--grid); }
+.col.today { background: color-mix(in srgb, var(--accent-soft) 50%, var(--surface)); }
+.col :deep(.cal) { margin-block: 0; }
+.pp-b { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+.pp-clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.pp-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip.mini { block-size: 18px; padding-inline: 6px; font-size: 11px; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; line-height: 18px; }
+.pp-chips { min-inline-size: 0; overflow: hidden; }
+.pp-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Work you gave them: the block's start edge; a group of short tasks: stacked edges. */
+.col :deep(.blk:has(.pp-b.mine)) { border-inline-start: 4px solid var(--accent); }
+.col :deep(.blk:has(.pp-b.grp)) { box-shadow: 3px 3px 0 -1px var(--surface), 3px 3px 0 0 var(--line-2); }
+</style>

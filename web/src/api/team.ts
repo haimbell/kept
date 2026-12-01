@@ -1,5 +1,5 @@
 import { query, request } from './http'
-import type { Span } from './plan'
+import type { Span, WeekView } from './plan'
 import type { Localized } from './sources'
 
 /** The manager screens: teams, people, capacity targets, team load, a person's week and history, unassigned missions. */
@@ -131,6 +131,19 @@ export interface Suggestion {
 }
 
 export type Horizon = 'today' | 'thisWeek' | 'whenThereIsRoom'
+
+/**
+ * Their week in the shape of their own (/api/week), as you may see it: their tasks as they see them, meetings, private
+ * work and busy constants as untitled busy time, leave without its reason, constants only as room per day (rooms).
+ */
+export interface PersonPlan {
+  week: WeekView
+  /** Tasks you gave them. */
+  fromYou: string[]
+  /** Tasks moved past their window lately. */
+  pastWindow: string[]
+  rooms: Record<string, KnownRoom[]>
+}
 
 export interface Priority {
   taskId: string
@@ -300,6 +313,7 @@ export const teamApi = {
   setPriority: (userId: string, taskId: string, body: { horizon: Horizon; rank: number }) =>
     request<Priority>('PUT', `/api/people/${userId}/tasks/${taskId}/priority`, body),
   /** Admins only. */
+  plan: (userId: string, start?: string) => request<PersonPlan>('GET', `/api/people/${userId}/plan${query({ start })}`),
   today: (userId: string) => request<PersonToday>('GET', `/api/people/${userId}/today`),
   history: (userId: string, weeks?: number) => request<PersonHistory>('GET', `/api/people/${userId}/history${query({ weeks })}`),
   /** Their leave and holidays, 3 months back to 6 ahead, as dates only. */

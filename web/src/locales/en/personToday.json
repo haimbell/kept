@@ -1,5 +1,5 @@
 {
-  "title": "Today",
+  "title": "Apps and activity",
   "label": "{name} today",
   "lastActive": "Last active: {when}",
   "neverActive": "Not active in Kept yet",

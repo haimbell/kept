@@ -8,7 +8,7 @@ import { teamApi, type Horizon } from '../../api/team'
  * Person screen: the horizon and rank of one of this person's tasks (a named block on their week), from Kept or any
  * source. Saving pins the rank, replans their week and tells them.
  */
-const props = defineProps<{ userId: string; taskId: string; title: string; personName: string }>()
+const props = defineProps<{ userId: string; taskId: string; title: string; personName: string; headless?: boolean }>()
 const emit = defineEmits<{ saved: []; close: [] }>()
 const { t } = useI18n()
 
@@ -56,7 +56,7 @@ async function save() {
 
 <template>
   <div class="prio">
-    <div class="head">
+    <div v-if="!headless" class="head">
       <span class="t" dir="auto">{{ title }}</span>
       <button class="btn sm" type="button" :aria-label="t('person.priority.close')" @click="emit('close')">✕</button>
     </div>

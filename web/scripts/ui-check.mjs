@@ -22,7 +22,9 @@ const sizes = {
 /** Each page: its path and, optionally, what to do there before the shot (named so its picture is separate). */
 const pages = [
   { name: 'person', path: `/team/${brendon}` },
-  { name: 'person-priority', path: `/team/${brendon}`, act: (p) => p.locator('.wide button.pick').first().click() },
+  { name: 'person-day', path: `/team/${brendon}?view=day` },
+  { name: 'person-task', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: 'Find more SMS deals' }).first().click() },
+  { name: 'person-group', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: '14 tasks' }).first().click() },
   { name: 'person-search', path: `/team/${brendon}`, act: async (p) => { await p.getByPlaceholder('Task title').fill('follow'); await p.getByPlaceholder('Task title').press('Enter') } },
 ].filter((s) => !only || s.name.startsWith(only))
 
