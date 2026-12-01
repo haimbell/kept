@@ -48,6 +48,7 @@ export const routes: RouteRecordRaw[] = [
       // Admin.
       { path: 'policies', name: 'settings-policies', component: () => import('./views/settings/PoliciesView.vue'), meta: { role: 'admin', group: 'admin' } },
       { path: 'clients', name: 'settings-clients', component: () => import('./views/settings/ClientsView.vue'), meta: { role: 'admin', group: 'admin' } },
+      { path: 'connector-apps/:id/feed', name: 'settings-connection-feed', component: () => import('./views/settings/ConnectionFeedView.vue'), meta: { role: 'admin', group: 'admin' } },
       { path: 'connector-apps', name: 'settings-connector-apps', component: () => import('./views/settings/ConnectionsView.vue'), props: { scope: 'org' }, meta: { role: 'admin', group: 'admin' } },
       { path: 'ai-spend', name: 'settings-ai-spend', component: () => import('./views/settings/AiSpendView.vue'), meta: { role: 'admin', group: 'admin' } },
       { path: 'targets', name: 'settings-targets', component: () => import('./views/settings/TargetsView.vue'), meta: { role: 'admin', group: 'admin' } },

@@ -25,8 +25,10 @@ const props = withDefaults(
     canSetUp?: boolean
     /** The real one is connected and a sample one is still beside it: offer to remove the sample. */
     sampleBeside?: boolean
+    /** An admin on an org source: each instance links to its feed (what came in and where it landed). */
+    feed?: boolean
   }>(),
-  { now: () => new Date(), busy: null, note: null, appName: null, canSetUp: false, sampleBeside: false },
+  { now: () => new Date(), busy: null, note: null, appName: null, canSetUp: false, sampleBeside: false, feed: false },
 )
 const emit = defineEmits<{
   connect: [options?: ConnectOptions]
@@ -107,6 +109,7 @@ function rename(i: Instance, event: Event) {
               </button>
             </template>
             <button v-else class="btn sm" type="button" :disabled="working(i)" @click="emit('sync', i)">{{ t('connections.syncNow') }}</button>
+            <RouterLink v-if="feed" class="btn sm" :to="{ name: 'settings-connection-feed', params: { id: i.id } }">{{ t('connectionFeed.open') }}</RouterLink>
             <button class="btn sm" type="button" :disabled="working(i)" @click="emit('disconnect', i)">{{ t('connections.disconnect') }}</button>
           </div>
         </li>
