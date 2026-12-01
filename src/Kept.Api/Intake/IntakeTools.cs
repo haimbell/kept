@@ -139,7 +139,7 @@ public sealed class IntakeAgent(KeptDbContext db, IncomingQueries queries, Intak
             "kind" => IntakeRuleScope.Kind,
             _ => IntakeRuleScope.Auto,
         };
-        var result = await feedback.ApplyAsync(c.Me, row, IntakeFeedback.NotMine, null, ruleScope, CancellationToken.None);
+        var result = await feedback.ApplyAsync(c.Me, row, IntakeFeedback.NotRelevant, null, ruleScope, CancellationToken.None);
         var rule = result.Rule?.Description ?? IntakeRules.Describe(IntakeRuleAction.Ignore, row.Provider, row.Kind, row.Channel, null);
         var tail = result.Effect switch
         {

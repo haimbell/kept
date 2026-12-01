@@ -9,7 +9,7 @@ import ProviderChip from '../sources/ProviderChip.vue'
 
 /**
  * Today's Incoming feed: what came in, from which source (chip with its deep link), what intake did and why in one
- * line, and one-tap corrections (Not mine, Not now, Wrong). Titles and reasons come from outside: rendered as text.
+ * line, and one-tap corrections (Not relevant, Not now, Wrong). Titles and reasons come from outside: rendered as text.
  * The header's #status slot takes the sources' status (SourcesStatus).
  */
 const props = withDefaults(defineProps<{ items: IncomingItem[]; timeZone: string; now?: Date; busy?: string | null; effects?: Record<string, string>; limit?: number }>(), {

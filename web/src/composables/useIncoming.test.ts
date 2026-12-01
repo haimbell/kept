@@ -33,8 +33,8 @@ describe('useIncoming', () => {
     expect(feed.status.value?.sources[0]?.provider).toBe('gmail')
   })
 
-  it('Not mine sends the feedback and replaces the item with the server’s copy', async () => {
-    const dropped = item({ feedback: 'notMine', work: { ...item().work!, status: 'dropped' } })
+  it('Not relevant sends the feedback and replaces the item with the server’s copy', async () => {
+    const dropped = item({ feedback: 'notRelevant', work: { ...item().work!, status: 'dropped' } })
     const calls = fakeApi({
       'GET /api/incoming': () => page(),
       'GET /api/sources/status': () => ({ sources: [], team: [] }),
@@ -43,9 +43,9 @@ describe('useIncoming', () => {
     const feed = useIncoming()
     await feed.load()
 
-    expect(await feed.feedback(feed.items.value[0]!, 'notMine')).toBe('dropped')
-    expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/incoming/i-1/feedback', body: { kind: 'notMine' } })
-    expect(feed.items.value[0]?.feedback).toBe('notMine')
+    expect(await feed.feedback(feed.items.value[0]!, 'notRelevant')).toBe('dropped')
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/incoming/i-1/feedback', body: { kind: 'notRelevant' } })
+    expect(feed.items.value[0]?.feedback).toBe('notRelevant')
     expect(feed.items.value[0]?.work?.status).toBe('dropped')
     expect(feed.effects.value['i-1']).toBe('dropped')
     expect(feed.busy.value).toBeNull()
@@ -70,7 +70,7 @@ describe('useIncoming', () => {
     fakeApi({ 'GET /api/incoming': () => page(), 'GET /api/sources/status': () => ({ sources: [], team: [] }) })
     const feed = useIncoming()
     await feed.load()
-    expect(await feed.feedback(feed.items.value[0]!, 'notMine')).toBe('failed')
+    expect(await feed.feedback(feed.items.value[0]!, 'notRelevant')).toBe('failed')
     expect(feed.items.value[0]?.feedback).toBe('none')
     expect(feed.effects.value['i-1']).toBe('failed')
   })

@@ -18,7 +18,7 @@ describe('IncomingFeed', () => {
     expect(t).toContain('Gmail')
     expect(t).toContain('Confirm the seat count with Adèle')
     expect(t).toContain('Planned at 11:30 · Adèle needs the final seat count before Friday')
-    expect(t).toMatch(/Not mine\s+Not now\s+Wrong/)
+    expect(t).toMatch(/Not relevant\s+Not now\s+Wrong/)
   })
 
   it('offers only Wrong on an ignored item, nothing on busy time, and says what the person already chose', async () => {
@@ -35,7 +35,7 @@ describe('IncomingFeed', () => {
     expect(t).toContain('On your calendar as busy time')
     expect(t).toContain('You said: not now')
     expect(t.match(/Wrong/g)).toHaveLength(1)
-    expect(t).not.toContain('Not mine')
+    expect(t).not.toContain('Not relevant')
     // A provider the catalog doesn't know still gets a readable chip.
     expect(t).toContain('Google calendar')
   })
