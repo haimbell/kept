@@ -4,5 +4,6 @@
   "retry": "לנסות שוב",
   "search": "חיפוש",
   "searchKey": "Ctrl K",
-  "privateBusy": "אישי · תפוס"
+  "privateBusy": "אישי · תפוס",
+  "pickDate": "{current}: בחירת תאריך אחר"
 }

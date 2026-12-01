@@ -4,5 +4,6 @@
   "retry": "Try again",
   "search": "Search",
   "searchKey": "Ctrl K",
-  "privateBusy": "Personal · busy"
+  "privateBusy": "Personal · busy",
+  "pickDate": "{current}: pick another date"
 }

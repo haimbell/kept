@@ -587,3 +587,6 @@ vite.config.ts.timestamp-*
 # Local env
 .env
 .DS_Store
+
+# Screenshots from npm run ui-check (web/scripts/ui-check.mjs)
+web/ui-check/

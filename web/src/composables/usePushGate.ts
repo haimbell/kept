@@ -28,6 +28,8 @@ export async function checkPush(): Promise<PushGate> {
     if (mine === run) pushState.value = state
     return pushState.value
   }
+  // npm run dev:mock has no push service behind it: let people in (removed from production builds).
+  if (import.meta.env.MODE === 'mock') return set(null)
   if (keptDesktop()) return set(await checkDesktop())
   const block = pushBlock(currentEnvironment(), navigator.maxTouchPoints > 1)
   const permission = block ? 'unsupported' : permissionNow()

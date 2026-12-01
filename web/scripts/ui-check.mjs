@@ -1,0 +1,103 @@
+// Looks at screens with mock data: no API, database or login (vite --mode mock, src/mock). For every page below, at desktop
+// and phone size, it pins the browser clock to the mock's now, waits for the page to settle and saves a full-page
+// screenshot; it fails when the page logs an error, calls an /api the mock doesn't answer, or scrolls sideways.
+//   npm run ui-check [-- name filter] [-- --out <dir>]     screenshots go to web/ui-check/ (git-ignored) by default
+import { mkdir } from 'node:fs/promises'
+import { chromium, devices } from 'playwright'
+import { createServer } from 'vite'
+
+const args = process.argv.slice(2)
+const outAt = args.indexOf('--out')
+const out = outAt >= 0 ? args.splice(outAt, 2)[1] : new URL('../ui-check/', import.meta.url).pathname
+const only = args[0]
+const now = '2026-12-01T08:30:00Z' // src/mock/org.ts MOCK_NOW
+const brendon = '01a22bdf-8b17-7125-aa73-1f409ab6f07a'
+const vapid = 'BBW1GLG15rL3XHQVGF6a-RJNKegtkYwSVMrvHFEfVyKjkU8zwHR-YvG7VOnVLR6bf6awUbECox7lIhQk3SIqeyA' // src/mock/api.ts MOCK_VAPID
+
+const sizes = {
+  desktop: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
+  phone: { ...devices['Pixel 7'] },
+}
+
+/** Each page: its path and, optionally, what to do there before the shot (named so its picture is separate). */
+const pages = [
+  { name: 'today', path: '/today' },
+  { name: 'today-week', path: '/today?view=week' },
+  { name: 'person', path: `/team/${brendon}` },
+  { name: 'person-day', path: `/team/${brendon}?view=day` },
+  { name: 'person-task', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: 'Find more SMS deals' }).first().click() },
+  { name: 'person-group', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: '14 tasks' }).first().click() },
+  { name: 'person-search', path: `/team/${brendon}`, act: async (p) => { await p.getByPlaceholder('Task title').fill('follow'); await p.getByPlaceholder('Task title').press('Enter') } },
+].filter((s) => !only || s.name.startsWith(only))
+
+await mkdir(out, { recursive: true })
+const server = await createServer({ mode: 'mock', root: new URL('..', import.meta.url).pathname, server: { port: 0 }, logLevel: 'warn' })
+await server.listen()
+const base = server.resolvedUrls.local[0].replace(/\/$/, '')
+const browser = await chromium.launch()
+const problems = []
+
+try {
+  for (const s of pages) {
+    for (const [size, options] of Object.entries(sizes)) {
+      const context = await browser.newContext({ ...options, locale: 'en-GB', timezoneId: 'Asia/Jerusalem' })
+      const page = await context.newPage()
+      await page.clock.install({ time: new Date(now) })
+      await page.addInitScript(fakePush, { endpoint: 'https://push.mock/ui-check', key: vapid })
+      const where = `${s.name} (${size})`
+      page.on('console', (m) => m.type() === 'error' && problems.push(`${where}: console error: ${m.text()}`))
+      page.on('pageerror', (e) => problems.push(`${where}: page error: ${e.message}`))
+      page.on('response', (r) => r.headers()['x-kept-mock'] === 'missing' && problems.push(`${where}: no mock for ${r.request().method()} ${new URL(r.url()).pathname}`))
+      await page.goto(base + s.path)
+      await settle(page)
+      if (s.act) {
+        await s.act(page)
+        await settle(page)
+      }
+      const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      if (sideways > 0) problems.push(`${where}: the page scrolls sideways by ${sideways}px`)
+      const file = `${out.replace(/\/$/, '')}/${s.name}-${size}.png`
+      await page.screenshot({ path: file, fullPage: true })
+      console.log(`saved ${file}`)
+      await context.close()
+    }
+  }
+} finally {
+  await browser.close()
+  await server.close()
+}
+
+if (problems.length) {
+  console.error(`\n${problems.length} problem(s):\n${problems.map((p) => `- ${p}`).join('\n')}`)
+  process.exit(1)
+}
+
+/**
+ * Runs in the page before Kept: notifications allowed and this browser already subscribed with the mock's key, so the push
+ * gate lets it in (headless Chromium has no push service to subscribe to). The endpoint is a device the mock always knows.
+ */
+function fakePush({ endpoint, key }) {
+  const raw = atob(key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (key.length % 4)) % 4))
+  const applicationServerKey = Uint8Array.from(raw, (c) => c.charCodeAt(0)).buffer
+  const subscription = { endpoint, options: { applicationServerKey }, toJSON: () => ({ endpoint, keys: { p256dh: 'mock', auth: 'mock' } }) }
+  const registration = { pushManager: { getSubscription: async () => subscription, subscribe: async () => subscription } }
+  Object.defineProperty(Notification, 'permission', { get: () => 'granted' })
+  Notification.requestPermission = async () => 'granted'
+  Object.defineProperty(navigator, 'serviceWorker', {
+    value: { getRegistration: async () => registration, register: async () => registration, ready: Promise.resolve(registration), addEventListener() {}, removeEventListener() {} },
+  })
+}
+
+/** Waits until nothing is loading and the page height has stopped changing. */
+async function settle(page) {
+  await page.waitForLoadState('networkidle')
+  await page.waitForFunction(() => !document.body.innerText.includes('Loading…'), null, { timeout: 15_000 })
+  await page.evaluate(() => document.fonts.ready)
+  let last = -1
+  for (let same = 0; same < 3; ) {
+    await page.waitForTimeout(100)
+    const h = await page.evaluate(() => document.documentElement.scrollHeight)
+    same = h === last ? same + 1 : 0
+    last = h
+  }
+}

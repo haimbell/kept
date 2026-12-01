@@ -36,7 +36,6 @@
     "legendOff": "Off",
     "footer": "Their tasks show by name, whatever they came from; click one to change its priority. Meetings and private work show as busy. Constants appear the way {name} chose: named, unnamed, or as plain busy time, and never at a time of day. Known constants hold {room} this week.",
     "dayLoad": "{percent}",
-    "jump": "Go to the week of a date",
     "legendTask": "Their tasks",
     "legendFromYou": "Work you gave"
   },
@@ -84,5 +83,31 @@
     "failed": "Couldn't save it. Try again.",
     "gone": "This task is done, private, or no longer theirs.",
     "close": "Close"
+  },
+  "group": {
+    "count": "1 task | {n} tasks",
+    "title": "Short tasks",
+    "open": "Show {what}",
+    "hint": "Short tasks back to back, drawn as one block. Pick one to change its priority."
+  },
+  "plan": {
+    "day": "Day",
+    "week": "Week",
+    "viewLabel": "Day or week",
+    "today": "Today · {date}",
+    "previousDay": "Previous day",
+    "nextDay": "Next day",
+    "backToToday": "Today",
+    "backToThisWeek": "This week",
+    "asYouSee": "{name}'s plan as you see it: their tasks as they see them; meetings and private work only as busy time.",
+    "waitingFor": "waiting for {name}",
+    "waitingCount": "{n} waiting for {name}",
+    "deadlineBound": "Deadline-bound",
+    "flexible": "Flexible",
+    "placed": "Placed",
+    "due": "Due",
+    "effort": "Effort",
+    "source": "From",
+    "tags": "Tags"
   }
 }

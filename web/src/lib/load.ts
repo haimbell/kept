@@ -76,7 +76,15 @@ export function workingSummary(periods: { day: Weekday; start: string; end: stri
   }
   const days = [...new Set(periods.map((p) => p.day))].sort((a, b) => order.indexOf(a) - order.indexOf(b))
   const same = periods.length === days.length && periods.every((p) => p.start === periods[0]!.start && p.end === periods[0]!.end)
-  const consecutive = days.every((d, i) => i === 0 || order.indexOf(d) === order.indexOf(days[i - 1]!) + 1)
+  // One run of days, also across the end of the week (Sun–Thu where the week starts on Monday): start where the day
+  // before isn't worked.
+  const at = (d: Weekday) => order.indexOf(d)
+  const starts = days.filter((d) => !days.includes(order[(at(d) + order.length - 1) % order.length]!))
+  const consecutive = days.length === order.length || starts.length === 1
+  if (same && consecutive && starts.length === 1) {
+    const first = at(starts[0]!)
+    days.sort((a, b) => ((at(a) - first + order.length) % order.length) - ((at(b) - first + order.length) % order.length))
+  }
   if (same && consecutive) {
     const span = days.length === 1 ? weekdayName(days[0]!, locale) : `${weekdayName(days[0]!, locale)}–${weekdayName(days[days.length - 1]!, locale)}`
     return `${span}, ${hhmm(periods[0]!.start)}–${hhmm(periods[0]!.end)}`

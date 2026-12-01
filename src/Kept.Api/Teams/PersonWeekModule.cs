@@ -99,17 +99,24 @@ public sealed class PersonWeekModule : IEndpointModule
             .OrderBy(i => i.Start).ThenBy(i => i.End)
             .ToList();
 
-        var room = plan.Constants
+        return new ManagerDayDto(day.Date, day.Start, day.End, [.. working.Select(w => new SpanDto(w.Start, w.End))], items, Rooms(outcome, day), ManagerReports.Day(load));
+    }
+
+    /// <summary>
+    /// Room kept for constants that day, as their owner lets a manager see it: named, unnamed (shown-as-busy ones are busy
+    /// time instead). Never placed in time, and ordered by what is shown, so nothing about when or in which order they fall leaks.
+    /// </summary>
+    internal static List<KnownRoomDto> Rooms(PlanOutcome outcome, PlanDay day)
+    {
+        var (inputs, bounds) = (outcome.Inputs, day.Bounds);
+        return outcome.Plan.Constants
             .Where(c => c.Start >= bounds.Start && c.Start < bounds.End && inputs.Constants.TryGetValue(c.ConstantId, out var k) && (k.ManagerSees != ConstantVisibility.Busy || k.TeamId is not null))
             .Select(c =>
             {
                 var k = inputs.Constants[c.ConstantId];
                 return new KnownRoomDto(k.ManagerSees == ConstantVisibility.Name || k.TeamId is not null ? k.Name : null, c.Minutes, k.TeamId is not null);
             })
-            // Order by what is shown, so nothing about when or in which order the constants fall leaks through.
             .OrderBy(r => r.SetByManager).ThenBy(r => r.Name ?? "").ThenBy(r => r.Minutes)
             .ToList();
-
-        return new ManagerDayDto(day.Date, day.Start, day.End, [.. working.Select(w => new SpanDto(w.Start, w.End))], items, room, ManagerReports.Day(load));
     }
 }

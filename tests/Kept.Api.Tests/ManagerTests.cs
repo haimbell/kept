@@ -430,4 +430,50 @@ public sealed class ManagerTests(KeptApiFactory factory) : IClassFixture<KeptApi
         Assert.Equal(HttpStatusCode.Forbidden, (await lea.Client.GetAsync(path, Ct)).StatusCode);
         Assert.Equal("[]", await oren.Client.GetStringAsync($"/api/people/{maya.Id}/tasks?q=", Ct));
     }
+
+    [Fact]
+    public async Task The_person_plan_looks_like_their_own_week_but_never_shows_meetings_constants_leave_or_private_work()
+    {
+        factory.Clock.Set(NineLocal);
+        var dana = await factory.ManagerAsync();
+        var maya = await factory.MemberAsync("maya.plan@example.com");
+        var other = await factory.MemberAsync("noa.plan@example.com");
+        await CreateTeamAsync(dana, "Sales plan", null, maya.Id);
+        Guid therapyId = Guid.Empty;
+        await factory.AsOrgAsync((db, org) =>
+        {
+            var therapy = new Constant { OrgId = org, OwnerId = maya.Id, Name = "Therapy session", Days = [DayOfWeek.Thursday], DurationMinutes = 45, WindowStart = new(15, 30), WindowEnd = new(16, 15), ManagerSees = ConstantVisibility.Unnamed };
+            db.Constants.Add(therapy);
+            therapyId = therapy.Id;
+            db.Constants.Add(new Constant { OrgId = org, OwnerId = maya.Id, Name = "Gym class", Days = [DayOfWeek.Thursday], DurationMinutes = 60, WindowStart = new(12, 0), WindowEnd = new(13, 0), ManagerSees = ConstantVisibility.Busy });
+            db.CalendarEvents.Add(new CalendarEvent { OrgId = org, UserId = maya.Id, Title = "Doctor appointment", Start = Local("10:00"), End = Local("11:00") });
+            db.CalendarEvents.Add(new CalendarEvent { OrgId = org, UserId = maya.Id, Title = "Fertility clinic", Start = Local("00:00", 1), End = Local("00:00", 2), AllDay = true, Kind = CalendarEventKind.Leave });
+            db.WorkItems.Add(new WorkItem { OrgId = org, OwnerId = maya.Id, CreatedById = maya.Id, Title = "Secret side project", EffortSeconds = 3600, Private = true, Horizon = Horizon.Today });
+            return Task.CompletedTask;
+        });
+        (await maya.Client.PostAsJsonAsync("/api/tasks", new { title = "Call Lumen to set a meeting", effortSeconds = 1800, horizon = "today" }, Ct)).EnsureSuccessStatusCode();
+        var given = (await (await dana.PostAsJsonAsync("/api/tasks", new { title = "Renewal plan · Ostra", ownerId = maya.Id, effortSeconds = 3600, horizon = "today" }, Ct))
+            .Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+
+        var body = await dana.GetStringAsync($"/api/people/{maya.Id}/plan?start=2026-12-03", Ct);
+        foreach (var secret in new[] { "Therapy", "Gym", "Doctor", "Fertility", "Secret side project", therapyId.ToString() })
+        {
+            Assert.False(body.Contains(secret, StringComparison.OrdinalIgnoreCase), $"plan leaked {secret}");
+        }
+
+        var plan = JsonDocument.Parse(body).RootElement;
+        var days = plan.GetProperty("week").GetProperty("days").EnumerateArray().ToList();
+        var titles = days.SelectMany(d => d.GetProperty("blocks").EnumerateArray()).Select(b => b.GetProperty("task").GetProperty("title").GetString()).ToList();
+        Assert.Contains("Renewal plan · Ostra", titles);
+        Assert.Contains("Call Lumen to set a meeting", titles);
+        Assert.Equal([given], plan.GetProperty("fromYou").EnumerateArray().Select(x => x.GetGuid()));
+        // Busy and leave carry no title; constants are never placed in time, only known room.
+        Assert.All(days.SelectMany(d => d.GetProperty("events").EnumerateArray()), e => Assert.Equal("", e.GetProperty("title").GetString()));
+        Assert.All(days, d => Assert.Empty(d.GetProperty("constants").EnumerateArray()));
+        var thursday = days.Single(d => d.GetProperty("date").GetString() == "2026-12-03");
+        Assert.Contains(thursday.GetProperty("events").EnumerateArray(), e => e.GetProperty("kind").GetString() == "meeting" && e.GetProperty("start").GetDateTimeOffset() <= Local("10:00"));
+        Assert.Equal(45, Assert.Single(plan.GetProperty("rooms").GetProperty("2026-12-03").EnumerateArray()).GetProperty("minutes").GetInt32());
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.Client.GetAsync($"/api/people/{maya.Id}/plan", Ct)).StatusCode);
+    }
 }

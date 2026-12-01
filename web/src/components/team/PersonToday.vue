@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { teamApi, type ManagerItem, type PersonApp, type PersonToday } from '../../api/team'
+import { teamApi, type PersonApp, type PersonToday } from '../../api/team'
 import { loc } from '../../api/sources'
 import type { IconName } from '../Icon.vue'
-import DayCalendar from '../DayCalendar.vue'
 import ProviderIcon from '../sources/ProviderIcon.vue'
-import type { CalendarItem, CalendarVariant } from '../../lib/planCalendar'
 import { addDays, formatTime, todayIn } from '../../lib/time'
 
 /**
@@ -50,65 +48,54 @@ function lastLine(a: PersonApp): string {
   return a.lastSyncAt ? t('personToday.lastSync', { when: seen(a.lastSyncAt) }) : t('personToday.neverSynced')
 }
 
-const variant: Record<ManagerItem['kind'], CalendarVariant> = { task: 'deadline', busy: 'internal', off: 'off', free: 'free' }
-const items = computed<CalendarItem[]>(() =>
-  (today.value?.day.items ?? []).map((i) => ({ key: `${i.kind}:${i.start}`, variant: variant[i.kind], start: i.start, end: i.end, source: { type: 'free', span: { start: i.start, end: i.end } } })),
-)
-const label = (key: string) => {
-  const i = today.value?.day.items.find((x) => `${x.kind}:${x.start}` === key)
-  return i?.kind === 'task' ? (i.title ?? '') : i?.kind === 'busy' ? t('person.week.busy') : i?.kind === 'off' ? t('person.week.off') : ''
-}
+/**
+ * Setup is what matters here only until it's done: an app to connect, a sync failing or waiting, a sign-in to redo, or
+ * never having used Kept. Then the card steps aside for one line, "Last active: today 09:48 · 2 apps syncing".
+ */
+const sources = computed(() => today.value?.apps.filter((a) => a.kind === 'source' && !a.sample) ?? [])
+const unfinished = computed(() => !!today.value && (!today.value.lastActiveAt || !sources.value.length || sources.value.some((a) => a.health !== 'ok')))
+const doneLine = computed(() => [
+  today.value?.lastActiveAt ? t('personToday.lastActive', { when: seen(today.value.lastActiveAt) }) : '',
+  t('personToday.appsSyncing', { n: sources.value.length }, sources.value.length),
+].filter(Boolean).join(' · '))
 </script>
 
 <template>
-  <section class="card pt" :aria-label="t('personToday.label', { name: personName })">
+  <span v-if="today && !unfinished" class="s pt-done" role="status">{{ doneLine }}</span>
+  <p v-else-if="error && !today" class="s error pt-done" role="alert">{{ t('personToday.error') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
+  <section v-else-if="today" class="card pt" :aria-label="t('personToday.label', { name: personName })">
     <div class="pt-top">
       <p class="ch">{{ t('personToday.title') }}</p>
       <span v-if="today" class="pt-active" role="status">
         {{ today.lastActiveAt ? t('personToday.lastActive', { when: seen(today.lastActiveAt) }) : t('personToday.neverActive') }}
       </span>
     </div>
-    <p v-if="error" class="error" role="alert">{{ t('personToday.error') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
-    <p v-else-if="!today" class="muted">{{ t('common.loading') }}</p>
-
-    <div v-else class="pt-cols">
-      <div class="pt-day">
-        <DayCalendar :day-start="today.day.dayStart" :time-zone="zone" :items="items" :hour-height="32" :working-hours="today.day.workingHours" compact :legend="false" :label="t('personToday.title')">
-          <template #block="{ item }"><span class="t">{{ label(item.key) }}</span></template>
-        </DayCalendar>
-      </div>
-
-      <div class="pt-apps">
-        <p class="s pt-sub">{{ t('personToday.apps') }}</p>
-        <p v-if="!today.apps.length" class="s">{{ t('personToday.noApps', { name: personName }) }}</p>
-        <ul v-else class="pt-list">
-          <li v-for="(a, i) in today.apps" :key="i">
-            <ProviderIcon :provider="a.kind === 'source' ? a.provider : null" :icon="a.icon as IconName" size="sm" />
-            <span class="pt-what">
-              <span class="pt-name">{{ loc(a.name, locale) }}<span v-if="a.sample" class="chip pt-sample">{{ t('personToday.sample') }}</span></span>
-              <span class="s">{{ t('personToday.connectedSince', { date: since(a.connectedAt) }) }} · {{ lastLine(a) }}</span>
-            </span>
-            <span v-if="a.health" class="chip" :class="health[a.health]">{{ t(`personToday.health.${a.health}`) }}</span>
-          </li>
-        </ul>
-        <p class="s pt-hint">{{ t('personToday.hint') }}</p>
-      </div>
-    </div>
+    <p class="s pt-lead">{{ t('personToday.lead', { name: personName }) }}</p>
+    <template v-if="today">
+      <p v-if="!today.apps.length" class="s">{{ t('personToday.noApps', { name: personName }) }}</p>
+      <ul v-else class="pt-list">
+        <li v-for="(a, i) in today.apps" :key="i">
+          <ProviderIcon :provider="a.kind === 'source' ? a.provider : null" :icon="a.icon as IconName" size="sm" />
+          <span class="pt-what">
+            <span class="pt-name">{{ loc(a.name, locale) }}<span v-if="a.sample" class="chip pt-sample">{{ t('personToday.sample') }}</span><span v-if="a.health" class="chip" :class="health[a.health]">{{ t(`personToday.health.${a.health}`) }}</span></span>
+            <span class="s">{{ t('personToday.connectedSince', { date: since(a.connectedAt) }) }} · {{ lastLine(a) }}</span>
+          </span>
+        </li>
+      </ul>
+      <p class="s pt-hint">{{ t('personToday.hint') }}</p>
+    </template>
   </section>
 </template>
 
 <style scoped>
-.pt { margin-block-end: 16px; }
+.pt { flex-basis: 100%; margin-block-start: 4px; border-color: #fed7aa; background: #fffbf5; }
+.pt-done { color: var(--muted); }
+.pt-lead { margin: 0 0 8px; }
 .pt-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-block-end: 8px; }
 .pt-top .ch { margin: 0; }
 .pt-active { font-size: 13px; color: var(--ink-2, var(--ink)); }
-.pt-cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
-.pt-day { flex: 1 1 240px; min-inline-size: 0; max-inline-size: 420px; }
-.pt-apps { flex: 2 1 280px; min-inline-size: 0; }
-.pt-sub { margin: 0 0 4px; font-weight: 600; }
-.pt-list { list-style: none; margin: 0; padding: 0; }
-.pt-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-block-start: 1px solid var(--grid); }
-.pt-list li:first-child { border-block-start: 0; }
+.pt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.pt-list li { display: flex; align-items: center; gap: 10px; flex: 0 1 320px; min-inline-size: 0; }
 .pt-what { flex: 1 1 auto; min-inline-size: 0; display: flex; flex-direction: column; gap: 2px; }
 .pt-name { font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
 .pt-sample { block-size: 18px; font-size: 11px; }
