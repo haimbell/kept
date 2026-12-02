@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Kept.Api.Intake;
+using Kept.Api.Sources.Policies;
 using Kept.Core.Integrations;
 using Kept.Core.Intake;
 using Kept.Core.Policies;
@@ -111,8 +112,8 @@ public sealed class TwentyTasks(ITwentyClient twenty, KeptDbContext db) : ISigna
 
         var assigned = current.Count;
 
-        // Support tickets waiting on us, for their owners in Kept. Unowned ones wait like unassigned tasks: team-wide
-        // work needs a response policy to own it, and policies don't cover Twenty yet.
+        // Support tickets waiting on us, for their owners in Kept. One nobody has owned for two working days is a task
+        // for whoever connected Twenty: give it an owner.
         int? waiting = null;
         string? ticketsError = null;
         var ticketsComplete = false;
@@ -122,15 +123,27 @@ public sealed class TwentyTasks(ITwentyClient twenty, KeptDbContext db) : ISigna
             {
                 ticketsComplete = ticketsDone;
                 waiting = tickets.Count;
+                var assigner = await db.Connections.AsNoTracking().Where(c => c.Id == pull.ConnectionId).Select(c => (Guid?)c.ConnectedById).SingleOrDefaultAsync(ct);
+                var org = await db.Organisations.AsNoTracking().SingleAsync(o => o.Id == orgId, ct);
+                var week = org.Week();
+                var zone = PolicyPeople.Zone(org.TimeZone);
                 foreach (var ticket in tickets)
                 {
+                    List<string> companies = Str(ticket, "companyId") is { } c ? [c] : [];
+                    List<string> people = Str(ticket, "personId") is { } p ? [p] : [];
                     if (UserOf(Str(ticket, "ownerId")) is not { } owner)
                     {
+                        var due = TwentyTickets.UnownedDueAt(TwentyTickets.Opened(ticket), week, zone);
+                        if (Str(ticket, "ownerId") is null && assigner is { } a && pull.Now >= due)
+                        {
+                            var assign = TwentyTickets.ToAssignSignal(ticket, a, settings, clients.For((companies, people)), due);
+                            current.Add((assign.ExternalId, assign.UserId));
+                            signals.Add(assign);
+                        }
+
                         continue;
                     }
 
-                    List<string> companies = Str(ticket, "companyId") is { } c ? [c] : [];
-                    List<string> people = Str(ticket, "personId") is { } p ? [p] : [];
                     var signal = TwentyTickets.ToSignal(ticket, owner, settings, clients.For((companies, people)));
                     current.Add((signal.ExternalId, signal.UserId));
                     signals.Add(signal);
@@ -152,7 +165,7 @@ public sealed class TwentyTasks(ITwentyClient twenty, KeptDbContext db) : ISigna
         // on us, or now someone else's. Only from a complete read.
         var known = await db.IncomingSignals.AsNoTracking()
             .Where(s => s.Provider == Providers.Twenty && s.ConnectionId == pull.ConnectionId && !s.ResolvedInSource
-                        && (s.ExternalId.StartsWith(IdPrefix) || s.ExternalId.StartsWith(TwentyTickets.IdPrefix)))
+                        && (s.ExternalId.StartsWith(IdPrefix) || s.ExternalId.StartsWith(TwentyTickets.IdPrefix) || s.ExternalId.StartsWith(TwentyTickets.AssignPrefix)))
             .ToListAsync(ct);
         foreach (var k in known.Where(k => !current.Contains((k.ExternalId, k.UserId))))
         {

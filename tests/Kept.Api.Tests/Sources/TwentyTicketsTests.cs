@@ -12,7 +12,7 @@ namespace Kept.Api.Tests.Sources;
 /// <summary>
 /// Support tickets kept in Twenty (a custom zendeskTickets object) become work: a ticket waiting on us is its owner's
 /// reply to write. Once it waits on the customer, is solved or changes hands, Kept suggests done; the customer's next
-/// message is new work. Nobody's tickets wait, like unassigned tasks.
+/// message is new work.
 /// </summary>
 public sealed class TwentyTicketsTests(KeptApiFactory factory) : IClassFixture<KeptApiFactory>
 {
@@ -20,14 +20,14 @@ public sealed class TwentyTicketsTests(KeptApiFactory factory) : IClassFixture<K
 
     private readonly SourcesHost _host = SourcesHost.For(factory);
 
-    private static string Ticket(string id, int number, string? owner, string name, string waitingOn = "US", string status = "OPEN",
-        string waitingSince = "2026-12-07T08:00:00.000Z", string triage = "QUICK", string company = "c1")
+    internal static string Ticket(string id, int number, string? owner, string name, string waitingOn = "US", string status = "OPEN",
+        string waitingSince = "2026-12-07T08:00:00.000Z", string triage = "QUICK", string company = "c1", string openedAt = "2026-12-01T13:14:22.000Z")
     {
         var ownerJson = owner is null ? "null" : $"\"{owner}\"";
         return $$$"""
         {"id":"{{{id}}}","ticketNumber":{{{number}}},"name":"{{{name}}}","zendeskUrl":{"primaryLinkUrl":"https://help.example/agent/tickets/{{{number}}}"},
          "ownerId":{{{ownerJson}}},"status":"{{{status}}}","waitingOn":"{{{waitingOn}}}","waitingSince":"{{{waitingSince}}}",
-         "openedAt":"2026-12-01T13:14:22.000Z","requesterName":"Darren","requesterEmail":"Darren@Vegaskings.example",
+         "openedAt":"{{{openedAt}}}","requesterName":"Darren","requesterEmail":"Darren@Vegaskings.example",
          "triage":"{{{triage}}}","triageReason":"Uploads inflated conversions; wants them reversed.","lastMessage":"Is this possible?",
          "companyId":"{{{company}}}","personId":null,"deletedAt":null,"createdAt":"2026-12-01T13:14:27.000Z"}
         """;
@@ -136,6 +136,84 @@ public sealed class TwentyTicketsTests(KeptApiFactory factory) : IClassFixture<K
     private Task<(List<IncomingSignal> Signals, List<WorkItem> Items)> StateAsync() => _host.AsOrgAsync(async (_, db) =>
     {
         var signals = await db.IncomingSignals.AsNoTracking().Where(s => s.Provider == "twenty" && s.ExternalId.StartsWith(TwentyTickets.IdPrefix)).ToListAsync(Ct);
+        var ids = signals.Select(s => s.WorkItemId).OfType<Guid>().ToList();
+        return (signals, await db.WorkItems.AsNoTracking().Where(w => ids.Contains(w.Id)).ToListAsync(Ct));
+    });
+}
+
+/// <summary>
+/// A ticket nobody owns for two working days (the company's week) is a task for whoever connected Twenty: give it an
+/// owner. It is done once the ticket has one, or stops waiting on us.
+/// </summary>
+public sealed class UnownedTwentyTicketsTests(KeptApiFactory factory) : IClassFixture<KeptApiFactory>
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private readonly SourcesHost _host = SourcesHost.For(factory);
+
+    [Fact]
+    public async Task A_ticket_nobody_owns_for_two_working_days_is_a_task_to_assign_for_whoever_connected_twenty()
+    {
+        // Monday 9:00. Old: opened last Tuesday. Fresh: opened this morning, due Wednesday.
+        var monday = new DateTimeOffset(2026, 12, 7, 9, 0, 0, TimeSpan.Zero);
+        factory.Clock.Set(monday);
+        var admin = await _host.AdminAsync();
+        var (_, abby) = await _host.MemberAsync("abby.unowned@example.com");
+        var dana = await _host.AsOrgAsync(async (_, db) => await db.Users.Where(u => u.Email == "dana@example.com").Select(u => u.Id).SingleAsync(Ct));
+        var (week, zone) = await _host.AsOrgAsync(async (_, db) =>
+        {
+            var org = await db.Organisations.AsNoTracking().SingleAsync(Ct);
+            return (org.Week(), Kept.Api.Sources.Policies.PolicyPeople.Zone(org.TimeZone));
+        });
+
+        _host.Twenty.Records["companies"] = ["""{"id":"c1","name":"Vegaskings","domainName":{"primaryLinkUrl":"vegaskings.example"},"accountOwnerId":null,"tier":null}"""];
+        _host.Twenty.Records["workspaceMembers"] = ["""{"id":"m-abby","name":{"firstName":"Abby","lastName":"E"},"userEmail":"abby.unowned@example.com"}"""];
+        _host.Twenty.Records["zendeskTickets"] =
+        [
+            TwentyTicketsTests.Ticket("old", 5720, null, "Where are my November numbers?"),
+            TwentyTicketsTests.Ticket("fresh", 5730, null, "Pixel question", openedAt: "2026-12-07T08:30:00.000Z"),
+        ];
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/connections/twenty", new { baseUrl = "https://crm.example/", apiKey = "k" }, Ct)).StatusCode);
+        var sync = _host.App.Services.GetRequiredService<SyncService>();
+        await sync.RunDueAsync(Ct);
+
+        var (signals, items) = await StateAsync();
+        var old = Assert.Single(signals);
+        Assert.Equal(("assign-ticket:old", dana, SignalKind.ActionItem, SignalUrgency.High), (old.ExternalId, old.UserId, old.Kind, old.Urgency));
+        Assert.Equal("https://crm.example/object/zendeskTicket/old", old.Url);
+        Assert.Equal(TwentyTickets.UnownedDueAt(new DateTimeOffset(2026, 12, 1, 13, 14, 22, TimeSpan.Zero), week, zone), old.DueAt);
+        var task = items.Single(w => w.Id == old.WorkItemId);
+        Assert.Equal((dana, "Assign #5720 Where are my November numbers? · Vegaskings"), (task.OwnerId, task.Title));
+
+        // Two working days after the fresh one opened, it is Dana's to assign too.
+        var freshDue = TwentyTickets.UnownedDueAt(new DateTimeOffset(2026, 12, 7, 8, 30, 0, TimeSpan.Zero), week, zone);
+        Assert.Equal(new DateTimeOffset(2026, 12, 9, 8, 30, 0, TimeSpan.Zero), freshDue);
+        factory.Clock.Set(freshDue.AddMinutes(-10));
+        await sync.RunDueAsync(Ct);
+        Assert.Single((await StateAsync()).Signals);
+        factory.Clock.Set(freshDue.AddMinutes(1));
+        await sync.RunDueAsync(Ct);
+        (signals, _) = await StateAsync();
+        Assert.Equal(["assign-ticket:fresh", "assign-ticket:old"], signals.Select(s => s.ExternalId).Order().ToArray());
+
+        // Dana gave the old one to Abby: her reply to write, and Dana's task is suggested done.
+        _host.Twenty.Records["zendeskTickets"] =
+        [
+            TwentyTicketsTests.Ticket("old", 5720, "m-abby", "Where are my November numbers?"),
+            TwentyTicketsTests.Ticket("fresh", 5730, null, "Pixel question", openedAt: "2026-12-07T08:30:00.000Z"),
+        ];
+        factory.Clock.Set(freshDue.AddMinutes(7));
+        await sync.RunDueAsync(Ct);
+        (signals, _) = await StateAsync();
+        Assert.True(signals.Single(s => s.ExternalId == "assign-ticket:old").SuggestDone);
+        Assert.False(signals.Single(s => s.ExternalId == "assign-ticket:fresh").SuggestDone);
+        var reply = await _host.AsOrgAsync(async (_, db) => await db.IncomingSignals.AsNoTracking().SingleAsync(s => s.ExternalId.StartsWith("ticket:old:"), Ct));
+        Assert.Equal(abby, reply.UserId);
+    }
+
+    private Task<(List<IncomingSignal> Signals, List<WorkItem> Items)> StateAsync() => _host.AsOrgAsync(async (_, db) =>
+    {
+        var signals = await db.IncomingSignals.AsNoTracking().Where(s => s.ExternalId.StartsWith(TwentyTickets.AssignPrefix)).ToListAsync(Ct);
         var ids = signals.Select(s => s.WorkItemId).OfType<Guid>().ToList();
         return (signals, await db.WorkItems.AsNoTracking().Where(w => ids.Contains(w.Id)).ToListAsync(Ct));
     });

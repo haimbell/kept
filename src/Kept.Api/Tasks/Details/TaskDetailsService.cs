@@ -343,7 +343,7 @@ public sealed class TaskDetailsService(
         SignalProviders.Confluence => r.Source.ExternalId.StartsWith("task:", StringComparison.Ordinal) ? "task" : "page",
         SignalProviders.Jira => "ticket",
         Providers.Twenty => r.Source.ExternalId.StartsWith(TwentyTasks.IdPrefix, StringComparison.Ordinal) ? "task"
-            : r.Source.ExternalId.StartsWith(TwentyTickets.IdPrefix, StringComparison.Ordinal) ? "ticket"
+            : r.Source.ExternalId.StartsWith(TwentyTickets.IdPrefix, StringComparison.Ordinal) || r.Source.ExternalId.StartsWith(TwentyTickets.AssignPrefix, StringComparison.Ordinal) ? "ticket"
             : "company",
         _ => "link",
     };

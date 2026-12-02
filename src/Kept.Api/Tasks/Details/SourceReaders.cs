@@ -224,7 +224,7 @@ public sealed class TwentyDetails(ITwentyClient twenty) : ISourceDetails
             return await TaskAsync(source, settings, source.ExternalId[TwentyTasks.IdPrefix.Length..], ct);
         }
 
-        if (source.ExternalId.StartsWith(TwentyTickets.IdPrefix, StringComparison.Ordinal))
+        if (source.ExternalId.StartsWith(TwentyTickets.IdPrefix, StringComparison.Ordinal) || source.ExternalId.StartsWith(TwentyTickets.AssignPrefix, StringComparison.Ordinal))
         {
             return await TicketAsync(source, settings, TwentyTickets.RecordId(source.ExternalId), ct);
         }
