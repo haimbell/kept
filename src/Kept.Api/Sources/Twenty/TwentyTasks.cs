@@ -19,7 +19,7 @@ namespace Kept.Api.Sources.Twenty;
 /// <param name="AssignedTasks">Of those, the ones assigned to someone in Kept (each became that person's work).</param>
 /// <param name="TasksAt">When tasks were last read.</param>
 /// <param name="TasksError">Why the last tasks read failed; the client sync still ran.</param>
-/// <param name="WaitingTickets">Support tickets waiting on us the last read found (<see cref="TwentyTickets"/>); null: the workspace has none.</param>
+/// <param name="WaitingTickets">Support tickets on us the last read found (<see cref="TwentyTickets"/>); null: the workspace has none.</param>
 /// <param name="TicketsError">Why the last tickets read failed; the tasks still came through.</param>
 public sealed record TwentySyncState(DateTimeOffset? CrmAt = null, int? OpenTasks = null, int? AssignedTasks = null, DateTimeOffset? TasksAt = null, string? TasksError = null,
     int? WaitingTickets = null, string? TicketsError = null)
@@ -112,7 +112,7 @@ public sealed class TwentyTasks(ITwentyClient twenty, KeptDbContext db) : ISigna
 
         var assigned = current.Count;
 
-        // Support tickets waiting on us, for their owners in Kept. One nobody has owned for two working days is a task
+        // Support tickets on us, for their owners in Kept. One nobody has owned for two working days is a task
         // for whoever connected Twenty: give it an owner.
         int? waiting = null;
         string? ticketsError = null;
@@ -127,6 +127,13 @@ public sealed class TwentyTasks(ITwentyClient twenty, KeptDbContext db) : ISigna
                 var org = await db.Organisations.AsNoTracking().SingleAsync(o => o.Id == orgId, ct);
                 var week = org.Week();
                 var zone = PolicyPeople.Zone(org.TimeZone);
+                // Each owner's stretch on a ticket still running: it carries on through their interim replies.
+                var ongoing = (await db.IncomingSignals.AsNoTracking()
+                        .Where(s => s.Provider == Providers.Twenty && s.ConnectionId == pull.ConnectionId && !s.ResolvedInSource && s.ExternalId.StartsWith(TwentyTickets.IdPrefix))
+                        .Select(s => new { s.UserId, s.ExternalId })
+                        .ToListAsync(ct))
+                    .GroupBy(s => (s.UserId, Record: TwentyTickets.RecordId(s.ExternalId)))
+                    .ToDictionary(g => g.Key, g => g.Max(s => s.ExternalId)!);
                 foreach (var ticket in tickets)
                 {
                     List<string> companies = Str(ticket, "companyId") is { } c ? [c] : [];
@@ -144,11 +151,12 @@ public sealed class TwentyTasks(ITwentyClient twenty, KeptDbContext db) : ISigna
                         continue;
                     }
 
-                    var signal = TwentyTickets.ToSignal(ticket, owner, settings, clients.For((companies, people)));
+                    var signal = TwentyTickets.ToSignal(ticket, owner, settings, clients.For((companies, people)),
+                        ongoing.GetValueOrDefault(((Guid?)owner, Str(ticket, "id")!)));
                     current.Add((signal.ExternalId, signal.UserId));
                     signals.Add(signal);
 
-                    // Waiting on us again: the last round's "done in Twenty?" no longer holds for the work it joins.
+                    // On us again: the last round's "done in Twenty?" no longer holds for the work it joins.
                     var round = TwentyTickets.IdPrefix + Str(ticket, "id") + ":";
                     await db.IncomingSignals
                         .Where(s => s.Provider == Providers.Twenty && s.UserId == owner && s.SuggestDone && s.ExternalId.StartsWith(round) && s.ExternalId != signal.ExternalId)
@@ -161,8 +169,8 @@ public sealed class TwentyTasks(ITwentyClient twenty, KeptDbContext db) : ISigna
             ticketsError = e is HttpRequestException { StatusCode: { } code } ? $"HTTP {(int)code}" : e.GetType().Name;
         }
 
-        // Reported before, not open and theirs now: done, deleted or reassigned in Twenty; a ticket no longer waiting
-        // on us, or now someone else's. Only from a complete read.
+        // Reported before, not open and theirs now: done, deleted or reassigned in Twenty; a ticket no longer on us,
+        // or now someone else's. Only from a complete read.
         var known = await db.IncomingSignals.AsNoTracking()
             .Where(s => s.Provider == Providers.Twenty && s.ConnectionId == pull.ConnectionId && !s.ResolvedInSource
                         && (s.ExternalId.StartsWith(IdPrefix) || s.ExternalId.StartsWith(TwentyTickets.IdPrefix) || s.ExternalId.StartsWith(TwentyTickets.AssignPrefix)))

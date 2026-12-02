@@ -10,9 +10,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Kept.Api.Tests.Sources;
 
 /// <summary>
-/// Support tickets kept in Twenty (a custom zendeskTickets object) become work: a ticket waiting on us is its owner's
-/// reply to write. Once it waits on the customer, is solved or changes hands, Kept suggests done; the customer's next
-/// message is new work.
+/// Support tickets kept in Twenty (a custom zendeskTickets object) become work: a ticket on us (NEW or OPEN, or waiting
+/// on us) is its owner's. Interim replies keep the same work; once it is pending, solved or changes hands, Kept suggests
+/// done, and the customer's next message is new work.
 /// </summary>
 public sealed class TwentyTicketsTests(KeptApiFactory factory) : IClassFixture<KeptApiFactory>
 {
@@ -52,8 +52,11 @@ public sealed class TwentyTicketsTests(KeptApiFactory factory) : IClassFixture<K
         [
             Ticket("k1", 5718, "m-abby", "SOS - We made an error with an upload", triage: "CRITICAL"),
             Ticket("k2", 5720, null, "Where are my November numbers?"),
-            // Not ours to act on now: the filter asks for waiting on us, and finished ones are dropped too.
+            // Not ours to act on now: solved, the customer's move, spam, or a blank row that is no Zendesk ticket.
             Ticket("k3", 5721, "m-abby", "Solved already", status: "SOLVED"),
+            Ticket("k4", 5722, "m-abby", "Sent the report, waiting on them", waitingOn: "CUSTOMER", status: "PENDING"),
+            Ticket("k5", 5723, "m-abby", "Signup notification", triage: "SPAM"),
+            """{"id":"blank","ticketNumber":null,"name":"","ownerId":null,"status":null,"waitingOn":"US","deletedAt":null}""",
         ];
 
         var saved = await admin.PutAsJsonAsync("/api/connections/twenty", new { baseUrl = "https://crm.example/", apiKey = "k" }, Ct);
@@ -61,7 +64,7 @@ public sealed class TwentyTicketsTests(KeptApiFactory factory) : IClassFixture<K
         var sync = _host.App.Services.GetRequiredService<SyncService>();
         await sync.RunDueAsync(Ct);
 
-        Assert.Contains(_host.Twenty.Calls, c => c.Object == "zendeskTickets" && c.Query == TwentyTickets.WaitingQuery);
+        Assert.Contains(_host.Twenty.Calls, c => c.Object == "zendeskTickets" && c.Query == TwentyTickets.OnUsQuery);
         var (signals, items) = await StateAsync();
         Assert.Single(signals);
 
@@ -73,10 +76,23 @@ public sealed class TwentyTicketsTests(KeptApiFactory factory) : IClassFixture<K
         var work = items.Single(w => w.Id == sos.WorkItemId);
         Assert.Equal((abby, "Reply on #5718 SOS - We made an error with an upload · Vegaskings"), (work.OwnerId, work.Title));
 
-        // Abby replied on k1 (now waiting on the customer); Brendon took k2.
+        // Abby wrote "I'll check and come back to you": the customer's turn by who wrote last, but still OPEN, so still
+        // the same work of hers.
         _host.Twenty.Records["zendeskTickets"] =
         [
-            Ticket("k1", 5718, "m-abby", "SOS - We made an error with an upload", waitingOn: "CUSTOMER", triage: "CRITICAL"),
+            Ticket("k1", 5718, "m-abby", "SOS - We made an error with an upload", waitingOn: "CUSTOMER", waitingSince: "2026-12-07T09:02:00.000Z", triage: "CRITICAL"),
+            Ticket("k2", 5720, null, "Where are my November numbers?"),
+        ];
+        factory.Clock.Set(start.AddMinutes(3));
+        await sync.RunDueAsync(Ct);
+        (signals, _) = await StateAsync();
+        var interim = Assert.Single(signals);
+        Assert.Equal((sos.Id, false, false), (interim.Id, interim.ResolvedInSource, interim.SuggestDone));
+
+        // Abby answered and set k1 pending; Brendon took k2.
+        _host.Twenty.Records["zendeskTickets"] =
+        [
+            Ticket("k1", 5718, "m-abby", "SOS - We made an error with an upload", waitingOn: "CUSTOMER", status: "PENDING", triage: "CRITICAL"),
             Ticket("k2", 5720, "m-brendon", "Where are my November numbers?"),
         ];
         factory.Clock.Set(start.AddMinutes(6));
@@ -113,6 +129,18 @@ public sealed class TwentyTicketsTests(KeptApiFactory factory) : IClassFixture<K
         Assert.Equal(IntakeOutcome.Created, third.Outcome);
         Assert.NotEqual(sos.WorkItemId, third.WorkItemId);
         Assert.Equal(abby, items.Single(w => w.Id == third.WorkItemId).OwnerId);
+    }
+
+    [Fact]
+    public void An_open_ticket_the_owner_wrote_last_on_is_theirs_to_follow_up()
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(Ticket("k7", 5723, "m-abby", "Sub-affiliate reporting by cid", waitingOn: "CUSTOMER", triage: "LONG"));
+        Assert.True(TwentyTickets.OnUs(doc.RootElement));
+        var s = TwentyTickets.ToSignal(doc.RootElement, Guid.NewGuid(), new TwentySettings("https://crm.example", "k", null, null), null);
+        Assert.Equal("Follow up on #5723 Sub-affiliate reporting by cid", s.ActionTitle);
+
+        using var held = System.Text.Json.JsonDocument.Parse(Ticket("k8", 5724, "m-abby", "With the dev team", waitingOn: "INTERNAL", status: "DEV"));
+        Assert.False(TwentyTickets.OnUs(held.RootElement));
     }
 
     [Fact]
