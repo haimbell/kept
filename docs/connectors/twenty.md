@@ -14,4 +14,6 @@ With tasks on (the default), each open Twenty task (to do, in progress or no sta
 
 While tasks are on, Kept reads open tasks on every sync (`Sources__SyncIntervalMinutes`); companies and people stay on the slower CRM interval. A failed tasks read never stops the clients sync. The Twenty tile shows "Tasks: on" with the open and assigned counts, and an admin can turn tasks off for the org; work already in Kept stays as it is.
 
+**Support tickets.** A workspace that keeps support tickets in Twenty as a `zendeskTickets` object (synced from Zendesk, with `ownerId`, `status`, `waitingOn`, `waitingSince` and `triage`) gets them as work too, read with the tasks. Each ticket waiting on us (`waitingOn` is `US`, not solved or closed) is a reply for its owner, if the owner is in Kept: titled "Reply on #5718 …", linked to Zendesk, high urgency when triaged `CRITICAL`. When it waits on the customer, is solved or changes hands, Kept suggests done. The customer's next message joins that work while it's still open, and is new work once it was marked done. Tickets nobody owns aren't read, like unassigned tasks. A workspace without the object reads no tickets.
+
 Kept never writes to Twenty. When someone opens a task about a company, Kept shows that company's record live, without storing it.

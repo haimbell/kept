@@ -18,7 +18,10 @@ namespace Kept.Api.Sources.Twenty;
 /// <param name="AssignedTasks">Of those, the ones assigned to someone in Kept (each became that person's work).</param>
 /// <param name="TasksAt">When tasks were last read.</param>
 /// <param name="TasksError">Why the last tasks read failed; the client sync still ran.</param>
-public sealed record TwentySyncState(DateTimeOffset? CrmAt = null, int? OpenTasks = null, int? AssignedTasks = null, DateTimeOffset? TasksAt = null, string? TasksError = null)
+/// <param name="WaitingTickets">Support tickets waiting on us the last read found (<see cref="TwentyTickets"/>); null: the workspace has none.</param>
+/// <param name="TicketsError">Why the last tickets read failed; the tasks still came through.</param>
+public sealed record TwentySyncState(DateTimeOffset? CrmAt = null, int? OpenTasks = null, int? AssignedTasks = null, DateTimeOffset? TasksAt = null, string? TasksError = null,
+    int? WaitingTickets = null, string? TicketsError = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -88,7 +91,7 @@ public sealed class TwentyTasks(ITwentyClient twenty, KeptDbContext db) : ISigna
 
         var clients = await Clients.LoadAsync(db, pull.ConnectionId, ct);
         var signals = new List<Signal>();
-        var current = new HashSet<(string, Guid)>();
+        var current = new HashSet<(string, Guid?)>();
         foreach (var task in open)
         {
             if (UserOf(Str(task, "assigneeId")) is not { } userId)
@@ -106,19 +109,60 @@ public sealed class TwentyTasks(ITwentyClient twenty, KeptDbContext db) : ISigna
             signals.Add(ToSignal(task, id, userId, settings, clients.For(Targets(task)), actor));
         }
 
-        // Reported before, not open and theirs now: done, deleted or reassigned in Twenty. Only from a complete read.
-        var known = await db.IncomingSignals.AsNoTracking()
-            .Where(s => s.Provider == Providers.Twenty && s.ConnectionId == pull.ConnectionId && !s.ResolvedInSource && s.ExternalId.StartsWith(IdPrefix))
-            .ToListAsync(ct);
-        if (complete)
+        var assigned = current.Count;
+
+        // Support tickets waiting on us, for their owners in Kept. Unowned ones wait like unassigned tasks: team-wide
+        // work needs a response policy to own it, and policies don't cover Twenty yet.
+        int? waiting = null;
+        string? ticketsError = null;
+        var ticketsComplete = false;
+        try
         {
-            foreach (var k in known.Where(k => k.UserId is { } u && !current.Contains((k.ExternalId, u))))
+            if (await TwentyTickets.ReadAsync(twenty, settings, ct) is var (tickets, ticketsDone))
+            {
+                ticketsComplete = ticketsDone;
+                waiting = tickets.Count;
+                foreach (var ticket in tickets)
+                {
+                    if (UserOf(Str(ticket, "ownerId")) is not { } owner)
+                    {
+                        continue;
+                    }
+
+                    List<string> companies = Str(ticket, "companyId") is { } c ? [c] : [];
+                    List<string> people = Str(ticket, "personId") is { } p ? [p] : [];
+                    var signal = TwentyTickets.ToSignal(ticket, owner, settings, clients.For((companies, people)));
+                    current.Add((signal.ExternalId, signal.UserId));
+                    signals.Add(signal);
+
+                    // Waiting on us again: the last round's "done in Twenty?" no longer holds for the work it joins.
+                    var round = TwentyTickets.IdPrefix + Str(ticket, "id") + ":";
+                    await db.IncomingSignals
+                        .Where(s => s.Provider == Providers.Twenty && s.UserId == owner && s.SuggestDone && s.ExternalId.StartsWith(round) && s.ExternalId != signal.ExternalId)
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.SuggestDone, false), ct);
+                }
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            ticketsError = e is HttpRequestException { StatusCode: { } code } ? $"HTTP {(int)code}" : e.GetType().Name;
+        }
+
+        // Reported before, not open and theirs now: done, deleted or reassigned in Twenty; a ticket no longer waiting
+        // on us, or now someone else's. Only from a complete read.
+        var known = await db.IncomingSignals.AsNoTracking()
+            .Where(s => s.Provider == Providers.Twenty && s.ConnectionId == pull.ConnectionId && !s.ResolvedInSource
+                        && (s.ExternalId.StartsWith(IdPrefix) || s.ExternalId.StartsWith(TwentyTickets.IdPrefix)))
+            .ToListAsync(ct);
+        foreach (var k in known.Where(k => !current.Contains((k.ExternalId, k.UserId))))
+        {
+            if (k.ExternalId.StartsWith(IdPrefix, StringComparison.Ordinal) ? complete : ticketsComplete)
             {
                 signals.Add(IntakeService.ToSignal(k) with { ResolvedInSource = true, ResolvedAt = pull.Now });
             }
         }
 
-        pull.Session.Cursor = (state with { OpenTasks = open.Count, AssignedTasks = current.Count, TasksAt = pull.Now, TasksError = null }).ToJson();
+        pull.Session.Cursor = (state with { OpenTasks = open.Count, AssignedTasks = assigned, TasksAt = pull.Now, TasksError = null, WaitingTickets = waiting, TicketsError = ticketsError }).ToJson();
         return signals;
     }
 
