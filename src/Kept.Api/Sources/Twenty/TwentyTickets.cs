@@ -8,8 +8,8 @@ using Kept.Core.Policies;
 namespace Kept.Api.Sources.Twenty;
 
 /// <summary>
-/// Support tickets a workspace keeps in Twenty as a custom object (<c>zendeskTickets</c>, synced from Zendesk): each
-/// ticket waiting on us is work for its owner in Kept. One nobody has owned for <see cref="UnownedWorkingDays"/> working
+/// Support tickets a workspace keeps in Twenty as a custom object (<c>zendeskTickets</c>, fed from Zendesk; Twenty is
+/// the source of truth): each ticket that is on us is work for its owner in Kept. One nobody has owned for <see cref="UnownedWorkingDays"/> working
 /// days (the company's week) is a task for whoever connected Twenty: give it an owner. Read with the tasks, by
 /// <see cref="TwentyTasks"/>. A workspace without the object reads nothing.
 /// </summary>
@@ -18,8 +18,12 @@ namespace Kept.Api.Sources.Twenty;
 /// <c>ownerId</c> (a workspace member), <c>status</c> (NEW, OPEN, PENDING, HOLD, DEV, SOLVED, CLOSED), <c>waitingOn</c>
 /// (US, CUSTOMER, INTERNAL, NOBODY), <c>waitingSince</c>, <c>openedAt</c>, <c>requesterName</c>/<c>requesterEmail</c>,
 /// <c>triage</c> (CRITICAL, QUICK…), <c>triageReason</c>, <c>lastMessage</c>, <c>companyId</c>, <c>personId</c>.
-/// Each time a ticket starts waiting on us is its own piece of work (the id carries <c>waitingSince</c>): the last
-/// reply's work is done once the ticket waits on the customer, and their next message is new work.
+/// A ticket is on us when its status is NEW or OPEN, or it waits on us. <c>waitingOn</c> only says who wrote last, so
+/// a reply like "I'll check and come back to you" leaves it OPEN and waiting on the customer: still the owner's work.
+/// PENDING, HOLD and DEV are someone else's move. Each stretch on us is its own piece of work (the id carries when it
+/// began, from <c>waitingSince</c>) and lasts while the ticket stays on us, through the owner's interim replies; once it
+/// leaves, Kept suggests done, and the next stretch is new work. Spam-triaged tickets, and records with no ticket number
+/// (blank rows, not Zendesk tickets), are skipped.
 /// </remarks>
 public static class TwentyTickets
 {
@@ -33,18 +37,27 @@ public static class TwentyTickets
     /// <summary>How long a ticket waiting on us may go without an owner before it is someone's task to assign.</summary>
     public const int UnownedWorkingDays = 2;
 
-    /// <summary>Tickets waiting on us; the closed and solved ones are dropped after the read.</summary>
-    public const string WaitingQuery = "filter=waitingOn[eq]:US";
+    /// <summary>Tickets on us; the closed, solved, spam and blank ones are dropped after the read.</summary>
+    public const string OnUsQuery = "filter=or(waitingOn[eq]:US,status[eq]:NEW,status[eq]:OPEN)";
 
     private static readonly HashSet<string> Finished = new(["SOLVED", "CLOSED"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> Ours = new(["NEW", "OPEN"], StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The tickets waiting on us, and whether the read was complete. Null: the workspace has no tickets object.</summary>
+    /// <summary>Whether the ticket is ours to act on: NEW or OPEN, or waiting on us; not finished, spam or blank.</summary>
+    public static bool OnUs(JsonElement t) =>
+        (Str(t, "waitingOn") == "US" || Ours.Contains(Str(t, "status") ?? ""))
+        && !Finished.Contains(Str(t, "status") ?? "")
+        && Str(t, "deletedAt") is null
+        && !string.Equals(Str(t, "triage"), "SPAM", StringComparison.OrdinalIgnoreCase)
+        && t.TryGetProperty("ticketNumber", out var n) && n.ValueKind == JsonValueKind.Number;
+
+    /// <summary>The tickets on us, and whether the read was complete. Null: the workspace has no tickets object.</summary>
     public static async Task<(List<JsonElement> Tickets, bool Complete)?> ReadAsync(ITwentyClient twenty, TwentySettings settings, CancellationToken ct)
     {
         try
         {
-            var (records, complete) = await TwentyConnector.AllAsync(twenty, settings, ObjectName, ct, WaitingQuery, TwentyTasks.MaxPages);
-            return ([.. records.Where(t => Str(t, "waitingOn") == "US" && !Finished.Contains(Str(t, "status") ?? "") && Str(t, "deletedAt") is null)], complete);
+            var (records, complete) = await TwentyConnector.AllAsync(twenty, settings, ObjectName, ct, OnUsQuery, TwentyTasks.MaxPages);
+            return ([.. records.Where(OnUs)], complete);
         }
         catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest)
         {
@@ -52,8 +65,12 @@ public static class TwentyTickets
         }
     }
 
-    /// <summary>One ticket as a signal: "Reply on #5718 SOS - We made an error with an upload · Vegaskings".</summary>
-    public static Signal ToSignal(JsonElement ticket, Guid userId, TwentySettings settings, TwentyTasks.Client? client)
+    /// <summary>
+    /// One ticket as a signal: "Reply on #5718 SOS - We made an error with an upload · Vegaskings", or "Follow up on …"
+    /// when the owner wrote last. <paramref name="ongoing"/>: the external id of the owner's stretch on this ticket still
+    /// running, if any, which their interim reply carries on.
+    /// </summary>
+    public static Signal ToSignal(JsonElement ticket, Guid userId, TwentySettings settings, TwentyTasks.Client? client, string? ongoing = null)
     {
         var id = Str(ticket, "id")!;
         var opened = Opened(ticket);
@@ -67,6 +84,10 @@ public static class TwentyTickets
         var requester = Str(ticket, "requesterName") is { Length: > 0 } r ? r.Trim() : null;
         var requesterEmail = Str(ticket, "requesterEmail") is { Length: > 0 } re ? re.Trim().ToLowerInvariant() : null;
         var who = client is null ? null : client.Tier is { Length: > 0 } tier ? $"{client.Name} ({tier})" : client.Name;
+        var customerWroteLast = Str(ticket, "waitingOn") == "US";
+        var verb = customerWroteLast ? "Reply on" : "Follow up on";
+        // The customer's message starts a stretch (keyed by when it came); the owner's interim reply carries one on.
+        var externalId = customerWroteLast || ongoing is null ? $"{IdPrefix}{id}:{waiting.UtcTicks}" : ongoing;
 
         var hints = new Dictionary<string, string> { [SignalHints.Tag] = "support ticket" };
         if (client is not null)
@@ -80,12 +101,12 @@ public static class TwentyTickets
             UserId = userId,
             Provider = Providers.Twenty,
             Kind = SignalKind.MessageAwaitingReply,
-            ExternalId = $"{IdPrefix}{id}:{waiting.UtcTicks}",
-            ThreadId = $"twenty:ticket:{id}:{waiting.UtcTicks}",
+            ExternalId = externalId,
+            ThreadId = "twenty:" + externalId,
             Url = string.IsNullOrWhiteSpace(zendesk) ? record : zendesk,
             RelatedUrls = string.IsNullOrWhiteSpace(zendesk) ? [] : [record],
             Title = IntakeRules.Clip(number + title, 300),
-            ActionTitle = IntakeRules.Clip($"Reply on {number}{title}" + (client is null ? "" : $" · {client.Name}"), 300),
+            ActionTitle = IntakeRules.Clip($"{verb} {number}{title}" + (client is null ? "" : $" · {client.Name}"), 300),
             Snippet = string.Join(" · ", new[] { "Support ticket", who, triage?.ToLowerInvariant(), reason is null ? null : IntakeRules.Clip(reason.ReplaceLineEndings(" "), 160) }.OfType<string>()),
             Actor = requester is null && requesterEmail is null ? null : new SignalActor(requester, requesterEmail),
             Channel = client?.Name,
