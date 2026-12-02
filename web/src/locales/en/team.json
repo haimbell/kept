@@ -121,5 +121,8 @@
     "noDeviceHint": "No browser or phone has Kept's notifications on yet.",
     "failingHint": "Recent notifications to every device of theirs failed.",
     "unreachable": "Kept can't reach {names} with notifications right now. Kept asks them to turn them on again the next time they open it."
-  }
+  },
+  "everyone": "Everyone",
+  "noTeam": "No team",
+  "noOne": "Nobody to show yet."
 }

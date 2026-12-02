@@ -30,6 +30,8 @@ const pages = [
   { name: 'task-no-context', path: '/today', act: (p) => p.getByText('Explore new content ideas').filter({ visible: true }).first().click() },
   { name: 'task-context', path: '/today', act: (p) => p.getByText('Find more SMS deals in the UK').filter({ visible: true }).first().click() },
   { name: 'task-change', path: '/today', only: 'desktop', act: async (p) => { await p.getByText('Onboard TrafficKnights').filter({ visible: true }).first().click(); await p.getByRole('button', { name: 'Change' }).click() } },
+  { name: 'team-everyone', path: '/team' },
+  { name: 'team-one', path: '/team?team=team-support' },
   { name: 'person', path: `/team/${brendon}` },
   { name: 'person-day', path: `/team/${brendon}?view=day` },
   { name: 'person-task', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: 'Find more SMS deals' }).first().click() },
