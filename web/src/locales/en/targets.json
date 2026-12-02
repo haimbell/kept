@@ -49,37 +49,5 @@
   "invalid": "Give a range between 0 and 150%, the first no higher than the second.",
   "footer": "The most specific level wins: person, then role, then team, then organisation. Kept doesn't store salaries; set the expectation directly for a role or a person.",
   "error": "Couldn't load the targets.",
-  "admin": {
-    "title": "Teams and people",
-    "hint": "Who is in which team, who manages it, and each person's job role (role ranges match it).",
-    "teams": "Teams",
-    "newTeam": "New team",
-    "teamName": "Team name",
-    "manager": "Manager",
-    "noManager": "No manager",
-    "members": "Members",
-    "editMembers": "Members…",
-    "rename": "Rename",
-    "delete": "Delete team",
-    "confirmDelete": "Delete {name}? Its ranges go too; people stay.",
-    "create": "Create team",
-    "people": "People",
-    "name": "Name",
-    "email": "Email",
-    "jobRole": "Job role",
-    "jobRolePlaceholder": "Account owner",
-    "access": "Access",
-    "accessLevel": {
-      "member": "Member",
-      "manager": "Manager",
-      "admin": "Admin"
-    },
-    "addPerson": "Add person",
-    "added": "{name} can sign in with this one-time password: {password}. Share it privately; it isn't shown again.",
-    "resetPassword": "Reset password",
-    "confirmReset": "Reset {name}'s password? Their current password stops working, and they set a new one when they next sign in.",
-    "reset": "{name} can sign in with this new one-time password: {password}. Share it privately; it isn't shown again.",
-    "saved": "Saved.",
-    "failed": "That didn't save. Check the fields and try again."
-  }
+  "peopleLink": "Teams, managers and job roles are in People and teams."
 }

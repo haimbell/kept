@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Kept.Api.Auth;
+using Kept.Api.Mcp;
 using Kept.Api.Platform;
 using Kept.Infrastructure.Identity;
 using Kept.Infrastructure.Persistence;
@@ -9,22 +10,24 @@ using Microsoft.EntityFrameworkCore;
 namespace Kept.Api.Teams;
 
 /// <summary>access: member, manager or admin (each includes the ones before it).</summary>
-public sealed record PersonDto(Guid Id, string Name, string Email, string? JobRole, string Access, IReadOnlyList<Guid> TeamIds);
+/// <param name="LastActiveAt">Null: they haven't signed in yet (an invite is out).</param>
+public sealed record PersonDto(Guid Id, string Name, string Email, string? JobRole, string Access, IReadOnlyList<Guid> TeamIds, DateTimeOffset? LastActiveAt);
 
 public sealed record CreatePersonRequest(string DisplayName, string Email, string? JobRole, string? Access);
 
 public sealed record UpdatePersonRequest(string? JobRole, string? Access);
 
-/// <summary>The new person and the one-time password to hand them (they can also sign in with SSO when it is set up).</summary>
-public sealed record CreatedPersonDto(PersonDto Person, string TemporaryPassword);
+/// <summary>The new person and their invite: emailed when SMTP is set up, and the link either way.</summary>
+public sealed record CreatedPersonDto(PersonDto Person, InviteDto Invite);
 
 /// <summary>A reset password: the new one-time password to hand the person, shown this once.</summary>
 public sealed record ResetPasswordDto(string TemporaryPassword);
 
 /// <summary>
-/// The org's people, for team and target pickers (managers and admins), plus minimal admin: add a person,
-/// set their job role (used by role targets) and their access level, and reset a lost password. New and reset people
-/// get a one-time password and must set their own on first sign-in. Never any salary: Kept doesn't store it.
+/// The org's people, for team and target pickers (managers and admins), plus minimal admin: invite a person, send
+/// their invite again, set their job role (used by role targets) and their access level, and reset a lost password.
+/// An invited person gets a sign-in link by email (see <see cref="Invites"/>); a reset gives a one-time password they
+/// replace on first sign-in. Never any salary: Kept doesn't store it.
 /// </summary>
 public sealed class PeopleModule : IEndpointModule
 {
@@ -40,7 +43,7 @@ public sealed class PeopleModule : IEndpointModule
             return me.IsManager ? Results.Ok(await LoadAsync(db, me.OrgId, null, ct)) : Results.Forbid();
         });
 
-        people.MapPost("/", async (CreatePersonRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
+        people.MapPost("/", async (CreatePersonRequest request, ClaimsPrincipal principal, HttpRequest http, UserManager<KeptUser> users, KeptDbContext db, Invites invites, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
             if (!me.IsAdmin)
@@ -80,17 +83,40 @@ public sealed class PeopleModule : IEndpointModule
                 Language = org.DefaultLanguage,
                 TimeZone = org.TimeZone,
                 JobRole = Clean(request.JobRole),
-                MustChangePassword = true,
             };
-            var password = OneTimePassword.New();
-            var created = await users.CreateAsync(user, password);
+            // No password: they choose one from the invite link (or use SSO).
+            var created = await users.CreateAsync(user);
             if (!created.Succeeded)
             {
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["email"] = [.. created.Errors.Select(e => e.Description)] });
             }
 
             await users.AddToRolesAsync(user, RolesFor(request.Access ?? "member"));
-            return Results.Created($"/api/people/{user.Id}", new CreatedPersonDto((await LoadAsync(db, me.OrgId, user.Id, ct)).Single(), password));
+            var invite = await invites.SendAsync(user, await NameAsync(db, me.Id, ct), OAuthModule.BaseUrl(http), ct);
+            return Results.Created($"/api/people/{user.Id}", new CreatedPersonDto((await LoadAsync(db, me.OrgId, user.Id, ct)).Single(), invite));
+        });
+
+        // A new invite for someone who hasn't signed in yet (lost, expired or never arrived); the last link stops working.
+        people.MapPost("/{id:guid}/invite", async (Guid id, ClaimsPrincipal principal, HttpRequest http, UserManager<KeptUser> users, KeptDbContext db, Invites invites, CancellationToken ct) =>
+        {
+            var me = await Actor.LoadAsync(principal, users, db);
+            if (!me.IsAdmin)
+            {
+                return Results.Forbid();
+            }
+
+            var user = await db.Users.SingleOrDefaultAsync(u => u.Id == id && u.OrgId == me.OrgId, ct);
+            if (user is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (user.LastActiveAt is not null)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "They have signed in already. Reset their password instead.");
+            }
+
+            return Results.Ok(await invites.SendAsync(user, await NameAsync(db, me.Id, ct), OAuthModule.BaseUrl(http), ct));
         });
 
         people.MapPut("/{id:guid}", async (Guid id, UpdatePersonRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
@@ -167,6 +193,9 @@ public sealed class PeopleModule : IEndpointModule
         });
     }
 
+    private static Task<string> NameAsync(KeptDbContext db, Guid id, CancellationToken ct) =>
+        db.Users.Where(u => u.Id == id).Select(u => u.DisplayName).SingleAsync(ct);
+
     private static string? Clean(string? jobRole) => string.IsNullOrWhiteSpace(jobRole) ? null : jobRole.Trim();
 
     private static Dictionary<string, string[]> Validate(string? jobRole, string? access)
@@ -197,7 +226,7 @@ public sealed class PeopleModule : IEndpointModule
         var people = await db.Users.AsNoTracking()
             .Where(u => u.OrgId == orgId && (only == null || u.Id == only))
             .OrderBy(u => u.DisplayName)
-            .Select(u => new { u.Id, u.DisplayName, u.Email, u.JobRole })
+            .Select(u => new { u.Id, u.DisplayName, u.Email, u.JobRole, u.LastActiveAt })
             .ToListAsync(ct);
         var ids = people.Select(p => p.Id).ToList();
         var roles = await db.UserRoles.Where(r => ids.Contains(r.UserId))
@@ -211,6 +240,6 @@ public sealed class PeopleModule : IEndpointModule
         }
 
         return [.. people.Select(p => new PersonDto(p.Id, p.DisplayName, p.Email ?? "", p.JobRole, Access(p.Id),
-            [.. teams.Where(t => t.UserId == p.Id).Select(t => t.TeamId)]))];
+            [.. teams.Where(t => t.UserId == p.Id).Select(t => t.TeamId)], p.LastActiveAt))];
     }
 }

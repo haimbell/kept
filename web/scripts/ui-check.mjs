@@ -35,6 +35,11 @@ const pages = [
   { name: 'push-gate', path: '/today?mockGate=off' },
   { name: 'push-gate-install', path: '/today?mockGate=off', only: 'desktop', act: (p) => p.getByText('How to install').click() },
   { name: 'profile-menu', path: '/today', act: (p) => p.getByRole('button', { name: 'Your account menu' }).click() },
+  { name: 'people', path: '/settings/people' },
+  { name: 'people-invited', path: '/settings/people', act: (p) => invitePerson(p, 'yael@halden.example') },
+  // An install without SMTP (the mock's no-smtp.example): the admin gets the link to pass on.
+  { name: 'people-no-email', path: '/settings/people', act: (p) => invitePerson(p, 'yael@no-smtp.example') },
+  { name: 'welcome', path: '/welcome?user=p-lior&token=mock-invite-token' },
   { name: 'connection-feed', path: '/settings/connector-apps/01a23295-aa8f-7801-8c6a-57af79e8ff01/feed' },
   { name: 'connection-feed-late', path: '/settings/connector-apps/01a23295-aa8f-7801-8c6a-57af79e8ff01/feed', act: (p) => p.locator('.fchip[data-filter="late"]').click() },
 ].filter((s) => !only || s.name.startsWith(only))
@@ -95,6 +100,13 @@ function fakePush({ endpoint, key }) {
   Object.defineProperty(navigator, 'serviceWorker', {
     value: { getRegistration: async () => registration, register: async () => registration, ready: Promise.resolve(registration), addEventListener() {}, removeEventListener() {} },
   })
+}
+
+/** Invites someone from People and teams. */
+async function invitePerson(page, email) {
+  await page.getByLabel('Name', { exact: true }).fill('Yael Mizrahi')
+  await page.getByLabel('Work email').fill(email)
+  await page.getByRole('button', { name: 'Send invite', exact: true }).click()
 }
 
 /** Waits until nothing is loading and the page height has stopped changing. */

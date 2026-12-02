@@ -9,10 +9,25 @@ Kept is an ASP.NET Core app, so every setting can be given as an environment var
 | Single sign-on | `Oidc__*` | `OIDC_*` | `oidc.*` |
 | Connector apps (optional overrides) | `Google__*`, `Slack__*`, `Atlassian__*`, `GitHub__*` | `GOOGLE_*`, `SLACK_*`, `ATLASSIAN_*`, `GITHUB_PUBLIC_URL` | `google.*`, `slack.*`, `atlassian.*` |
 | Web Push | `Push__*` | `PUSH_SUBJECT` | `push.subject` |
+| Email for invites (optional, SMTP) | `Email__*` | `EMAIL_*` | `email.*` |
 | Desktop app download links (default: the latest GitHub release; empty hides one) | `Desktop__MacDownload`, `Desktop__WindowsDownload` | env | `env` |
 | Logs | `Logging__Format`, `Serilog__*` | `KEPT_LOG_FORMAT`, `KEPT_LOG_LEVEL` | `logging.*` |
 
 See also [Single sign-on](sso.md), [Connectors](connectors/README.md), [Notifications](notifications.md) and [AI providers](ai-providers.md).
+
+## Email
+
+Kept emails each person an admin invites (Admin → People and teams) a single-use link to choose a password and sign in. The link works once, for 7 days; **Resend invite** replaces it. Nothing else is emailed. Without SMTP, nothing is sent and the admin gets the link to pass on themselves.
+
+| Setting | Env var | Compose (`.env`) | Helm |
+|---|---|---|---|
+| SMTP server | `Email__Host` | `EMAIL_HOST` | `email.host` |
+| Port (default 587) | `Email__Port` | `EMAIL_PORT` | `email.port` |
+| `StartTls` (default, port 587), `SslOnConnect` (port 465) or `None` (a relay on your own network) | `Email__Security` | `EMAIL_SECURITY` | `email.security` |
+| User and password (leave blank for a server that doesn't ask) | `Email__Username`, `Email__Password` | `EMAIL_USERNAME`, `EMAIL_PASSWORD` | `email.username`, `email.password` or `email.existingSecret` + `email.key` |
+| Sender address (required) and name (default `Kept`) | `Email__From`, `Email__FromName` | `EMAIL_FROM`, `EMAIL_FROM_NAME` | `email.from`, `email.fromName` |
+
+Any SMTP service works: Google Workspace (`smtp-relay.gmail.com`), Microsoft 365, Amazon SES, Postmark, SendGrid, Mailgun. Send from an address on your own domain so the email isn't marked as spam. The invite links point at the address the admin used to open Kept, so invite people from Kept's public address, not from `localhost`. The email is in the invited person's language and links to [Getting started](getting-started.md).
 
 ## Commands
 

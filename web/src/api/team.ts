@@ -28,6 +28,17 @@ export interface Person extends Named {
   jobRole: string | null
   access: Access
   teamIds: string[]
+  /** Null: they haven't signed in yet, so their invite is still out. */
+  lastActiveAt: string | null
+}
+
+/** An invite: emailed when the install can send email; the link always, to pass on another way. */
+export interface Invite {
+  emailed: boolean
+  /** Why it wasn't emailed: no SMTP on this install, or the mail server refused it. */
+  problem: 'not-configured' | 'failed' | null
+  link: string
+  expiresAt: string
 }
 
 export interface Range {
@@ -298,8 +309,11 @@ export const teamApi = {
   setMembers: (id: string, userIds: string[]) => request<Team>('PUT', `/api/teams/${id}/members`, { userIds }),
 
   people: () => request<Person[]>('GET', '/api/people'),
+  /** Adds them and sends their invite: an email with a sign-in link when this install can send email, the link either way. */
   addPerson: (body: { displayName: string; email: string; jobRole?: string | null; access: Access }) =>
-    request<{ person: Person; temporaryPassword: string }>('POST', '/api/people', body),
+    request<{ person: Person; invite: Invite }>('POST', '/api/people', body),
+  /** A new invite for someone who hasn't signed in yet; their last link stops working. */
+  invite: (id: string) => request<Invite>('POST', `/api/people/${id}/invite`),
   updatePerson: (id: string, body: { jobRole: string | null; access?: Access }) => request<Person>('PUT', `/api/people/${id}`, body),
   resetPassword: (id: string) => request<{ temporaryPassword: string }>('POST', `/api/people/${id}/reset-password`),
 

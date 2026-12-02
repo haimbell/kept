@@ -14,6 +14,8 @@ export const router = createRouter({ history: createWebHistory(), routes })
 let sentToSetup = false
 
 router.beforeEach(async (to) => {
+  // An invite link works signed out; signed in as someone, it still shows (they may be on a shared computer).
+  if (to.meta.public) return
   const stop = await requiredStop()
   // Signed out: sign in, then come back here.
   if (stop && to.name !== stop) return stop === 'login' && to.name !== 'today' ? { name: stop, query: { next: to.fullPath } } : { name: stop }

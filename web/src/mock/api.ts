@@ -2,6 +2,7 @@ import type { NotificationsInfo, PushDevice } from '../api/notifications'
 import { firefliesFeed } from './connectionFeed'
 import { BRENDON, me, MOCK_NOW } from './org'
 import * as person from './person'
+import * as org from './people'
 
 /** An action item from a meeting, waiting for the person's Accept with its time held (Fireflies). */
 const meetingItem = {
@@ -59,6 +60,19 @@ const routes: Route[] = [
   ['GET', /^\/api\/setup$/, () => ok({ needsSetup: false })],
   ['GET', /^\/api\/me$/, () => ok(me)],
   ['GET', /^\/api\/auth\/providers$/, () => ok({ oidc: null })],
+  ['GET', /^\/api\/auth\/invite$/, (_, q) => {
+    const info = org.inviteInfo(q.get('token'))
+    return info ? ok(info) : { status: 410, body: { type: 'invite-gone', title: 'This invite link was used or is out of date.' } }
+  }],
+  ['POST', /^\/api\/auth\/invite$/, () => ok(me)],
+  ['GET', /^\/api\/teams$/, () => ok(org.teams)],
+  ['GET', /^\/api\/people$/, () => ok(org.people)],
+  ['POST', /^\/api\/people$/, (_, __, body) => {
+    const input = body as { displayName: string; email: string; jobRole: string | null; access: 'member' | 'manager' | 'admin' }
+    const added = { id: 'p-new', name: input.displayName, email: input.email, jobRole: input.jobRole, access: input.access, teamIds: [], lastActiveAt: null }
+    return { status: 201, body: { person: added, invite: org.invite(added.id, added.email) } }
+  }],
+  ['POST', /^\/api\/people\/([^/]+)\/invite$/, (m) => ok(org.invite(m[1]!, org.people.find((p) => p.id === m[1])?.email ?? ''))],
   ['GET', /^\/api\/notifications$/, () => ok(notifications())],
   ['GET', /^\/api\/desktop\/downloads$/, () => ok({ mac: 'https://github.com/haimbell/kept/releases/latest/download/Kept-mac.dmg', windows: 'https://github.com/haimbell/kept/releases/latest/download/Kept-windows-setup.exe' })],
   ['GET', /^\/api\/day$/, (_, q) => ok(ownDay(q.get('date')))],

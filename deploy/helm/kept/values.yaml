@@ -94,6 +94,20 @@ atlassian:
 push:
   subject: ""
 
+# Email for invites (optional): Kept emails each invited person a sign-in link over SMTP. Without a host, the admin
+# gets the link to pass on. security: StartTls (port 587), SslOnConnect (port 465) or None.
+email:
+  host: ""
+  port: 587
+  security: StartTls
+  username: ""
+  # Or put it in a Secret: existingSecret + key.
+  password: ""
+  existingSecret: ""
+  key: email-password
+  from: ""
+  fromName: Kept
+
 # Logs go to stdout, the migrate init container's too. format: json (compact JSON, one event per line, for a log
 # shipper) or text (readable). level: Verbose, Debug, Information, Warning, Error or Fatal.
 logging:

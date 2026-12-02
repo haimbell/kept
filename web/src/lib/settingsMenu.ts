@@ -19,6 +19,7 @@ export const mySettings: SettingsEntry[] = [
 
 /** "Admin": the organisation's settings, for admins only. */
 export const adminSettings: SettingsEntry[] = [
+  { name: 'settings-people', label: 'settings.people' },
   { name: 'settings-policies', label: 'settings.policies' },
   { name: 'settings-clients', label: 'settings.clients' },
   { name: 'settings-connector-apps', label: 'settings.connectorApps' },

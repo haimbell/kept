@@ -1,10 +1,12 @@
 # Kept documentation
 
+**New to Kept?** Start with [Getting started](getting-started.md): your invite, notifications, your week and Today.
+
 ## Run it
 
 - [Deploy with Docker Compose](deploy/compose.md)
 - [Deploy on Kubernetes (Helm)](deploy/kubernetes.md)
-- [Configuration](configuration.md): environment, commands, background runner, logs
+- [Configuration](configuration.md): environment, invite email (SMTP), commands, background runner, logs
 - [Single sign-on](sso.md): any OpenID Connect provider
 
 ## Connect your tools
@@ -19,6 +21,7 @@
 
 ## Use it
 
+- [Getting started](getting-started.md): for everyone, in your first ten minutes
 - [Notifications, morning message and check-ins](notifications.md)
 - [Connect your chatbot (MCP)](chatbot-mcp.md)
 - [AI providers and spend](ai-providers.md)

@@ -26,6 +26,9 @@ public sealed class KeptApiFactory : WebApplicationFactory<Program>, IAsyncLifet
     /// <summary>Every AI call in tests goes here; nothing reaches a real provider.</summary>
     public FakeAiClient Ai { get; } = new();
 
+    /// <summary>Every email the app sends; nothing reaches a real server. Set up by default, as with SMTP configured.</summary>
+    public FakeEmailSender Email { get; } = new();
+
     /// <summary>Every event the app logs, as the configured sinks get it.</summary>
     public LogCapture Logs { get; } = new();
 
@@ -39,6 +42,7 @@ public sealed class KeptApiFactory : WebApplicationFactory<Program>, IAsyncLifet
         {
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<Kept.Api.Ai.IAiClient>(Ai);
+            services.AddSingleton<Kept.Api.Email.IEmailSender>(Email);
             services.AddSingleton<ILogEventSink>(Logs);
         });
     }
@@ -58,4 +62,27 @@ public sealed class TestClock : TimeProvider
     public void Set(DateTimeOffset now) => _now = now;
 
     public override DateTimeOffset GetUtcNow() => _now ?? base.GetUtcNow();
+}
+
+/// <summary>Keeps the emails the app sends. <see cref="Enabled"/> off plays an install without SMTP; <see cref="Fail"/> a server that refuses.</summary>
+public sealed class FakeEmailSender : Kept.Api.Email.IEmailSender
+{
+    public System.Collections.Concurrent.ConcurrentQueue<Kept.Api.Email.EmailMessage> Sent { get; } = new();
+
+    public bool Enabled { get; set; } = true;
+
+    public bool Fail { get; set; }
+
+    public Kept.Api.Email.EmailMessage To(string email) => Sent.Last(m => m.To == email);
+
+    public Task SendAsync(Kept.Api.Email.EmailMessage message, CancellationToken ct)
+    {
+        if (Fail)
+        {
+            throw new InvalidOperationException("The fake SMTP server refused it.");
+        }
+
+        Sent.Enqueue(message);
+        return Task.CompletedTask;
+    }
 }

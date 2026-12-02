@@ -7,18 +7,20 @@ using Kept.Infrastructure.Identity;
 
 namespace Kept.Api.Tests;
 
-/// <summary>One-time passwords: a person an admin adds (or resets) sets their own before using Kept.</summary>
+/// <summary>One-time passwords: a person whose password an admin resets sets their own before using Kept.</summary>
 public sealed class PasswordTests(KeptApiFactory factory) : IClassFixture<KeptApiFactory>
 {
     private const string NewPassword = "my-own-long-password";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    /// <summary>Adds someone (invited, no password yet) and resets their password to a one-time one.</summary>
     private async Task<(Guid Id, string Password)> AddPersonAsync(HttpClient admin, string email)
     {
         var created = await admin.PostAsJsonAsync("/api/people", new { displayName = email, email, access = "member" }, Ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var body = await created.Content.ReadFromJsonAsync<JsonElement>(Ct);
-        return (body.GetProperty("person").GetProperty("id").GetGuid(), body.GetProperty("temporaryPassword").GetString()!);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("person").GetProperty("id").GetGuid();
+        var reset = await admin.PostAsync($"/api/people/{id}/reset-password", null, Ct);
+        return (id, (await reset.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("temporaryPassword").GetString()!);
     }
 
     private async Task<HttpClient> SignInAsync(string email, string password)
@@ -32,7 +34,7 @@ public sealed class PasswordTests(KeptApiFactory factory) : IClassFixture<KeptAp
         (await client.GetFromJsonAsync<JsonElement>("/api/me", Ct)).GetProperty("mustChangePassword").GetBoolean();
 
     [Fact]
-    public async Task A_new_person_is_held_until_they_set_their_own_password()
+    public async Task A_person_with_a_one_time_password_is_held_until_they_set_their_own()
     {
         var dana = await factory.ManagerAsync();
         Assert.False(await MustChangeAsync(dana));
