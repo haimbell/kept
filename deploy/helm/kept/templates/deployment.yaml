@@ -124,6 +124,25 @@ spec:
             {{- with .Values.push.subject }}
             - { name: Push__Subject, value: {{ . | quote }} }
             {{- end }}
+            {{- with .Values.email }}
+            {{- if .host }}
+            - { name: Email__Host, value: {{ .host | quote }} }
+            - { name: Email__Port, value: {{ .port | quote }} }
+            - { name: Email__Security, value: {{ .security | quote }} }
+            - { name: Email__From, value: {{ .from | quote }} }
+            - { name: Email__FromName, value: {{ .fromName | quote }} }
+            {{- with .username }}
+            - { name: Email__Username, value: {{ . | quote }} }
+            {{- end }}
+            {{- if or .existingSecret .password }}
+            - name: Email__Password
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret | default (printf "%s-db" (include "kept.fullname" $)) }}
+                  key: {{ ternary .key "email-password" (not (empty .existingSecret)) }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
             {{- with .Values.env }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

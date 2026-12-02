@@ -274,7 +274,7 @@ public sealed class ManagerTests(KeptApiFactory factory) : IClassFixture<KeptApi
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var sam = await created.Content.ReadFromJsonAsync<JsonElement>(Ct);
         var samId = sam.GetProperty("person").GetProperty("id").GetGuid();
-        Assert.True((await factory.CreateClient().PostAsJsonAsync("/api/auth/login", new { email = "sam.admin@example.com", password = sam.GetProperty("temporaryPassword").GetString() }, Ct)).IsSuccessStatusCode);
+        Assert.True(sam.GetProperty("invite").GetProperty("emailed").GetBoolean());
 
         var team = await CreateTeamAsync(dana, "Sales admin", samId, samId);
         var people = await dana.GetFromJsonAsync<JsonElement>("/api/people", Ct);

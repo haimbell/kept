@@ -4,6 +4,8 @@ declare module 'vue-router' {
   interface RouteMeta {
     /** Setup and login: no app shell. */
     bare?: boolean
+    /** Open signed out too (an invite link): the router doesn't send it to sign-in. */
+    public?: boolean
     /** Who may open it; others go to Today. */
     role?: 'manager' | 'admin'
     /** Which settings group it belongs to: My settings or Admin (the tab row SettingsLayout shows). */
@@ -46,6 +48,7 @@ export const routes: RouteRecordRaw[] = [
       { path: 'notifications', name: 'settings-notifications', component: () => import('./views/settings/NotificationsView.vue'), meta: { group: 'mine' } },
       { path: 'language', name: 'settings-language', component: () => import('./views/settings/LanguageView.vue'), meta: { group: 'mine' } },
       // Admin.
+      { path: 'people', name: 'settings-people', component: () => import('./views/settings/PeopleView.vue'), meta: { role: 'admin', group: 'admin' } },
       { path: 'policies', name: 'settings-policies', component: () => import('./views/settings/PoliciesView.vue'), meta: { role: 'admin', group: 'admin' } },
       { path: 'clients', name: 'settings-clients', component: () => import('./views/settings/ClientsView.vue'), meta: { role: 'admin', group: 'admin' } },
       { path: 'connector-apps/:id/feed', name: 'settings-connection-feed', component: () => import('./views/settings/ConnectionFeedView.vue'), meta: { role: 'admin', group: 'admin' } },
@@ -59,6 +62,8 @@ export const routes: RouteRecordRaw[] = [
   { path: '/setup', name: 'setup', component: () => import('./views/SetupView.vue'), meta: { bare: true } },
   // The wizard after the account: week, connect, ai (admins), chatbot, start. Reachable after finishing too.
   { path: '/setup/:step', name: 'setup-step', component: () => import('./views/SetupWizardView.vue'), props: true, meta: { bare: true } },
+  // An invite link: choose a password (or use SSO) and go into setup.
+  { path: '/welcome', name: 'welcome', component: () => import('./views/WelcomeView.vue'), meta: { bare: true, public: true } },
   { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { bare: true } },
   // Set a new password: first, after signing in with a one-time one, or any time from the profile menu.
   { path: '/password', name: 'password', component: () => import('./views/PasswordView.vue'), meta: { bare: true } },

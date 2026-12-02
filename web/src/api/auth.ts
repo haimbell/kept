@@ -23,11 +23,23 @@ export interface CurrentUser {
   mustChangePassword: boolean
 }
 
+export interface InviteInfo {
+  name: string
+  email: string
+  org: string
+  /** The single sign-on button's name when SSO is set up: they can use it instead of a password. */
+  sso: string | null
+}
+
 export const authApi = {
   login: (email: string, password: string) => request<CurrentUser>('POST', '/api/auth/login', { email, password }),
   logout: () => request<void>('POST', '/api/auth/logout'),
   me: () => request<CurrentUser>('GET', '/api/me'),
   changePassword: (currentPassword: string, newPassword: string) => request<CurrentUser>('POST', '/api/auth/password', { currentPassword, newPassword }),
+  /** The welcome page behind an invite link: who is joining what. 410 when the link was used or is out of date. */
+  invite: (user: string, token: string) => request<InviteInfo>('GET', `/api/auth/invite?user=${encodeURIComponent(user)}&token=${encodeURIComponent(token)}`),
+  /** Chooses their password from the invite link and signs them in. */
+  acceptInvite: (userId: string, token: string, password: string) => request<CurrentUser>('POST', '/api/auth/invite', { userId, token, password }),
   providers: () => request<{ oidc: { name: string } | null }>('GET', '/api/auth/providers'),
 }
 

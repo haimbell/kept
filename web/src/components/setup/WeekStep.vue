@@ -14,7 +14,7 @@ import { currentUser } from '../../session'
  * Wizard step "Your team & week" (design: Setup, "Your week"). Admins first pick what their own team does: a colourful
  * card per team template, which fills in the recurring work and shows the healthy load range and constants to
  * keep. In an organisation the pick becomes a real team the admin manages, named in a small field (the template's
- * team name to start); other teams get their own template later, in Settings → Teams and targets. Solo, the pick
+ * team name to start); other teams get their own template later, in Capacity targets; its people are invited in People and teams. Solo, the pick
  * sets the organisation's range. Then the person's own working days (each person sets theirs), hours, time zone,
  * language and main recurring work.
  */
@@ -23,7 +23,7 @@ const { t, locale } = useI18n()
 const solo = computed(() => currentUser.value?.org.mode === 'solo')
 const week = useSetupWeek({ admin: props.admin, solo: solo.value })
 const { form, teams, team, kept, addPolicies, teamName, errors } = week
-const where = computed(() => t('setup.wizard.week.where', { settings: t('nav.admin'), tab: t('settings.targets') }))
+const where = computed(() => t('setup.wizard.week.where', { settings: t('nav.admin'), tab: t('settings.people') }))
 
 onMounted(() => week.load(props.template))
 watch(() => form.language, (value, old) => {

@@ -62,6 +62,14 @@ services:
       GitHub__PublicUrl: ${GITHUB_PUBLIC_URL:-}
       # Web Push contact for push services (optional, "mailto:ops@example.com"); push itself needs HTTPS, see .env.example.
       Push__Subject: ${PUSH_SUBJECT:-}
+      # SMTP for invite emails (optional); without it the admin gets each invite link to pass on. See .env.example.
+      Email__Host: ${EMAIL_HOST:-}
+      Email__Port: ${EMAIL_PORT:-587}
+      Email__Security: ${EMAIL_SECURITY:-StartTls}
+      Email__Username: ${EMAIL_USERNAME:-}
+      Email__Password: ${EMAIL_PASSWORD:-}
+      Email__From: ${EMAIL_FROM:-}
+      Email__FromName: ${EMAIL_FROM_NAME:-Kept}
       # Set true when a TLS-terminating reverse proxy sits in front (redirect URIs then use https).
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: ${KEPT_BEHIND_PROXY:-false}
     ports:

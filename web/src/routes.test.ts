@@ -30,7 +30,7 @@ describe('routes', () => {
     expect(await land('/settings')).toMatchObject({ name: 'settings-hours', path: '/settings/hours' })
     expect(await land('/settings/language')).toMatchObject({ name: 'settings-language', meta: { group: 'mine' } })
     expect(await land('/settings/notifications')).toMatchObject({ name: 'settings-notifications', meta: { group: 'mine' } })
-    for (const path of ['/settings/policies', '/settings/clients', '/settings/connector-apps', '/settings/ai-spend', '/settings/targets']) {
+    for (const path of ['/settings/people', '/settings/policies', '/settings/clients', '/settings/connector-apps', '/settings/ai-spend', '/settings/targets']) {
       expect((await land(path)).meta).toMatchObject({ role: 'admin', group: 'admin' })
     }
   })

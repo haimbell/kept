@@ -42,7 +42,7 @@
       "teamName": "Team name",
       "teamSolo": "What kind of work do you do?",
       "teamLeadSolo": "Pick the closest one. Kept suggests typical recurring work to tick, a healthy load range and common constants; keep what fits.",
-      "teamLater": "Your team appears in {where}, where you can add its people. Other teams can do different work: add them there too, each with its own template and range.",
+      "teamLater": "Your team appears in {where}, where you invite its people. Other teams can do different work: create them there too, then give each its own template and range in Capacity targets.",
       "where": "{settings} → {tab}",
       "teamNone": "None of these",
       "target": "Healthy load: {min}–{max}% of working hours",

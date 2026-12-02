@@ -5,7 +5,6 @@ import { ApiError } from '../../api/http'
 import { teamApi, type TargetScope, type Targets } from '../../api/team'
 import { isAdmin } from '../../api/auth'
 import { templatesApi, type ApplyTeamTemplate, type TeamTemplate } from '../../api/templates'
-import TeamAdmin from '../../components/team/TeamAdmin.vue'
 import TeamTemplates from '../../components/templates/TeamTemplates.vue'
 import { rangeBar } from '../../lib/load'
 import { currentUser } from '../../session'
@@ -283,9 +282,7 @@ const people = computed(() => data.value?.inheriting.map((p) => ({ id: p.userId,
     <p v-if="applied" class="banner" :class="{ bad: applied.bad }" role="status">{{ applied.text }}</p>
     <TeamTemplates v-if="data && teamTemplates.length" :templates="teamTemplates" :teams="data.teams" :can-org="isAdmin(currentUser)" :busy="applying" @apply="applyTemplate" />
 
-    <div class="s">{{ t('targets.footer') }}</div>
-
-    <TeamAdmin @changed="load" />
+    <div class="s">{{ t('targets.footer') }} <RouterLink :to="{ name: 'settings-people' }">{{ t('targets.peopleLink') }}</RouterLink></div>
   </div>
 </template>
 

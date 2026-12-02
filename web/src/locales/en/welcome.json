@@ -1,0 +1,18 @@
+{
+  "title": "Welcome to Kept",
+  "lead": "{org} uses Kept to plan each day from calendars, email and work tools. Choose a password to finish setting up your account.",
+  "email": "Email",
+  "password": "Password",
+  "passwordHint": "At least 10 characters. A few words together work well.",
+  "confirm": "Password again",
+  "submit": "Set password and continue",
+  "sso": "Continue with {name}",
+  "or": "or choose a password",
+  "tooShort": "Use at least 10 characters.",
+  "mismatch": "The two passwords don't match.",
+  "rejected": "That password won't do. Try a longer one.",
+  "gone": "This invite link was used already or is out of date.",
+  "goneHint": "Ask whoever invited you to send a new one from People and teams. If you set a password already, sign in.",
+  "signIn": "Sign in",
+  "guide": "New to Kept? Read what to do in your first ten minutes."
+}
