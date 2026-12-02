@@ -26,15 +26,16 @@ public sealed class MissionsModule : IEndpointModule
 {
     public void Map(IEndpointRouteBuilder app)
     {
-        var missions = app.MapGroup("/api/teams/{teamId:guid}/missions/{taskId:guid}").RequireAuthorization();
+        var missions = app.MapGroup("/api/teams/{scope}/missions/{taskId:guid}").RequireAuthorization();
 
-        missions.MapGet("/suggest", async (Guid teamId, Guid taskId, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db,
+        missions.MapGet("/suggest", async (string scope, Guid taskId, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db,
             PlanningService planning, TeamLoadService loads, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
-            if (!me.IsManager || !await me.CanManageTeamAsync(db, teamId, ct))
+            var (found, error) = await me.TeamScopeAsync(db, scope, ct);
+            if (found is null)
             {
-                return Results.Forbid();
+                return error!;
             }
 
             var task = await db.WorkItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == taskId && i.OwnerId == null && i.Status == WorkStatus.Open, ct);
@@ -43,7 +44,7 @@ public sealed class MissionsModule : IEndpointModule
                 return Results.NotFound();
             }
 
-            var eligible = await EligibleAsync(db, teamId, task, ct);
+            var eligible = await EligibleAsync(db, found.People, task, ct);
             var people = eligible.Count == 0 ? [] : await loads.LoadAsync(eligible, me.Today(clock), await db.FirstDayAsync(me.Id, ct), 1, ct);
             var candidates = new List<CandidateDto>();
             foreach (var p in people)
@@ -57,13 +58,14 @@ public sealed class MissionsModule : IEndpointModule
             return Results.Ok(new SuggestionDto(taskId, ordered.FirstOrDefault(c => c.Fits)?.UserId, ordered));
         });
 
-        missions.MapPost("/assign", async (Guid teamId, Guid taskId, AssignRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users,
+        missions.MapPost("/assign", async (string scope, Guid taskId, AssignRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users,
             KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
-            if (!me.IsManager || !await me.CanManageTeamAsync(db, teamId, ct))
+            var (found, error) = await me.TeamScopeAsync(db, scope, ct);
+            if (found is null)
             {
-                return Results.Forbid();
+                return error!;
             }
 
             var task = await db.WorkItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == taskId, ct);
@@ -72,7 +74,7 @@ public sealed class MissionsModule : IEndpointModule
                 return Results.NotFound();
             }
 
-            if (!(await EligibleAsync(db, teamId, task, ct)).Contains(request.UserId))
+            if (!(await EligibleAsync(db, found.People, task, ct)).Contains(request.UserId))
             {
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["userId"] = ["Pick an eligible member of this team."] });
             }
@@ -103,10 +105,9 @@ public sealed class MissionsModule : IEndpointModule
         });
     }
 
-    /// <summary>Team members, narrowed by the policy that created the mission when it names people or a role.</summary>
-    private static async Task<List<Guid>> EligibleAsync(KeptDbContext db, Guid teamId, WorkItem task, CancellationToken ct)
+    /// <summary>The screen's people (a team, or everyone), narrowed by the policy that created the mission when it names people or a role.</summary>
+    private static async Task<List<Guid>> EligibleAsync(KeptDbContext db, List<Guid> members, WorkItem task, CancellationToken ct)
     {
-        var members = await db.TeamMembers.Where(m => m.TeamId == teamId).Select(m => m.UserId).ToListAsync(ct);
         var policy = task.TriggerEventId is { } trigger
             ? await db.TriggerEvents.Where(t => t.Id == trigger && t.PolicyId != null)
                 .Join(db.ResponsePolicies, t => t.PolicyId, p => p.Id, (t, p) => p).AsNoTracking().FirstOrDefaultAsync(ct)

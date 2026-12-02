@@ -2,6 +2,7 @@ import type { NotificationsInfo, PushDevice } from '../api/notifications'
 import { firefliesFeed } from './connectionFeed'
 import { BRENDON, me, MOCK_NOW } from './org'
 import { panel } from './panel'
+import { teamLoad, teamWaiting } from './teamLoad'
 import * as person from './person'
 import * as org from './people'
 
@@ -67,6 +68,8 @@ const routes: Route[] = [
   }],
   ['POST', /^\/api\/auth\/invite$/, () => ok(me)],
   ['GET', /^\/api\/teams$/, () => ok(org.teams)],
+  ['GET', /^\/api\/teams\/([^/]+)\/load$/, (m) => { const l = teamLoad(m[1]!); return l ? ok(l) : { status: 404 } }],
+  ['GET', /^\/api\/teams\/([^/]+)\/waiting$/, () => ok(teamWaiting)],
   ['GET', /^\/api\/people$/, () => ok(org.people)],
   ['POST', /^\/api\/people$/, (_, __, body) => {
     const input = body as { displayName: string; email: string; jobRole: string | null; access: 'member' | 'manager' | 'admin' }

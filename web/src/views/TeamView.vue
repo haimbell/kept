@@ -29,7 +29,9 @@ const adding = ref(false)
 /** Bumped on every load, so the waiting-for-a-reply section reloads with the table (after assigning work, too). */
 const refreshed = ref(0)
 
-const teamId = computed(() => (route.query.team as string | undefined) ?? teams.value?.[0]?.id)
+// Everyone (team "all") is there for an admin and for anyone with more than one team, and opens first for them.
+const everyone = computed(() => isAdmin(currentUser.value) || (teams.value?.length ?? 0) > 1)
+const teamId = computed(() => (route.query.team as string | undefined) ?? (everyone.value ? 'all' : teams.value?.[0]?.id))
 const start = computed(() => route.query.start as string | undefined)
 const zone = computed(() => currentUser.value?.timeZone ?? 'UTC')
 
@@ -156,19 +158,20 @@ const people = computed(() => data.value?.members.map((m) => ({ id: m.userId, na
 </script>
 
 <template>
-  <div v-if="teams && teams.length === 0" class="card empty">{{ isAdmin(currentUser) ? t('team.noTeamsAdmin') : t('team.noTeams') }}</div>
+  <div v-if="teams && teams.length === 0 && !everyone" class="card empty">{{ isAdmin(currentUser) ? t('team.noTeamsAdmin') : t('team.noTeams') }}</div>
   <template v-else>
     <div class="top">
-      <h1 class="h1">{{ t('team.heading', { team: data?.team.name ?? '' }) }}</h1>
+      <h1 class="h1">{{ t('team.heading', { team: data ? data.team?.name ?? t('team.everyone') : '' }) }}</h1>
       <span class="muted">{{ weekLine }}</span>
       <div class="seg" role="group">
         <button type="button" :aria-label="t('team.prevWeek')" @click="data && go({ start: addDays(data.weekStart, -7) })"><span class="arr">‹</span></button>
         <button type="button" @click="go({ start: undefined })">{{ t('team.thisWeek') }}</button>
         <button type="button" :aria-label="t('team.nextWeek')" @click="data && go({ start: addDays(data.weekStart, 7) })"><span class="arr">›</span></button>
       </div>
-      <label v-if="teams && teams.length > 1" class="pick">
+      <label v-if="everyone && teams" class="pick">
         <span class="sr-only">{{ t('team.pickTeam') }}</span>
         <select :value="teamId" @change="go({ team: ($event.target as HTMLSelectElement).value })">
+          <option value="all">{{ t('team.everyone') }}</option>
           <option v-for="x in teams" :key="x.id" :value="x.id">{{ x.name }}</option>
         </select>
       </label>
@@ -205,7 +208,7 @@ const people = computed(() => data.value?.members.map((m) => ({ id: m.userId, na
       <p v-if="unreachable.length" class="banner warn" role="note">{{ t('team.push.unreachable', { names: names(unreachable) }) }}</p>
 
       <section class="card tablecard" :aria-label="t('team.table.label')">
-        <p v-if="data.members.length === 0" class="empty">{{ t('team.noMembers') }}</p>
+        <p v-if="data.members.length === 0" class="empty">{{ data.team ? t('team.noMembers') : t('team.noOne') }}</p>
         <table v-else class="tbl">
           <thead>
             <tr>
@@ -226,6 +229,7 @@ const people = computed(() => data.value?.members.map((m) => ({ id: m.userId, na
               <td>
                 <RouterLink class="pn" :to="{ name: 'person', params: { userId: m.userId }, query: start ? { start } : {} }">{{ m.name }}</RouterLink>
                 <div class="s">{{ [m.jobRole, m.partTime ? t('team.partTime') : null].filter(Boolean).join(' · ') }}</div>
+                <div v-if="m.teams" class="s teams">{{ m.teams.length ? m.teams.join(', ') : t('team.noTeam') }}</div>
               </td>
               <td v-for="d in data.days" :key="d">
                 <div v-if="!dayOf(m, d) || dayOf(m, d)!.off" class="vb off" role="img" :aria-label="t('team.dayOff', { day: dayLabel(d, 'long') })"></div>

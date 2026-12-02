@@ -87,6 +87,8 @@ export interface MemberLoad {
   silentSlips: number
   connected: Connected
   push: PushReach
+  /** Everyone only: the teams they're on, of the ones you manage (empty: on no team). */
+  teams?: string[] | null
 }
 
 export interface Moved {
@@ -117,7 +119,8 @@ export interface ClientEmails {
 }
 
 export interface TeamLoad {
-  team: Named
+  /** Null for Everyone (team "all"). */
+  team: Named | null
   teams: Named[]
   weekStart: string
   days: string[]
@@ -317,6 +320,7 @@ export const teamApi = {
   updatePerson: (id: string, body: { jobRole: string | null; access?: Access }) => request<Person>('PUT', `/api/people/${id}`, body),
   resetPassword: (id: string) => request<{ temporaryPassword: string }>('POST', `/api/people/${id}/reset-password`),
 
+  /** teamId is a team's id, or "all" for everyone you manage. */
   load: (teamId: string, start?: string) => request<TeamLoad>('GET', `/api/teams/${teamId}/load${query({ start })}`),
   suggest: (teamId: string, taskId: string) => request<Suggestion>('GET', `/api/teams/${teamId}/missions/${taskId}/suggest`),
   assign: (teamId: string, taskId: string, userId: string) => request<void>('POST', `/api/teams/${teamId}/missions/${taskId}/assign`, { userId }),

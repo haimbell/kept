@@ -75,6 +75,53 @@ public sealed class ManagerTests(KeptApiFactory factory) : IClassFixture<KeptApi
     }
 
     [Fact]
+    public async Task Everyone_is_all_your_teams_at_once_and_for_an_admin_people_on_no_team_too()
+    {
+        factory.Clock.Set(NineLocal);
+        var dana = await factory.ManagerAsync();
+        var oren = await ManagerOnlyAsync("oren.everyone@example.com");
+        var maya = await factory.MemberAsync("maya.everyone@example.com");
+        var lea = await factory.MemberAsync("lea.everyone@example.com");
+        var sam = await factory.MemberAsync("sam.noteam@example.com");
+        await CreateTeamAsync(dana, "Sales everyone", null, maya.Id, lea.Id);
+        await CreateTeamAsync(dana, "Partners everyone", oren.Id, lea.Id);
+        var member = await factory.MemberAsync("member.everyone@example.com");
+
+        static Dictionary<Guid, string[]> Rows(JsonElement load) => load.GetProperty("members").EnumerateArray()
+            .ToDictionary(m => m.GetProperty("userId").GetGuid(), m => m.GetProperty("teams").EnumerateArray().Select(t => t.GetString()!).ToArray());
+
+        // A manager: everyone on their teams, once, with only the teams they manage.
+        var orens = await oren.Client.GetFromJsonAsync<JsonElement>("/api/teams/all/load?start=2026-12-03", Ct);
+        Assert.Equal(JsonValueKind.Null, orens.GetProperty("team").ValueKind);
+        var rows = Rows(orens);
+        Assert.Equal([lea.Id], rows.Keys);
+        Assert.Equal(["Partners everyone"], rows[lea.Id]);
+
+        // An admin: the whole org, people on no team included, but not themselves (their plan is on Today).
+        rows = Rows(await dana.GetFromJsonAsync<JsonElement>("/api/teams/all/load?start=2026-12-03", Ct));
+        Assert.Equal(["Partners everyone", "Sales everyone"], rows[lea.Id]);
+        Assert.Equal(["Sales everyone"], rows[maya.Id]);
+        Assert.Empty(rows[sam.Id]);
+        Assert.Contains(oren.Id, rows.Keys);
+        var danaId = (await dana.GetFromJsonAsync<JsonElement>("/api/me", Ct)).GetProperty("id").GetGuid();
+        Assert.DoesNotContain(danaId, rows.Keys);
+
+        // A mission's suggestion and the waiting replies cover the same people.
+        var mission = await (await dana.PostAsJsonAsync("/api/tasks", new { title = "Signup · Everyone Labs", unassigned = true, effortSeconds = 1800 }, Ct))
+            .Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var suggestion = await dana.GetFromJsonAsync<JsonElement>($"/api/teams/all/missions/{mission.GetProperty("id").GetGuid()}/suggest", Ct);
+        Assert.Contains(suggestion.GetProperty("candidates").EnumerateArray(), c => c.GetProperty("userId").GetGuid() == sam.Id);
+        Assert.Equal(HttpStatusCode.OK, (await oren.Client.GetAsync("/api/teams/all/waiting", Ct)).StatusCode);
+
+        foreach (var path in new[] { "/api/teams/all/load", "/api/teams/all/waiting" })
+        {
+            Assert.True(HttpStatusCode.Forbidden == (await member.Client.GetAsync(path, Ct)).StatusCode, path);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await dana.GetAsync("/api/teams/nope/load", Ct)).StatusCode);
+    }
+
+    [Fact]
     public async Task A_manager_sees_their_own_team_and_never_another()
     {
         factory.Clock.Set(NineLocal);

@@ -23,29 +23,24 @@ public sealed record CantByThenDto(Guid TaskId, string Title, Guid UserId, strin
 public sealed record TeamWaitingDto(IReadOnlyList<WaitingPersonDto> People, IReadOnlyList<CantByThenDto> CantByThen, IReadOnlyList<ReminderLevelDto> Levels);
 
 /// <summary>
-/// GET /api/teams/{id}/waiting: for the team's manager (or an admin), what is waiting for each member's reply, since
+/// GET /api/teams/{id or all}/waiting: for the team's manager (or an admin), what is waiting for each member's reply, since
 /// when, how many reminders went out and whether they have seen it; and the "can't by then" replies of the last week
 /// with their reasons. The members don't see any of this about themselves.
 /// </summary>
 public sealed class TeamWaitingModule : IEndpointModule
 {
     public void Map(IEndpointRouteBuilder app) =>
-        app.MapGet("/api/teams/{id:guid}/waiting", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
+        app.MapGet("/api/teams/{scope}/waiting", async (string scope, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
-            if (!me.IsManager)
+            var (found, error) = await me.TeamScopeAsync(db, scope, ct);
+            if (found is null)
             {
-                return Results.Forbid();
-            }
-
-            var team = await me.ManagedTeams(db).AsNoTracking().Include(t => t.Members).SingleOrDefaultAsync(t => t.Id == id, ct);
-            if (team is null)
-            {
-                return await db.Teams.AnyAsync(t => t.Id == id, ct) ? Results.Forbid() : Results.NotFound();
+                return error!;
             }
 
             var now = clock.GetUtcNow();
-            var memberIds = team.Members.Select(m => m.UserId).Where(u => u != me.Id).ToList();
+            var memberIds = found.People.Where(u => u != me.Id).ToList();
             var names = await db.Users.AsNoTracking().Where(u => memberIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
             var levels = await ReminderLevelsModule.ListAsync(db, ct);
             var defaultLevel = levels.First(l => l.IsDefault).Id;
