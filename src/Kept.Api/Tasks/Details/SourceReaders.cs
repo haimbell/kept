@@ -224,6 +224,11 @@ public sealed class TwentyDetails(ITwentyClient twenty) : ISourceDetails
             return await TaskAsync(source, settings, source.ExternalId[TwentyTasks.IdPrefix.Length..], ct);
         }
 
+        if (source.ExternalId.StartsWith(TwentyTickets.IdPrefix, StringComparison.Ordinal) || source.ExternalId.StartsWith(TwentyTickets.AssignPrefix, StringComparison.Ordinal))
+        {
+            return await TicketAsync(source, settings, TwentyTickets.RecordId(source.ExternalId), ct);
+        }
+
         var record = await twenty.GetAsync(settings, "companies", source.ExternalId, ct);
         if (record is not { } r)
         {
@@ -268,6 +273,27 @@ public sealed class TwentyDetails(ITwentyClient twenty) : ISourceDetails
             Str(task, "createdAt") is { } c && DateTimeOffset.TryParse(c, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : source.At,
             string.IsNullOrWhiteSpace(body) ? source.Snippet : IntakeRules.Clip(body.Trim(), SourceDetailsLimits.MaxText),
             settings.RecordUrl("task", id), source.Channel, Fields: fields);
+    }
+
+    /// <summary>A support ticket, read live: where it stands, why it was triaged so, and the conversation.</summary>
+    private async Task<SourceContentDto?> TicketAsync(SourceRef source, TwentySettings settings, string id, CancellationToken ct)
+    {
+        if (await twenty.GetAsync(settings, TwentyTickets.ObjectName, id, ct) is not { } ticket)
+        {
+            return null;
+        }
+
+        var fields = new List<SourceFieldDto>();
+        foreach (var (label, value) in new[] { ("triage", Str(ticket, "triage")), ("waitingOn", Str(ticket, "waitingOn")), ("why", Str(ticket, "triageReason")) })
+        {
+            if (!string.IsNullOrWhiteSpace(value)) fields.Add(new SourceFieldDto(label, value.Trim()));
+        }
+
+        var text = Path(ticket, "conversation", "markdown") ?? Str(ticket, "lastMessage");
+        var state = Str(ticket, "status") switch { "SOLVED" or "CLOSED" => "complete", { } s => s.ToLowerInvariant(), _ => null };
+        return new SourceContentDto(source.Provider, "ticket", "live", Str(ticket, "name") ?? source.Title, state, source.From, source.At,
+            string.IsNullOrWhiteSpace(text) ? source.Snippet : IntakeRules.Clip(text.Trim(), SourceDetailsLimits.MaxText),
+            Path(ticket, "zendeskUrl", "primaryLinkUrl") ?? settings.RecordUrl(TwentyTickets.ObjectNameSingular, id), source.Channel, Fields: fields);
     }
 
     private static string? Str(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
