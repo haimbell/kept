@@ -197,7 +197,8 @@
     "connector": "From {source}",
     "routine": "From a routine",
     "due": "due {when}",
-    "noDue": "no due date"
+    "noDue": "no due date",
+    "addedBy": "{name} added it"
   },
   "priority": {
     "high": "High",
@@ -211,7 +212,8 @@
     "notPlanned": "Not in the plan yet",
     "more": "+{count} more",
     "change": "Change",
-    "close": "Close"
+    "close": "Close",
+    "changePriority": "Change priority"
   },
   "about": {
     "empty": "Nothing was saved about what this is.",
@@ -223,6 +225,7 @@
     "label": "What this task is about",
     "placeholder": "What is it about, who is it for, what does done look like?",
     "save": "Save",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "emptyOf": "{name} hasn't saved what this is about."
   }
 }

@@ -8,7 +8,7 @@ import type { Block } from '../api/plan'
 import { remindersApi, type PersonReminderLevel, type ReminderLevel } from '../api/reminders'
 import { levelName, levelSummary } from '../lib/reminders'
 import PersonPlan from '../components/team/PersonPlan.vue'
-import PersonTaskCard from '../components/team/PersonTaskCard.vue'
+import TaskPanel from '../components/member/TaskPanel.vue'
 import TaskGroupList from '../components/TaskGroupList.vue'
 import AssignWork from '../components/team/AssignWork.vue'
 import PriorityEditor from '../components/team/PriorityEditor.vue'
@@ -131,6 +131,28 @@ function onGroup(blocks: Block[], key: string) {
   groupList.value = blocks
   selKey.value = key
 }
+// One task's card: a block on the calendar (or in a group), or a task found by search. Its manager's view of TaskPanel.
+const taskRef = ref<InstanceType<typeof TaskPanel> | null>(null)
+const openTaskId = computed(() => pickedBlock.value?.task?.id ?? picked.value?.taskId ?? null)
+const taskChips = computed(() => {
+  const b = pickedBlock.value
+  const id = openTaskId.value
+  if (!id || !week.value) return []
+  return [
+    planFromYou.value.includes(id) && { key: 'you', cls: 'mine', text: t('person.week.legendFromYou') },
+    b?.task?.waiting && { key: 'wait', cls: 'waiting', text: t('person.plan.waitingFor', { name: week.value.person.name }) },
+    planPastWindow.value.includes(id) && { key: 'past', cls: 'warn', text: t('week.pastWindow') },
+  ].filter((c): c is { key: string; cls: string; text: string } => !!c)
+})
+function pickInGroup(block: Block) {
+  // Its row again folds the card back into the list.
+  pickedBlock.value = pickedBlock.value?.task?.id === block.task?.id ? null : block
+  picked.value = null
+}
+async function prioritySaved() {
+  await reloadAll()
+  taskRef.value?.reload()
+}
 async function reloadAll() {
   await Promise.all([load(), planRef.value?.reload()])
 }
@@ -185,18 +207,19 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
       </PersonPlan>
 
       <div v-if="groupList || pickedBlock?.task || picked" class="side">
-        <TaskGroupList v-if="groupList" :blocks="groupList" :time-zone="zone" :selected-id="pickedBlock?.task?.id" :marked="planFromYou" :hint="t('person.group.hint')"
-          @pick="(b) => { pickedBlock = b; picked = null }" @close="closePanel" />
-
-        <section v-if="pickedBlock?.task" class="card" :aria-label="t('person.priority.title')">
-          <PersonTaskCard :user-id="userId" :person-name="week.person.name" :time-zone="zone" :block="pickedBlock" :from-you="planFromYou.includes(pickedBlock.task.id)"
-            :past-window="planPastWindow.includes(pickedBlock.task.id)" @saved="reloadAll" @close="closePanel" />
-        </section>
-        <section v-else-if="picked" class="card" :aria-label="t('person.priority.title')">
-          <p class="ch">{{ t('person.priority.title') }}</p>
-          <p class="s hint">{{ t('person.priority.hint', { name: week.person.name }) }}</p>
-          <PriorityEditor :user-id="userId" :task-id="picked.taskId" :title="picked.title" :person-name="week.person.name" @saved="reloadAll" @close="picked = null" />
-        </section>
+        <TaskGroupList v-if="groupList" :blocks="groupList" :time-zone="zone" :selected-id="openTaskId" :marked="planFromYou" :hint="t('person.group.hint')"
+          @pick="pickInGroup" @close="closePanel">
+          <template v-if="openTaskId" #open>
+            <TaskPanel ref="taskRef" embedded :task-id="openTaskId" :time-zone="zone" :now="null" :person-name="week.person.name" @close="pickedBlock = null">
+              <template #chips><span v-for="c in taskChips" :key="c.key" class="chip" :class="c.cls">{{ c.text }}</span></template>
+              <template #schedule><PriorityEditor headless :user-id="userId" :task-id="openTaskId" :title="''" :person-name="week.person.name" @saved="prioritySaved" @close="() => {}" /></template>
+            </TaskPanel>
+          </template>
+        </TaskGroupList>
+        <TaskPanel v-else-if="openTaskId" ref="taskRef" :task-id="openTaskId" :time-zone="zone" :now="null" :person-name="week.person.name" @close="closePanel">
+          <template #chips><span v-for="c in taskChips" :key="c.key" class="chip" :class="c.cls">{{ c.text }}</span></template>
+          <template #schedule><PriorityEditor headless :user-id="userId" :task-id="openTaskId" :title="''" :person-name="week.person.name" @saved="prioritySaved" @close="() => {}" /></template>
+        </TaskPanel>
       </div>
     </div>
 
@@ -337,6 +360,14 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
 .cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin-block-end: 16px; }
 .wide { flex: 3 1 520px; min-inline-size: 0; }
 .side { flex: 1 1 320px; max-inline-size: 400px; min-inline-size: 0; display: flex; flex-direction: column; gap: 16px; position: sticky; inset-block-start: 72px; }
+/* On a phone the side panel opens as a sheet from the bottom, over the plan, as on Today, instead of below the week. */
+@media (max-width: 720px) {
+  .side {
+    position: fixed; inset-inline: 0; inset-block: auto 0; z-index: 45; max-inline-size: none; max-block-size: 85dvh; overflow-y: auto; overscroll-behavior: contain;
+    gap: 0; border-radius: 16px 16px 0 0; box-shadow: 0 0 0 100vmax rgb(24 24 27 / 0.45), 0 -8px 24px rgb(0 0 0 / 0.15);
+  }
+  .side > :deep(.card) { border-radius: 16px 16px 0 0; border-block-end: 0; padding-block-end: calc(20px + env(safe-area-inset-bottom)); }
+}
 /* Everything but the calendar: below it, in columns that fill the width. */
 .more { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; align-items: start; margin-block-end: 16px; }
 

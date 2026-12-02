@@ -69,9 +69,22 @@ const calendarKey = computed(() => {
   for (const [key, blocks] of grouped.value.groups) if (blocks.some((b) => b.task?.id === id)) return key
   return selectedKey.value
 })
+/** The group in the side panel: the one clicked, or the one holding the open task (its card unfolds under its row). */
+const shownGroup = computed(() => {
+  const key = calendarKey.value
+  return key?.startsWith('g:') ? { key, blocks: grouped.value.groups.get(key)! } : null
+})
 function pickInGroup(block: Block) {
+  // Its row again folds the card back into the list.
+  if (block.task && block.task.id === selectedTask.value) return backToGroup()
   const item = items.value.find((i) => i.source.type === 'block' && i.source.block === block)
   if (item) select(item)
+}
+function backToGroup() {
+  const key = shownGroup.value?.key
+  if (!key) return closePanel()
+  const { task: _task, ...rest } = route.query
+  void router.replace({ query: { ...rest, item: key } })
 }
 const fmt = (m: number) => formatMinutes(m, locale.value)
 const rtl = computed(() => directionOf(locale.value) === 'rtl')
@@ -234,12 +247,21 @@ function readAloud() {
       </div>
     </section>
 
-    <TaskPanel v-if="selectedTask" ref="panelRef" :task-id="selectedTask" :time-zone="day.timeZone" :now="now" @close="closePanel" @changed="refresh" @move="moving = $event">
+    <TaskGroupList v-if="shownGroup" class="group-panel" :blocks="shownGroup.blocks" :time-zone="day.timeZone" :hint="t('today.groupHint')" :selected-id="selectedTask"
+      @pick="pickInGroup" @close="closePanel">
+      <template v-if="selectedTask" #open>
+        <TaskPanel ref="panelRef" embedded :task-id="selectedTask" :time-zone="day.timeZone" :now="now" @close="backToGroup" @changed="refresh" @move="moving = $event">
+          <template v-if="selectedOnCalendar?.source.type === 'block'" #schedule>
+            <TimeEdit :item="selectedOnCalendar" :day-start="day.dayStart" :now="now" @save="(s, e, scope) => saveTime(selectedOnCalendar!, s, e, scope)" @unpin="unpinSelected(selectedOnCalendar!)" />
+          </template>
+        </TaskPanel>
+      </template>
+    </TaskGroupList>
+    <TaskPanel v-else-if="selectedTask" ref="panelRef" :task-id="selectedTask" :time-zone="day.timeZone" :now="now" @close="closePanel" @changed="refresh" @move="moving = $event">
       <template v-if="selectedOnCalendar?.source.type === 'block'" #schedule>
         <TimeEdit :item="selectedOnCalendar" :day-start="day.dayStart" :now="now" @save="(s, e, scope) => saveTime(selectedOnCalendar!, s, e, scope)" @unpin="unpinSelected(selectedOnCalendar!)" />
       </template>
     </TaskPanel>
-    <TaskGroupList v-else-if="openGroup" class="group-panel" :blocks="openGroup" :time-zone="day.timeZone" :hint="t('today.groupHint')" @pick="pickInGroup" @close="closePanel" />
     <SchedulePanel v-else-if="selectedItem" :key="selectedItem.key" :item="selectedItem" :time-zone="day.timeZone" :date="date" :is-today="isToday" :now="now"
       @close="closePanel" @add="addInSlot" @skipped="onSkipped">
       <template v-if="selectedItem.source.type === 'constant' || (selectedItem.source.type === 'block' && selectedItem.source.block.id)" #schedule>
