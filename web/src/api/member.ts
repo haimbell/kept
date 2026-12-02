@@ -101,6 +101,11 @@ export interface TaskPanel {
   waiting?: boolean
   /** Yours, open, and it came from your tools (not a response policy): offer Not relevant. */
   canDismiss?: boolean
+  /** How it got here: mcp (a chat assistant added it), trigger, connector, routine or app. */
+  origin?: 'mcp' | 'trigger' | 'connector' | 'routine' | 'app'
+  createdAt?: string | null
+  /** Who added it, when it wasn't you. */
+  createdBy?: string | null
 }
 
 export type TierSource = 'none' | 'rule' | 'crm' | 'kept'
@@ -305,6 +310,7 @@ export const memberApi = {
   notRelevant: (id: string, similar: boolean) => request<FeedbackResult>('POST', `/api/tasks/${id}/not-relevant`, { similar }),
   move: (id: string, body: MoveRequest) => request<{ pastWindow: boolean; windowEnd: string | null; placed: Span }>('POST', `/api/tasks/${id}/move`, body),
   setTags: (id: string, tags: string[]) => request<{ tags: string[] }>('PUT', `/api/tasks/${id}/tags`, { tags }),
+  setNotes: (id: string, notes: string | null) => request<{ notes: string | null }>('PUT', `/api/tasks/${id}/notes`, { notes }),
 
   /** Accept (at the time Kept holds or proposes) or, with start, "Pick a time": it moves there and is due when it ends. */
   commit: (id: string, dueAt: string, estimateSeconds?: number, picked = false, start?: string) =>

@@ -36,7 +36,10 @@ public sealed record TaskPanelDto(
     DateTimeOffset? StartedAt, bool Mine, bool CanEdit, bool RecapAvailable,
     Kept.Api.Tasks.Details.TaskClientDto? Client = null, IReadOnlyList<Kept.Api.Tasks.Details.TaskLinkDto>? Links = null,
     IReadOnlyList<Kept.Api.Tasks.Details.TaskPersonDto>? People = null, bool DetailsAvailable = false, bool Waiting = false,
-    bool CanDismiss = false);
+    bool CanDismiss = false, string Origin = "app", DateTimeOffset? CreatedAt = null, string? CreatedBy = null);
+
+/// <summary>The task's notes: what it's about. Empty clears them.</summary>
+public sealed record NotesRequest(string? Notes);
 
 public sealed record MoveRequest(DateTimeOffset Start, int? Minutes = null, string? ReasonCode = null, string? Note = null);
 
@@ -46,7 +49,7 @@ public sealed record TagsRequest(string[] Tags);
 
 /// <summary>
 /// The task panel and its one-tap actions: GET /api/tasks/{id}/panel, POST .../start, .../done, .../not-done,
-/// .../move, PUT .../tags. Moving inside the window needs no reason; past it a reason is required, the move is
+/// .../move, PUT .../tags, PUT .../notes. Moving inside the window needs no reason; past it a reason is required, the move is
 /// logged as MovedPastWindow and the manager sees it on Needs attention.
 /// </summary>
 public sealed class TaskActionsModule : IEndpointModule
@@ -133,6 +136,38 @@ public sealed class TaskActionsModule : IEndpointModule
 
             return Results.Ok(new { tags = item.Tags });
         });
+
+        // "Add a line" on a task that came with no context.
+        tasks.MapPut("/notes", async (Guid id, NotesRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
+        {
+            var notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
+            if (notes?.Length > 4000)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["notes"] = ["Up to 4000 characters."] });
+            }
+
+            var me = await Actor.LoadAsync(principal, users, db);
+            var item = await me.FindVisibleTaskAsync(db, id);
+            if (item is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (!me.CanEdit(item))
+            {
+                return Results.Forbid();
+            }
+
+            if (notes != item.Notes)
+            {
+                item.Notes = notes;
+                item.UpdatedAt = clock.GetUtcNow();
+                db.PlanEvents.Add(new PlanEvent { OrgId = me.OrgId, WorkItemId = id, UserId = item.OwnerId, ActorId = me.Id, Kind = PlanEventKind.Updated, Changed = ["notes"], At = clock.GetUtcNow() });
+                await db.SaveChangesAsync(ct);
+            }
+
+            return Results.Ok(new { notes = item.Notes });
+        });
     }
 
     private static readonly PlanEventKind[] SchedulerKinds = [PlanEventKind.Scheduled, PlanEventKind.Moved, PlanEventKind.Split, PlanEventKind.Shrunk, PlanEventKind.MovedPastWindow];
@@ -203,6 +238,13 @@ public sealed class TaskActionsModule : IEndpointModule
             e.ActorId is null ? null : e.Reason,
             e.CauseWorkItemId is { } c ? titles.GetValueOrDefault(c) : null, MemberWork.ParseSpans(e.After))).ToList();
 
+        // How it got here, for the card's first line. MCP work is known by its Created event.
+        var origin = events.Any(e => e.Kind == PlanEventKind.Created && e.Reason == Mcp.AgentService.AddedThroughMcp) ? "mcp"
+            : item.TriggerEventId is not null ? "trigger"
+            : item.ExternalItemId is not null ? "connector"
+            : item.RecurringWorkId is not null || item.RoutineId is not null ? "routine"
+            : "app";
+
         var remaining = blocks.Sum(b => (int)((b.End - (b.Start > now ? b.Start : now)).TotalMinutes));
         return new TaskPanelDto(
             item.Id, item.Title, item.Notes, item.Status, item.TimeClass, item.Horizon, item.Rank, item.Tags,
@@ -214,6 +256,7 @@ public sealed class TaskActionsModule : IEndpointModule
             item.MinBlockMinutes, item.Splittable, context, [.. blocks.Select(b => new SpanDto(b.Start, b.End))], why, history,
             started, item.OwnerId == me.Id, me.CanEdit(item), recap,
             // Someone gave it to me and I haven't replied: the panel offers the reply, and its time is only held.
-            Waiting: item.OwnerId == me.Id && await Attention.AttentionItems.ToAccept(db, me).AnyAsync(i => i.Id == id, ct));
+            Waiting: item.OwnerId == me.Id && await Attention.AttentionItems.ToAccept(db, me).AnyAsync(i => i.Id == id, ct),
+            Origin: origin, CreatedAt: item.CreatedAt, CreatedBy: item.CreatedById == me.Id ? null : actors.GetValueOrDefault(item.CreatedById));
     }
 }

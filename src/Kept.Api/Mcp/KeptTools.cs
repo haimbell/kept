@@ -29,9 +29,11 @@ public static class KeptTools
         Run(services, "am_i_overloaded", McpCaller.ReadScope, false, (a, c) => a.OverloadAsync(c));
 
     [McpServerTool(Name = "add_task", Title = "Add work", Destructive = false)]
-    [Description("Adds a one-off task; Kept's scheduler places it in working time and the answer says where and what moved. Managers may add it for someone in their org. For work that comes back every month or week with a due day, use add_routine.")]
+    [Description("Adds a one-off task; Kept's scheduler places it in working time and the answer says where and what moved. Managers may add it for someone in their org. For work that comes back every month or week with a due day, use add_routine. "
+        + "The task card shows `why` first, so whoever opens it later knows what it is: if you can't say what it's about, who it's for and what done looks like from the conversation, ask the person before you add it.")]
     public static Task<string> AddTask(IServiceProvider services,
         [Description("What to do, in the person's words.")] string title,
+        [Description("What it's about, who it's for and what done looks like, in a sentence or two (\"Send Darren the revised pricing sheet he asked for on Monday's call; done when he has the new start date\"). Required: ask the person if you don't know.")] string why,
         [Description("Effort in minutes (the total working time).")] int effort_minutes,
         [Description("Hard deadline: yyyy-MM-dd, yyyy-MM-ddTHH:mm (local) or with an offset.")] string? deadline = null,
         [Description("When it should be done by, if earlier than the deadline.")] string? target = null,
@@ -39,11 +41,12 @@ public static class KeptTools
         [Description("0–100 within the horizon; 50 by default.")] int? rank = null,
         [Description("The shortest slot where it can really be done, in minutes.")] int? min_block_minutes = null,
         [Description("May be split over several blocks.")] bool? splittable = null,
-        [Description("Notes.")] string? notes = null,
+        [Description("More notes, beyond why.")] string? notes = null,
+        [Description("A link to where it came from: the email, ticket, document or meeting (http or https).")] string? source_url = null,
         [Description("Comma-separated tags.")] string? tags = null,
         [Description("Managers: the person's email or name. Defaults to yourself.")] string? person = null) =>
         Run(services, "add_task", McpCaller.WriteScope, true, (a, c) => a.AddTaskAsync(c,
-            new AgentService.NewWork(title, effort_minutes, deadline, target, horizon, rank, min_block_minutes, splittable, notes, tags, person)));
+            new AgentService.NewWork(title, effort_minutes, deadline, target, horizon, rank, min_block_minutes, splittable, notes, tags, person, why, source_url)));
 
     [McpServerTool(Name = "check_capacity", Title = "Does it fit", ReadOnly = true)]
     [Description("Dry run: would this much work fit before the deadline, where, and what would move? Nothing is saved.")]

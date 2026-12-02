@@ -1,6 +1,7 @@
 import type { NotificationsInfo, PushDevice } from '../api/notifications'
 import { firefliesFeed } from './connectionFeed'
 import { BRENDON, me, MOCK_NOW } from './org'
+import { panel } from './panel'
 import * as person from './person'
 
 /** An action item from a meeting, waiting for the person's Accept with its time held (Fireflies). */
@@ -65,6 +66,8 @@ const routes: Route[] = [
   ['GET', /^\/api\/week$/, () => ok(ownWeek)],
   ['GET', /^\/api\/attention$/, () => ok({ unassigned: [], toAccept: [meetingItem], missed: [], team: [], handledToday: [], routines: [] })],
   ['POST', /^\/api\/tasks\/[^/]+\/seen$/, () => ok({ seen: true })],
+  ['GET', /^\/api\/tasks\/([^/]+)\/panel$/, (m) => { const p = panel(m[1]!); return p ? ok(p) : { status: 404 } }],
+  ['PUT', /^\/api\/tasks\/[^/]+\/notes$/, (_, __, body) => ok(body)],
   ['GET', /^\/api\/incoming$/, () => ok({ items: [], page: 1, pageSize: 20, hasMore: false })],
   ['GET', /^\/api\/morning$/, () => ({ status: 204 })],
   ['GET', /^\/api\/sources\/status$/, () => ok({ sources: [], team: [] })],

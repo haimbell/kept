@@ -189,7 +189,10 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
 
     public sealed record NewWork(
         string Title, int EffortMinutes, string? Deadline, string? Target, string? Horizon, int? Rank, int? MinBlockMinutes, bool? Splittable,
-        string? Notes, string? Tags, string? Person);
+        string? Notes, string? Tags, string? Person, string? Why = null, string? SourceUrl = null);
+
+    /// <summary>The Created event's reason for work added through MCP; the task panel reads it as the origin "mcp".</summary>
+    public const string AddedThroughMcp = "Added through MCP.";
 
     public async Task<string> AddTaskAsync(McpContext c, NewWork w)
     {
@@ -197,6 +200,19 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
         if (string.IsNullOrWhiteSpace(w.Title) || w.Title.Trim().Length > 300)
         {
             throw new McpException(t.T("badTitle"));
+        }
+
+        // The card leads with this: without it nobody opening the task later knows what it is.
+        var why = w.Why?.Trim();
+        if (string.IsNullOrEmpty(why) || why.Length > 2000)
+        {
+            throw new McpException(t.T("needWhy"));
+        }
+
+        var sourceUrl = string.IsNullOrWhiteSpace(w.SourceUrl) ? null : w.SourceUrl.Trim();
+        if (sourceUrl is not null && (sourceUrl.Length > 2000 || !Uri.TryCreate(sourceUrl, UriKind.Absolute, out var link) || link.Scheme is not ("http" or "https")))
+        {
+            throw new McpException(t.T("badSourceUrl"));
         }
 
         var (ownerId, ownerName) = await OwnerAsync(c, w.Person);
@@ -207,7 +223,8 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
             OwnerId = ownerId,
             CreatedById = c.Me.Id,
             Title = w.Title.Trim(),
-            Notes = string.IsNullOrWhiteSpace(w.Notes) ? null : w.Notes.Trim(),
+            Notes = string.IsNullOrWhiteSpace(w.Notes) ? why : $"{why}\n\n{w.Notes.Trim()}",
+            SourceUrl = sourceUrl,
             DeadlineAt = ParseInstant(c, w.Deadline, zone),
             TargetAt = ParseInstant(c, w.Target, zone),
             Horizon = ParseHorizon(w.Horizon),
@@ -233,7 +250,7 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
         }
 
         db.WorkItems.Add(item);
-        db.PlanEvents.Add(new PlanEvent { OrgId = c.Me.OrgId, WorkItemId = item.Id, ActorId = c.Me.Id, Kind = PlanEventKind.Created, Reason = "Added through MCP." });
+        db.PlanEvents.Add(new PlanEvent { OrgId = c.Me.OrgId, WorkItemId = item.Id, ActorId = c.Me.Id, Kind = PlanEventKind.Created, Reason = AddedThroughMcp });
         await db.SaveChangesAsync();
 
         var outcome = await planning.PlanAsync(ownerId, t.Today);

@@ -3,24 +3,20 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SourceContent, TaskPanel } from '../../api/member'
 import { formatSlot } from '../../lib/moveSlots'
+import { providerName as nameOf } from '../../lib/providerNames'
 import { formatTime, todayIn } from '../../lib/time'
 import ProviderIcon from '../sources/ProviderIcon.vue'
 import SampleLinkChip from '../sample/SampleLinkChip.vue'
 import { isSampleUrl } from '../../lib/sample'
 
 /**
- * The task panel's detail sections (design: Block): What (each source's own content, read live for the owner),
- * Client (company, tier and where it came from, account owner, last email, the CRM record), Links (every place it
- * lives) and People. A section only shows when it has something. Outside text is rendered as text, never HTML.
+ * The task panel's detail sections (design: TaskCard), in reading order: what it's about (each source's own content,
+ * read live for the owner, then the notes), Links (every place it lives), the panel's #about slot (its brief), People,
+ * then Client. A section only shows when it has something; with nothing at all, the #empty slot says so. Outside
+ * text is rendered as text, never HTML.
  */
 const props = defineProps<{ panel: TaskPanel; sources: SourceContent[] | null; loading: boolean; timeZone: string }>()
 const { t, te, locale } = useI18n()
-
-const names: Record<string, string> = {
-  gmail: 'Gmail', 'gmail-shared': 'Gmail', slack: 'Slack', github: 'GitHub', jira: 'Jira', confluence: 'Confluence', twenty: 'Twenty',
-  'google-calendar': 'Google Calendar', webhook: 'Webhook',
-}
-const nameOf = (provider: string) => names[provider] ?? provider
 
 const when = (instant: string) =>
   todayIn(props.timeZone, new Date(instant)) === todayIn(props.timeZone) ? t('task.todayAt', { time: formatTime(instant, props.timeZone, locale.value) }) : formatSlot(instant, props.timeZone, locale.value)
@@ -34,7 +30,8 @@ const links = computed(() => props.panel.links ?? [])
 const people = computed(() => props.panel.people ?? [])
 const what = computed(() => props.sources ?? [])
 const showWhat = computed(() => props.loading || what.value.length > 0)
-const empty = computed(() => !showWhat.value && !client.value && !links.value.length && !people.value.length && !props.panel.notes)
+// Nothing about what it is (people alone don't say that): the #empty slot says so.
+const empty = computed(() => !showWhat.value && !client.value && !links.value.length && !props.panel.notes)
 </script>
 
 <template>
@@ -71,6 +68,32 @@ const empty = computed(() => !showWhat.value && !client.value && !links.value.le
     </article>
   </section>
 
+  <section v-if="panel.notes" class="dsec" data-section="notes">
+    <p class="ch">{{ t('task.details.notes') }}</p>
+    <p class="body about" dir="auto">{{ panel.notes }}</p>
+  </section>
+
+  <slot v-if="empty" name="empty"><p class="s muted" data-section="empty">{{ t('task.details.nothingYet') }}</p></slot>
+
+  <section v-if="links.length" class="dsec" data-section="links">
+    <p class="ch">{{ t('task.details.links') }}</p>
+    <div class="links">
+      <template v-for="l in links" :key="l.url">
+        <SampleLinkChip v-if="isSampleUrl(l.url)" :label="l.label" />
+        <a v-else class="lk" :href="l.url" target="_blank" rel="noopener noreferrer"><ProviderIcon :provider="l.provider" size="xs" /><span dir="auto">{{ l.label }}</span></a>
+      </template>
+    </div>
+  </section>
+
+  <slot name="about" />
+
+  <section v-if="people.length" class="dsec" data-section="people">
+    <p class="ch">{{ t('task.details.people') }}</p>
+    <div class="kvs">
+      <div v-for="(p, i) in people" :key="i" class="kv"><span class="muted">{{ t(`task.details.role.${p.role}`) }}</span><span dir="auto">{{ p.name }}<span v-if="p.detail" class="s muted"> · {{ p.detail }}</span></span></div>
+    </div>
+  </section>
+
   <section v-if="client" class="dsec" data-section="client">
     <p class="ch">{{ t('task.details.client') }}</p>
     <div class="kvs">
@@ -83,30 +106,6 @@ const empty = computed(() => !showWhat.value && !client.value && !links.value.le
     <SampleLinkChip v-if="isSampleUrl(client.url)" />
     <a v-else-if="client.url" class="btn sm" :href="client.url" target="_blank" rel="noopener noreferrer"><ProviderIcon provider="twenty" icon="crm" size="xs" /> {{ t('task.details.openInCrm') }} ↗</a>
   </section>
-
-  <section v-if="links.length" class="dsec" data-section="links">
-    <p class="ch">{{ t('task.details.links') }}</p>
-    <div class="links">
-      <template v-for="l in links" :key="l.url">
-        <SampleLinkChip v-if="isSampleUrl(l.url)" :label="l.label" />
-        <a v-else class="lk" :href="l.url" target="_blank" rel="noopener noreferrer"><ProviderIcon :provider="l.provider" size="xs" /><span dir="auto">{{ l.label }}</span></a>
-      </template>
-    </div>
-  </section>
-
-  <section v-if="people.length" class="dsec" data-section="people">
-    <p class="ch">{{ t('task.details.people') }}</p>
-    <div class="kvs">
-      <div v-for="(p, i) in people" :key="i" class="kv"><span class="muted">{{ t(`task.details.role.${p.role}`) }}</span><span dir="auto">{{ p.name }}<span v-if="p.detail" class="s muted"> · {{ p.detail }}</span></span></div>
-    </div>
-  </section>
-
-  <section v-if="panel.notes" class="dsec" data-section="notes">
-    <p class="ch">{{ t('task.details.notes') }}</p>
-    <p class="body" dir="auto">{{ panel.notes }}</p>
-  </section>
-
-  <p v-if="empty" class="s muted" data-section="empty">{{ t('task.details.nothingYet') }}</p>
 </template>
 
 <style scoped>
@@ -127,4 +126,5 @@ const empty = computed(() => !showWhat.value && !client.value && !links.value.le
 .lk { display: inline-flex; align-items: center; gap: 6px; min-block-size: 26px; padding-inline: 8px; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; color: var(--ink-2); font-size: 12px; max-inline-size: 100%; }
 .lk span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsec > .btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
+.body.about { font-size: 15px; line-height: 1.55; }
 </style>

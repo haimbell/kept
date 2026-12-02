@@ -12,12 +12,16 @@ import Icon from '../Icon.vue'
 import SourceChip from '../SourceChip.vue'
 import SampleLinkChip from '../sample/SampleLinkChip.vue'
 import { isSampleUrl } from '../../lib/sample'
+import { providerName } from '../../lib/providerNames'
 import TaskDetailSections from './TaskDetailSections.vue'
 
 /**
- * The block panel (design: Block): what the task is, where it came from, why it sits here and what happened to it,
- * with Start, Done, Move, Not relevant (work from your tools: just this one, or things like it too) and Open source. The recap is built only on request, and only offered when an AI
- * provider is set up (the AI slice owns building it).
+ * The task card (design: TaskCard), read top to bottom like the questions you ask: what is it (title, and one line on
+ * who added it, how, when and when it's due), what do I need to know (About: the sources, the notes, links and the
+ * brief), who, when (one line; the page's #schedule time fields only after Change), then Details and History folded.
+ * Start, Done, Move, Not relevant (work from your tools) and Open source sit under the title, and stick to the bottom
+ * on a phone. With nothing saved about it, the card says so and offers Add a line (and, for work a chat assistant
+ * added, a question to ask it). The brief (recap) is built only on request, and only offered when an AI provider is set up.
  */
 const props = defineProps<{ taskId: string; timeZone: string; now: string | null }>()
 const emit = defineEmits<{ close: []; changed: []; move: [panel: TaskPanel] }>()
@@ -119,6 +123,62 @@ const triggerChip = computed(() => {
   return p.trigger.clientTier ? `${kind} · ${p.trigger.clientTier}` : kind
 })
 
+const dueShort = computed(() => {
+  const p = panel.value
+  const at = p?.deadlineAt ?? p?.targetAt
+  return at ? t('task.ctx.due', { when: when(at) }) : t('task.ctx.noDue')
+})
+
+// The card's first line: who added it and how, when, and when it's due.
+const contextLine = computed(() => {
+  const p = panel.value
+  if (!p) return null
+  if (p.trigger) return [subline.value, dueShort.value].filter(Boolean).join(' · ')
+  const by = p.createdBy
+  const how = p.origin === 'mcp' ? (by ? t('task.ctx.mcpBy', { name: by }) : t('task.ctx.mcp'))
+    : p.origin === 'connector' ? t('task.ctx.connector', { source: providerName(p.sources[0]?.kind ?? '') })
+    : p.origin === 'routine' ? t('task.ctx.routine')
+    : by ? t('task.ctx.appBy', { name: by }) : t('task.ctx.app')
+  return [how, p.createdAt ? when(p.createdAt) : null, dueShort.value].filter(Boolean).join(' · ')
+})
+
+const priority = computed(() => {
+  const rank = panel.value?.rank ?? 50
+  return t(`task.priority.${rank >= 67 ? 'high' : rank <= 33 ? 'low' : 'normal'}`)
+})
+const horizon = computed(() => (panel.value ? t(`add.horizons.${panel.value.horizon}`) : ''))
+
+// When: one line. The time fields (the page's #schedule slot) open with Change.
+const editingTime = ref(false)
+watch(() => props.taskId, () => (editingTime.value = false))
+const plannedLine = computed(() => {
+  const p = panel.value
+  const first = p?.planned[0]
+  if (!first) return t('task.when.notPlanned')
+  const span = `${when(first.start)}–${time(first.end)}`
+  return p!.planned.length > 1 ? `${span} ${t('task.when.more', { count: p!.planned.length - 1 })}` : span
+})
+
+// Nothing saved about it: Add a line, or copy a question for the chat assistant that added it.
+const writing = ref(false)
+const draft = ref('')
+const copied = ref(false)
+watch(() => props.taskId, () => {
+  writing.value = false
+  draft.value = ''
+  copied.value = false
+})
+async function saveNotes() {
+  const notes = draft.value.trim()
+  if (!notes) return
+  await act(() => memberApi.setNotes(props.taskId, notes))
+  if (!error.value) writing.value = false
+}
+async function copyQuestion() {
+  await navigator.clipboard?.writeText(t('task.about.question', { title: panel.value?.title ?? '' })).catch(() => undefined)
+  copied.value = true
+}
+
 const subline = computed(() => {
   const p = panel.value
   if (!p?.trigger) return null
@@ -157,7 +217,7 @@ const why = computed(() => {
   if (w.rule === 'pinned') lines.push(t('task.why.pinned'))
   else if (w.rule === 'notBefore' && p.planned[0]) lines.push(t('task.why.notBefore', { when: when(p.planned[0].start) }))
   else if (w.rule === 'deadline') lines.push(t(p.targetAt ? 'task.why.beforeTarget' : 'task.why.beforeDeadline', { minutes: fmtMinutes(p.minBlockMinutes) }))
-  else lines.push(t('task.why.rank', { rank: p.rank }))
+  else lines.push(t('task.why.rank', { priority: priority.value.toLowerCase(), horizon: horizon.value.toLowerCase() }))
   if (w.causeTitle && w.lastKind && w.lastKind !== 'scheduled') lines.push(t('task.why.because', { title: w.causeTitle }))
   for (const pushed of w.pushed.slice(0, 3)) {
     lines.push(pushed.after[0] ? t('task.why.pushed', { title: pushed.title, when: when(pushed.after[0].start) }) : t('task.why.pushedOut', { title: pushed.title }))
@@ -239,13 +299,14 @@ function readRecap() {
     <template v-else>
       <div class="head">
         <div class="grow">
-          <div class="chips">
+          <div v-if="panel.origin === 'mcp' || panel.timeClass === 'deadlineBound' || triggerChip || panel.status !== 'open'" class="chips">
+            <span v-if="panel.origin === 'mcp'" class="chip via"><Icon name="bot" />{{ t('task.viaChat') }}</span>
             <span v-if="panel.timeClass === 'deadlineBound'" class="chip due">{{ t('calendar.deadline') }}</span>
             <span v-if="triggerChip" class="chip">{{ triggerChip }}</span>
             <span v-if="panel.status !== 'open'" class="chip">{{ t(`task.status.${panel.status}`) }}</span>
           </div>
-          <h2 class="title">{{ panel.title }}</h2>
-          <div v-if="subline" class="s">{{ subline }}</div>
+          <h2 class="title" dir="auto">{{ panel.title }}</h2>
+          <div v-if="contextLine" class="s ctx" data-part="context">{{ contextLine }}</div>
         </div>
         <button class="btn sm" type="button" :aria-label="t('task.close')" @click="emit('close')">✕</button>
       </div>
@@ -256,7 +317,7 @@ function readRecap() {
         <button class="btn sm pri" type="button" @click="reply">{{ t('task.waiting.reply') }}</button>
       </div>
 
-      <div v-if="panel.status === 'open'" class="chips actions">
+      <div v-if="panel.status === 'open'" class="chips actions" data-part="actions">
         <button v-if="panel.mine && !panel.startedAt" class="btn sm pri" type="button" :disabled="busy" @click="start">{{ t('task.start') }}</button>
         <span v-else-if="panel.startedAt" class="chip due">{{ t('task.startedAt', { time: time(panel.startedAt) }) }}</span>
         <button v-if="panel.canEdit" class="btn sm" :class="{ pri: !panel.mine || !!panel.startedAt }" type="button" :disabled="busy" @click="done">{{ t('today.done') }}</button>
@@ -276,62 +337,96 @@ function readRecap() {
       </div>
       <p v-if="notice" class="s" role="status">{{ notice }}</p>
       <p v-if="error" class="error s" role="alert">{{ error }}</p>
-      <!-- The page puts the block's time fields here (today/TimeEdit) when a block on the calendar opened the panel. -->
-      <slot name="schedule" />
 
-      <TaskDetailSections :panel="panel" :sources="details" :loading="detailsLoading" :time-zone="timeZone" />
+      <TaskDetailSections :panel="panel" :sources="details" :loading="detailsLoading" :time-zone="timeZone">
+        <template #empty>
+          <section class="no-context" data-section="empty">
+            <p class="ch">{{ t('task.details.notes') }}</p>
+            <p>{{ panel.origin === 'mcp' ? t('task.about.emptyMcp') : t('task.about.empty') }}</p>
+            <form v-if="writing" class="add-line" @submit.prevent="saveNotes">
+              <textarea v-model="draft" rows="3" maxlength="4000" dir="auto" :aria-label="t('task.about.label')" :placeholder="t('task.about.placeholder')"></textarea>
+              <div class="chips">
+                <button class="btn sm pri" type="submit" :disabled="busy || !draft.trim()">{{ t('task.about.save') }}</button>
+                <button class="btn sm" type="button" @click="writing = false">{{ t('task.about.cancel') }}</button>
+              </div>
+            </form>
+            <div v-else class="chips">
+              <button v-if="panel.canEdit" class="btn sm" type="button" @click="writing = true">{{ t('task.about.addLine') }}</button>
+              <button v-if="panel.origin === 'mcp'" class="btn sm" type="button" @click="copyQuestion"><Icon name="copy" />{{ t('task.about.copyQuestion') }}</button>
+            </div>
+            <p v-if="copied" class="s" role="status">{{ t('task.about.copied') }}</p>
+          </section>
+        </template>
+        <template #about>
+          <section v-if="panel.recapAvailable" class="recap" :aria-label="t('task.recap')">
+            <ul v-if="recap" class="rc">
+              <li v-for="(point, i) in recap.points" :key="i">
+                <b v-if="point.kind">{{ t(`task.recapKind.${point.kind}`) }}</b> {{ point.text }}
+              </li>
+            </ul>
+            <div v-if="recap?.sources.length" class="src">
+              <template v-for="(s, i) in recap.sources" :key="i">
+                <SampleLinkChip v-if="isSampleUrl(s.url)" :label="s.label" />
+                <a v-else :href="s.url ?? undefined" target="_blank" rel="noopener noreferrer">{{ s.label }}</a>
+              </template>
+            </div>
+            <div class="recap-head">
+              <button class="link brief" type="button" :disabled="recapBusy" @click="buildRecap"><Icon name="bot" />{{ recap ? t('task.rebuild') : t('task.buildRecap') }}</button>
+              <span v-if="recap" class="s">{{ t('task.recapBuilt', { time: time(recap.builtAt), count: recap.sources.length }) }}</span>
+              <button v-if="recap" class="btn sm" type="button" :aria-label="t('task.readRecap')" @click="readRecap"><Icon name="speaker" /></button>
+            </div>
+            <p v-if="recapFailed" class="error s" role="alert">{{ t('task.recapFailed') }}</p>
+          </section>
+        </template>
+      </TaskDetailSections>
 
-      <div class="kvs">
-        <div v-if="panel.sources.length" class="kv"><span class="muted">{{ t('task.source') }}</span><span class="chips end"><SourceChip v-for="(src, i) in panel.sources" :key="i" :source="src" /></span></div>
-        <div class="kv">
-          <span class="muted">{{ t('task.tags') }}</span>
-          <span class="chips end">
-            <span v-for="tag in panel.tags" :key="tag" class="tg">
-              {{ tag }}<button v-if="panel.canEdit" class="x" type="button" :aria-label="t('task.removeTag', { tag })" @click="saveTags(panel.tags.filter((x) => x !== tag))">×</button>
-            </span>
-            <template v-if="panel.canEdit">
-              <input v-if="adding" v-model="newTag" class="tag-input" maxlength="40" :aria-label="t('task.newTag')" @keydown.enter.prevent="addTag" @keydown.esc="adding = false" @blur="addTag" />
-              <button v-else class="tg add" type="button" @click="adding = true">{{ t('task.addTag') }}</button>
-            </template>
+      <section v-if="panel.status === 'open'" class="when" data-section="when">
+        <div class="when-row">
+          <Icon name="clock" />
+          <span class="grow">
+            <b>{{ plannedLine }}</b>
+            <span v-if="why" class="s">{{ why }}</span>
           </span>
+          <button v-if="$slots.schedule" class="link change" type="button" :aria-expanded="editingTime" @click="editingTime = !editingTime">
+            {{ editingTime ? t('task.when.close') : t('task.when.change') }}
+          </button>
         </div>
-        <div v-if="policy" class="kv"><span class="muted">{{ t('task.policy') }}</span><span>{{ policy }}</span></div>
-        <div v-if="due" class="kv"><span class="muted">{{ t('task.due') }}</span><span>{{ due }}</span></div>
-        <div class="kv"><span class="muted">{{ t('task.effort') }}</span><span>{{ effort }}</span></div>
-        <div class="kv"><span class="muted">{{ t('task.minBlock') }}</span><span>{{ fmtMinutes(panel.minBlockMinutes) }}</span></div>
-        <div v-if="panel.context" class="kv"><span class="muted">{{ t('task.context') }}</span><span>{{ panel.context }}</span></div>
-        <div v-if="why" class="kv"><span class="muted">{{ t('task.whyHere') }}</span><span>{{ why }}</span></div>
-      </div>
-
-      <section v-if="panel.recapAvailable" class="recap" :aria-label="t('task.recap')">
-        <div class="recap-head">
-          <p class="ch">{{ t('task.recap') }}</p>
-          <span v-if="recap" class="s">{{ t('task.recapBuilt', { time: time(recap.builtAt), count: recap.sources.length }) }}</span>
-          <span class="spacer"></span>
-          <button class="btn sm" type="button" :disabled="recapBusy" @click="buildRecap">{{ recap ? t('task.rebuild') : t('task.buildRecap') }}</button>
-          <button v-if="recap" class="btn sm" type="button" :aria-label="t('task.readRecap')" @click="readRecap"><Icon name="speaker" /></button>
-        </div>
-        <p v-if="recapFailed" class="error s" role="alert">{{ t('task.recapFailed') }}</p>
-        <ul v-if="recap" class="rc">
-          <li v-for="(point, i) in recap.points" :key="i">
-            <b v-if="point.kind">{{ t(`task.recapKind.${point.kind}`) }}</b> {{ point.text }}
-          </li>
-        </ul>
-        <div v-if="recap?.sources.length" class="src">
-          <template v-for="(s, i) in recap.sources" :key="i">
-            <SampleLinkChip v-if="isSampleUrl(s.url)" :label="s.label" />
-            <a v-else :href="s.url ?? undefined" target="_blank" rel="noopener noreferrer">{{ s.label }}</a>
-          </template>
-        </div>
-        <p v-if="!recap" class="s">{{ t('task.recapHint') }}</p>
+        <!-- The page puts the block's time fields here (today/TimeEdit) when a block on the calendar opened the panel. -->
+        <div v-if="editingTime" class="when-edit"><slot name="schedule" /></div>
       </section>
 
-      <section v-if="historyLines.length">
-        <p class="ch">{{ t('task.history.title') }}</p>
+      <details class="fold" data-section="details">
+        <summary><span class="ch">{{ t('task.detailsTitle') }}</span><span class="s sum">{{ priority }} · {{ effort }}</span></summary>
+        <div class="kvs">
+          <div v-if="panel.sources.length" class="kv"><span class="muted">{{ t('task.source') }}</span><span class="chips end"><SourceChip v-for="(src, i) in panel.sources" :key="i" :source="src" /></span></div>
+          <div class="kv"><span class="muted">{{ t('task.priorityLabel') }}</span><span>{{ priority }}</span></div>
+          <div class="kv"><span class="muted">{{ t('task.horizonLabel') }}</span><span>{{ horizon }}</span></div>
+          <div v-if="due" class="kv"><span class="muted">{{ t('task.due') }}</span><span>{{ due }}</span></div>
+          <div v-if="policy" class="kv"><span class="muted">{{ t('task.policy') }}</span><span>{{ policy }}</span></div>
+          <div class="kv"><span class="muted">{{ t('task.effort') }}</span><span>{{ effort }}</span></div>
+          <div class="kv"><span class="muted">{{ t('task.minBlock') }}</span><span>{{ fmtMinutes(panel.minBlockMinutes) }}</span></div>
+          <div v-if="panel.context" class="kv"><span class="muted">{{ t('task.context') }}</span><span>{{ panel.context }}</span></div>
+          <div class="kv">
+            <span class="muted">{{ t('task.tags') }}</span>
+            <span class="chips end">
+              <span v-for="tag in panel.tags" :key="tag" class="tg">
+                {{ tag }}<button v-if="panel.canEdit" class="x" type="button" :aria-label="t('task.removeTag', { tag })" @click="saveTags(panel.tags.filter((x) => x !== tag))">×</button>
+              </span>
+              <template v-if="panel.canEdit">
+                <input v-if="adding" v-model="newTag" class="tag-input" maxlength="40" :aria-label="t('task.newTag')" @keydown.enter.prevent="addTag" @keydown.esc="adding = false" @blur="addTag" />
+                <button v-else class="tg add" type="button" @click="adding = true">{{ t('task.addTag') }}</button>
+              </template>
+            </span>
+          </div>
+        </div>
+      </details>
+
+      <details v-if="historyLines.length" class="fold" data-section="history">
+        <summary><span class="ch">{{ t('task.history.title') }}</span><span class="s sum">{{ t('task.history.count', historyLines.length) }}</span></summary>
         <div class="hist">
           <span v-for="(h, i) in historyLines" :key="i">{{ when(h.at) }} · {{ h.text }}</span>
         </div>
-      </section>
+      </details>
     </template>
   </aside>
 </template>
@@ -353,7 +448,7 @@ function readRecap() {
 .tg .x { border: 0; background: none; padding: 0; margin-inline-start: 4px; color: var(--faint); cursor: pointer; font: inherit; }
 .tg.add { border: 1px dashed var(--line-2); background: var(--surface); cursor: pointer; font: inherit; font-size: 12px; }
 .tag-input { block-size: 22px; inline-size: 110px; border: 1px solid var(--line-2); border-radius: 4px; padding-inline: 6px; font: inherit; font-size: 12px; }
-.recap { border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: #fafafa; display: flex; flex-direction: column; gap: 10px; }
+.recap { display: flex; flex-direction: column; }
 .recap-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .recap-head .ch { margin: 0; }
 .rc { margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
@@ -361,4 +456,36 @@ function readRecap() {
 .src a { display: inline-flex; align-items: center; block-size: 24px; padding-inline: 8px; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; color: var(--ink-2); }
 .hist { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
 section .ch { margin-block-end: 8px; }
+.title { font-size: 22px; line-height: 1.2; }
+.ctx { color: var(--muted); }
+.chip.via { gap: 5px; background: var(--accent-soft); color: var(--accent-ink); }
+.chip.via :deep(svg) { inline-size: 12px; block-size: 12px; }
+.no-context { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; border: 1.5px dashed var(--accent-mid); background: var(--accent-soft); }
+.no-context p { margin: 0; }
+.no-context .ch { margin: 0; }
+.add-line { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.add-line textarea { font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 8px; resize: vertical; background: var(--surface); color: var(--ink); }
+.recap { border: 0; padding: 0; background: none; gap: 8px; }
+.recap-head .brief { margin: 0; display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+.brief :deep(svg), .no-context .btn :deep(svg) { inline-size: 16px; block-size: 16px; flex: none; }
+.when { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--line-soft); }
+.when-row { display: flex; align-items: center; gap: 10px; }
+.when-row > :deep(svg) { inline-size: 18px; block-size: 18px; color: var(--accent); flex: none; }
+.when-row .grow { gap: 2px; }
+.when-row .change { margin: 0; flex: none; }
+.fold { border-block-start: 1px solid var(--line-soft); padding-block-start: 10px; }
+.fold > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; min-block-size: 32px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary .ch, .fold > summary .sum { margin: 0; line-height: 20px; }
+.fold > summary .sum { margin-inline-start: auto; }
+.fold > summary::after { content: '›'; color: var(--muted); transition: transform 0.15s; }
+.fold[open] > summary::after { transform: rotate(90deg); }
+.fold .kvs, .fold .hist { margin-block-start: 8px; }
+
+/* Phone: the actions stay at the bottom of the screen while you read. */
+@media (max-width: 720px) {
+  .dismiss { order: 98; }
+  .actions { order: 99; position: sticky; inset-block-end: 0; z-index: 2; margin-inline: -20px; margin-block-end: -20px; padding: 10px 16px 14px; background: var(--surface); border-block-start: 1px solid var(--line); box-shadow: 0 -4px 12px rgb(21 17 46 / 6%); flex-wrap: nowrap; }
+  .actions .btn { flex: 1 1 0; justify-content: center; block-size: 44px; padding-inline: 8px; white-space: nowrap; }
+}
 </style>
