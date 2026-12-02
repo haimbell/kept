@@ -35,6 +35,8 @@ public sealed class McpText(string language, TimeZoneInfo zone, DateTimeOffset n
         ["badDate"] = ("I couldn't read the date \"{0}\". Use a date like 2026-12-04 or 2026-12-04T14:00.", "לא הצלחתי לקרוא את התאריך \"{0}\". השתמש בתאריך כמו 2026-12-04 או 2026-12-04T14:00."),
         ["badEffort"] = ("Give an effort from 1 minute to 7 days.", "תן הערכה בין דקה לשבעה ימים."),
         ["badTitle"] = ("Give the task a title of up to 300 characters.", "תן למשימה כותרת של עד 300 תווים."),
+        ["needWhy"] = ("Not added: say why. Ask the person what it's about, who it's for and what done looks like, then add it with that as why.", "לא נוסף: חסר why. שאל את האדם במה מדובר, בשביל מי ומתי זה נחשב גמור, והוסף את זה כ-why."),
+        ["badSourceUrl"] = ("source_url must be an http or https link of up to 2000 characters.", "source_url חייב להיות קישור http או https של עד 2000 תווים."),
         ["dayHeader"] = ("{0}: {1} planned, {2} free.", "{0}: {1} מתוכננות, {2} פנויות."),
         ["dayOff"] = ("{0}: not a working day.", "{0}: לא יום עבודה."),
         ["meeting"] = ("{0} {1} (meeting)", "{0} {1} (פגישה)"),

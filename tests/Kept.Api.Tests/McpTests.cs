@@ -28,6 +28,49 @@ public sealed class McpTests : IClassFixture<KeptApiFactory>
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task Add_task_needs_why_and_the_card_shows_it_with_where_it_came_from()
+    {
+        var (member, memberId) = await factory.MemberAsync("mcp-why@example.com");
+        await using var mcp = await factory.McpAsync(await member.TokenAsync());
+
+        var (refused, refusedError) = await mcp.CallAsync("add_task", new { title = "Send email to Darren", why = " ", effort_minutes = 15 });
+        Assert.True(refusedError, refused);
+        Assert.Contains("Ask the person", refused);
+
+        var (badLink, badLinkError) = await mcp.CallAsync("add_task", new { title = "Send email to Darren", why = "Pricing sheet.", effort_minutes = 15, source_url = "javascript:alert(1)" });
+        Assert.True(badLinkError, badLink);
+
+        var (added, error) = await mcp.CallAsync("add_task", new
+        {
+            title = "Send email to Darren", why = "Send Darren the revised pricing sheet; done when he has the new start date.", notes = "He prefers PDF.",
+            effort_minutes = 15, source_url = "https://mail.example.com/thread/42",
+        });
+        Assert.False(error, added);
+
+        Guid id;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Kept.Infrastructure.Persistence.KeptDbContext>();
+            var task = await db.WorkItems.IgnoreQueryFilters().SingleAsync(w => w.OwnerId == memberId && w.Title == "Send email to Darren", Ct);
+            Assert.Equal("Send Darren the revised pricing sheet; done when he has the new start date.\n\nHe prefers PDF.", task.Notes);
+            Assert.Equal("https://mail.example.com/thread/42", task.SourceUrl);
+            id = task.Id;
+        }
+
+        var panel = await member.GetFromJsonAsync<JsonElement>($"/api/tasks/{id}/panel", Ct);
+        Assert.Equal("mcp", panel.GetProperty("origin").GetString());
+        Assert.Equal(JsonValueKind.Null, panel.GetProperty("createdBy").ValueKind);
+        Assert.StartsWith("Send Darren", panel.GetProperty("notes").GetString());
+
+        // "Add a line" on the card.
+        var saved = await member.PutAsJsonAsync($"/api/tasks/{id}/notes", new { notes = "  Pricing sheet v3 for Halden.  " }, Ct);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        panel = await member.GetFromJsonAsync<JsonElement>($"/api/tasks/{id}/panel", Ct);
+        Assert.Equal("Pricing sheet v3 for Halden.", panel.GetProperty("notes").GetString());
+        Assert.Contains(panel.GetProperty("history").EnumerateArray(), h => h.GetProperty("changed").EnumerateArray().Any(c => c.GetString() == "notes"));
+    }
+
+    [Fact]
     public async Task Tools_run_as_the_token_user_and_writes_say_where_work_landed()
     {
         var (member, memberId) = await factory.MemberAsync("mcp-writer@example.com");
@@ -42,7 +85,7 @@ public sealed class McpTests : IClassFixture<KeptApiFactory>
         Assert.False(fitError, fit);
         Assert.StartsWith("Yes, it fits", fit);
 
-        var (added, error) = await mcp.CallAsync("add_task", new { title = "Send the Ostra renewal quote", effort_minutes = 60 });
+        var (added, error) = await mcp.CallAsync("add_task", new { title = "Send the Ostra renewal quote", why = "Ostra asked for the renewal quote; done when it is sent.", effort_minutes = 60 });
         Assert.False(error, added);
         Assert.StartsWith("Added \"Send the Ostra renewal quote\"", added);
         Assert.Contains("–", added); // a time span: where it landed
@@ -105,7 +148,7 @@ public sealed class McpTests : IClassFixture<KeptApiFactory>
         }
 
         await using var mcp = await factory.McpAsync(await member.TokenAsync());
-        var (text, error) = await mcp.CallAsync("add_task", new { title = "להכין סיכום ממצאים", effort_minutes = 30 });
+        var (text, error) = await mcp.CallAsync("add_task", new { title = "להכין סיכום ממצאים", why = "סיכום לישיבת הצוות.", effort_minutes = 30 });
         Assert.False(error, text);
         Assert.StartsWith("נוספה \"להכין סיכום ממצאים\"", text);
         var prompt = await mcp.GetPromptAsync("morning_check_in", cancellationToken: Ct);
@@ -149,7 +192,7 @@ public sealed class McpTests : IClassFixture<KeptApiFactory>
         await using var mcp = await factory.McpAsync(await member.TokenAsync("plan:read"));
         var (_, readError) = await mcp.CallAsync("get_plan");
         Assert.False(readError);
-        var (text, writeError) = await mcp.CallAsync("add_task", new { title = "Should not exist", effort_minutes = 10 });
+        var (text, writeError) = await mcp.CallAsync("add_task", new { title = "Should not exist", why = "A read-only token must not write.", effort_minutes = 10 });
         Assert.True(writeError);
         Assert.Contains("tasks:write", text);
 
@@ -249,7 +292,7 @@ public sealed class McpTests : IClassFixture<KeptApiFactory>
         Assert.True(claimError, claim);
 
         // Their own writes land in their own org.
-        var (added, error) = await mcp.CallAsync("add_task", new { title = "Outsider's own task", effort_minutes = 20 });
+        var (added, error) = await mcp.CallAsync("add_task", new { title = "Outsider's own task", why = "Their own work, in their own org.", effort_minutes = 20 });
         Assert.False(error, added);
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<Kept.Infrastructure.Persistence.KeptDbContext>();

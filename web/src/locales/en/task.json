@@ -24,7 +24,7 @@
     "notBefore": "It waits until {when}.",
     "beforeTarget": "The first free {minutes} before the target.",
     "beforeDeadline": "The first free {minutes} before the deadline.",
-    "rank": "Placed by its horizon and rank ({rank}).",
+    "rank": "Placed by priority: {priority}, {horizon}.",
     "because": "It made room for {title}.",
     "pushed": "{title} moved to {when}.",
     "pushedOut": "{title} moved out of the way."
@@ -67,7 +67,8 @@
     "signupDetected": "Signup detected",
     "emailDetected": "Client email detected",
     "slackDetected": "Slack message detected",
-    "cantByThen": "{who} can't by then: it went back"
+    "cantByThen": "{who} can't by then: it went back",
+    "count": "no events | 1 event | {count} events"
   },
   "fields": {
     "title": "the title",
@@ -103,9 +104,9 @@
   "context": "Context",
   "whyHere": "Why here",
   "recap": "Recap",
-  "recapBuilt": "Built {time} · {count} sources",
-  "rebuild": "Rebuild",
-  "buildRecap": "Build recap",
+  "recapBuilt": "Built {time} from {count} sources",
+  "rebuild": "Rebuild the brief",
+  "buildRecap": "Build a fuller brief",
   "readRecap": "Read recap aloud",
   "recapFailed": "Couldn't build the recap.",
   "recapKind": {
@@ -169,7 +170,7 @@
       "waiting": "Waiting on you",
       "owner": "Account owner"
     },
-    "notes": "Notes",
+    "notes": "About",
     "nothingYet": "Kept has nothing more on this task than its title. Add notes, or open where it came from."
   },
   "waiting": {
@@ -186,5 +187,42 @@
     "cancel": "Cancel",
     "dropped": "Dropped.",
     "droppedRule": "Dropped. Kept will skip things like this from now on."
+  },
+  "viaChat": "via chat assistant",
+  "ctx": {
+    "mcp": "You added it through a chat assistant",
+    "mcpBy": "{name} added it through a chat assistant",
+    "app": "You added it",
+    "appBy": "{name} gave you this",
+    "connector": "From {source}",
+    "routine": "From a routine",
+    "due": "due {when}",
+    "noDue": "no due date"
+  },
+  "priority": {
+    "high": "High",
+    "normal": "Normal",
+    "low": "Low"
+  },
+  "priorityLabel": "Priority",
+  "horizonLabel": "Horizon",
+  "detailsTitle": "Details",
+  "when": {
+    "notPlanned": "Not in the plan yet",
+    "more": "+{count} more",
+    "change": "Change",
+    "close": "Close"
+  },
+  "about": {
+    "empty": "Nothing was saved about what this is.",
+    "emptyMcp": "Nothing was saved about what this is. A chat assistant added it with a title only.",
+    "addLine": "Add a line",
+    "copyQuestion": "Copy a question for your assistant",
+    "copied": "Copied. Paste it into the chat that added it, then put the answer here with Add a line.",
+    "question": "In Kept, my task \"{title}\" has no context. From our conversation, what is it about, who is it for and what does done look like? Answer in two sentences.",
+    "label": "What this task is about",
+    "placeholder": "What is it about, who is it for, what does done look like?",
+    "save": "Save",
+    "cancel": "Cancel"
   }
 }
