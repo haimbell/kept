@@ -24,6 +24,7 @@ const pages = [
   { name: 'today', path: '/today' },
   { name: 'today-week', path: '/today?view=week' },
   { name: 'today-group', path: '/today', only: 'desktop', act: (p) => p.locator('.wide .blk', { hasText: 'tasks' }).first().click() },
+  { name: 'today-group-open', path: '/today', only: 'desktop', act: async (p) => { await p.locator('.wide .blk', { hasText: 'tasks' }).first().click(); await p.locator('.tgl-item').first().click() } },
   { name: 'today-accept', path: '/today?attention=all' },
   // The task card: added by a chat assistant with a title only, with context, and with its time fields open.
   { name: 'task-no-context', path: '/today', act: (p) => p.getByText('Explore new content ideas').filter({ visible: true }).first().click() },
@@ -33,6 +34,7 @@ const pages = [
   { name: 'person-day', path: `/team/${brendon}?view=day` },
   { name: 'person-task', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: 'Find more SMS deals' }).first().click() },
   { name: 'person-group', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: '14 tasks' }).first().click() },
+  { name: 'person-group-open', path: `/team/${brendon}`, act: async (p) => { await p.locator('.pp .blk', { hasText: '14 tasks' }).first().click(); await p.locator('.tgl-item').nth(1).click() } },
   { name: 'person-search', path: `/team/${brendon}`, act: async (p) => { await p.getByPlaceholder('Task title').fill('follow'); await p.getByPlaceholder('Task title').press('Enter') } },
   { name: 'notifications', path: '/settings/notifications' },
   // Notifications off: the page Kept shows instead of the app, with the desktop app offered on a computer.

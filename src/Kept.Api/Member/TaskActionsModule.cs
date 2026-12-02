@@ -178,11 +178,13 @@ public sealed class TaskActionsModule : IEndpointModule
         var (triggers, policies) = await MemberWork.PoliciesAsync(db, [item], ct);
         var commitment = await db.Commitments.AsNoTracking().Where(c => c.WorkItemId == id && c.State == CommitmentState.Open).OrderBy(c => c.CreatedAt).FirstOrDefaultAsync(ct);
         var context = item.ContextId is { } cid ? await db.Contexts.AsNoTracking().Where(c => c.Id == cid).Select(c => c.Name).SingleOrDefaultAsync(ct) : null;
+        // Whose plan it is: the owner's, so a manager reading someone's task sees their timer and what it pushed.
+        var whose = item.OwnerId ?? me.Id;
         var blocks = await db.ScheduledBlocks.AsNoTracking().Where(b => b.WorkItemId == id && b.End > now).OrderBy(b => b.Start).ToListAsync(ct);
-        var started = await db.TimeEntries.AsNoTracking().Where(e => e.WorkItemId == id && e.UserId == me.Id && e.End == null).Select(e => (DateTimeOffset?)e.Start).FirstOrDefaultAsync(ct);
+        var started = await db.TimeEntries.AsNoTracking().Where(e => e.WorkItemId == id && e.UserId == whose && e.End == null).Select(e => (DateTimeOffset?)e.Start).FirstOrDefaultAsync(ct);
         var events = await db.PlanEvents.AsNoTracking().Where(e => e.WorkItemId == id).OrderBy(e => e.At).ThenBy(e => e.Id).Take(200).ToListAsync(ct);
         var pushed = await db.PlanEvents.AsNoTracking()
-            .Where(e => e.CauseWorkItemId == id && e.UserId == me.Id && e.WorkItemId != null && e.At > now.AddDays(-7))
+            .Where(e => e.CauseWorkItemId == id && e.UserId == whose && e.WorkItemId != null && e.At > now.AddDays(-7))
             .OrderByDescending(e => e.At).Take(20).ToListAsync(ct);
 
         var titleIds = pushed.Select(e => e.WorkItemId!.Value).Concat(events.Where(e => e.CauseWorkItemId != null).Select(e => e.CauseWorkItemId!.Value)).Distinct().ToList();

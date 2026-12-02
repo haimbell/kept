@@ -88,7 +88,7 @@
     "count": "1 task | {n} tasks",
     "title": "Short tasks",
     "open": "Show {what}",
-    "hint": "Short tasks back to back, drawn as one block. Pick one to change its priority."
+    "hint": "Short tasks back to back, drawn as one block. Open one to read it and change its priority."
   },
   "plan": {
     "day": "Day",

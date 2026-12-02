@@ -197,7 +197,8 @@
     "connector": "מ-{source}",
     "routine": "משגרה",
     "due": "יעד {when}",
-    "noDue": "אין מועד יעד"
+    "noDue": "אין מועד יעד",
+    "addedBy": "{name} הוסיף/ה את זה"
   },
   "priority": {
     "high": "גבוהה",
@@ -211,7 +212,8 @@
     "notPlanned": "עדיין לא בתוכנית",
     "more": "ועוד {count}",
     "change": "שינוי",
-    "close": "סגירה"
+    "close": "סגירה",
+    "changePriority": "שינוי עדיפות"
   },
   "about": {
     "empty": "לא נשמר כלום על מה זה.",
@@ -223,6 +225,7 @@
     "label": "על מה המשימה",
     "placeholder": "על מה מדובר, בשביל מי, ומתי זה גמור?",
     "save": "שמירה",
-    "cancel": "ביטול"
+    "cancel": "ביטול",
+    "emptyOf": "{name} עוד לא כתב/ה על מה המשימה הזו."
   }
 }

@@ -22,10 +22,13 @@ import TaskDetailSections from './TaskDetailSections.vue'
  * Start, Done, Move, Not relevant (work from your tools) and Open source sit under the title, and stick to the bottom
  * on a phone. With nothing saved about it, the card says so and offers Add a line (and, for work a chat assistant
  * added, a question to ask it). The brief (recap) is built only on request, and only offered when an AI provider is set up.
+ * With personName, a manager reads that person's task (Team / person): the same story without their actions (Start, Done,
+ * Move, Not relevant, Add a line, tags); the page's #schedule slot holds what the manager can change, and #chips adds its chips.
  */
-const props = defineProps<{ taskId: string; timeZone: string; now: string | null }>()
+const props = defineProps<{ taskId: string; timeZone: string; now: string | null; personName?: string | null; embedded?: boolean }>()
 const emit = defineEmits<{ close: []; changed: []; move: [panel: TaskPanel] }>()
 const { t, locale } = useI18n()
+const managing = computed(() => !!props.personName)
 
 const panel = ref<TaskPanel | null>(null)
 const failed = ref(false)
@@ -138,7 +141,7 @@ const contextLine = computed(() => {
   const how = p.origin === 'mcp' ? (by ? t('task.ctx.mcpBy', { name: by }) : t('task.ctx.mcp'))
     : p.origin === 'connector' ? t('task.ctx.connector', { source: providerName(p.sources[0]?.kind ?? '') })
     : p.origin === 'routine' ? t('task.ctx.routine')
-    : by ? t('task.ctx.appBy', { name: by }) : t('task.ctx.app')
+    : by ? t(managing.value ? 'task.ctx.addedBy' : 'task.ctx.appBy', { name: by }) : t('task.ctx.app')
   return [how, p.createdAt ? when(p.createdAt) : null, dueShort.value].filter(Boolean).join(' · ')
 })
 
@@ -258,7 +261,8 @@ const historyLines = computed(() => {
   return lines.slice(-12)
 })
 
-// Tags: chips you can remove, plus "+ tag".
+// Tags: chips you can remove, plus "+ tag". Not from someone else's card: they're the owner's labels.
+const canEditTags = computed(() => !!panel.value?.canEdit && !managing.value)
 const adding = ref(false)
 const newTag = ref('')
 async function saveTags(tags: string[]) {
@@ -293,22 +297,24 @@ function readRecap() {
 </script>
 
 <template>
-  <aside class="card panel" :aria-label="t('task.label')">
+  <component :is="embedded ? 'div' : 'aside'" class="panel" :class="embedded ? 'embedded' : 'card'" :aria-label="t('task.label')">
     <p v-if="failed" class="error" role="alert">{{ t('task.failed') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
     <p v-else-if="!panel" class="muted">{{ t('common.loading') }}</p>
     <template v-else>
       <div class="head">
         <div class="grow">
-          <div v-if="panel.origin === 'mcp' || panel.timeClass === 'deadlineBound' || triggerChip || panel.status !== 'open'" class="chips">
+          <div v-if="panel.origin === 'mcp' || panel.timeClass === 'deadlineBound' || triggerChip || panel.status !== 'open' || $slots.chips" class="chips">
             <span v-if="panel.origin === 'mcp'" class="chip via"><Icon name="bot" />{{ t('task.viaChat') }}</span>
             <span v-if="panel.timeClass === 'deadlineBound'" class="chip due">{{ t('calendar.deadline') }}</span>
             <span v-if="triggerChip" class="chip">{{ triggerChip }}</span>
             <span v-if="panel.status !== 'open'" class="chip">{{ t(`task.status.${panel.status}`) }}</span>
+            <slot name="chips" />
           </div>
-          <h2 class="title" dir="auto">{{ panel.title }}</h2>
+          <h2 v-if="!embedded" class="title" dir="auto">{{ panel.title }}</h2>
           <div v-if="contextLine" class="s ctx" data-part="context">{{ contextLine }}</div>
         </div>
-        <button class="btn sm" type="button" :aria-label="t('task.close')" @click="emit('close')">✕</button>
+        <!-- In a group's list its row is the header: the row folds it. -->
+        <button v-if="!embedded" class="btn sm" type="button" :aria-label="t('task.close')" @click="emit('close')">✕</button>
       </div>
 
       <div v-if="panel.waiting" class="waiting" role="note">
@@ -317,12 +323,14 @@ function readRecap() {
         <button class="btn sm pri" type="button" @click="reply">{{ t('task.waiting.reply') }}</button>
       </div>
 
-      <div v-if="panel.status === 'open'" class="chips actions" data-part="actions">
+      <div v-if="panel.status === 'open' && (!managing || openSource)" class="chips actions" data-part="actions">
+        <template v-if="!managing">
         <button v-if="panel.mine && !panel.startedAt" class="btn sm pri" type="button" :disabled="busy" @click="start">{{ t('task.start') }}</button>
         <span v-else-if="panel.startedAt" class="chip due">{{ t('task.startedAt', { time: time(panel.startedAt) }) }}</span>
         <button v-if="panel.canEdit" class="btn sm" :class="{ pri: !panel.mine || !!panel.startedAt }" type="button" :disabled="busy" @click="done">{{ t('today.done') }}</button>
         <button v-if="panel.mine" class="btn sm" type="button" :disabled="busy" @click="emit('move', panel)">{{ t('task.move') }}</button>
         <button v-if="panel.canDismiss" class="btn sm" type="button" :disabled="busy" :aria-expanded="dismissing" @click="dismissing = !dismissing">{{ t('task.dismiss.button') }}</button>
+        </template>
         <SampleLinkChip v-if="openSource && isSampleUrl(openSource.url)" />
         <a v-else-if="openSource" class="btn sm" :href="openSource.url!" target="_blank" rel="noopener noreferrer">{{ sourceButton }} ↗</a>
       </div>
@@ -342,7 +350,9 @@ function readRecap() {
         <template #empty>
           <section class="no-context" data-section="empty">
             <p class="ch">{{ t('task.details.notes') }}</p>
-            <p>{{ panel.origin === 'mcp' ? t('task.about.emptyMcp') : t('task.about.empty') }}</p>
+            <p v-if="managing">{{ t('task.about.emptyOf', { name: personName }) }}</p>
+            <p v-else>{{ panel.origin === 'mcp' ? t('task.about.emptyMcp') : t('task.about.empty') }}</p>
+            <template v-if="!managing">
             <form v-if="writing" class="add-line" @submit.prevent="saveNotes">
               <textarea v-model="draft" rows="3" maxlength="4000" dir="auto" :aria-label="t('task.about.label')" :placeholder="t('task.about.placeholder')"></textarea>
               <div class="chips">
@@ -355,6 +365,7 @@ function readRecap() {
               <button v-if="panel.origin === 'mcp'" class="btn sm" type="button" @click="copyQuestion"><Icon name="copy" />{{ t('task.about.copyQuestion') }}</button>
             </div>
             <p v-if="copied" class="s" role="status">{{ t('task.about.copied') }}</p>
+            </template>
           </section>
         </template>
         <template #about>
@@ -388,7 +399,7 @@ function readRecap() {
             <span v-if="why" class="s">{{ why }}</span>
           </span>
           <button v-if="$slots.schedule" class="link change" type="button" :aria-expanded="editingTime" @click="editingTime = !editingTime">
-            {{ editingTime ? t('task.when.close') : t('task.when.change') }}
+            {{ editingTime ? t('task.when.close') : managing ? t('task.when.changePriority') : t('task.when.change') }}
           </button>
         </div>
         <!-- The page puts the block's time fields here (today/TimeEdit) when a block on the calendar opened the panel. -->
@@ -410,9 +421,9 @@ function readRecap() {
             <span class="muted">{{ t('task.tags') }}</span>
             <span class="chips end">
               <span v-for="tag in panel.tags" :key="tag" class="tg">
-                {{ tag }}<button v-if="panel.canEdit" class="x" type="button" :aria-label="t('task.removeTag', { tag })" @click="saveTags(panel.tags.filter((x) => x !== tag))">×</button>
+                {{ tag }}<button v-if="canEditTags" class="x" type="button" :aria-label="t('task.removeTag', { tag })" @click="saveTags(panel.tags.filter((x) => x !== tag))">×</button>
               </span>
-              <template v-if="panel.canEdit">
+              <template v-if="canEditTags">
                 <input v-if="adding" v-model="newTag" class="tag-input" maxlength="40" :aria-label="t('task.newTag')" @keydown.enter.prevent="addTag" @keydown.esc="adding = false" @blur="addTag" />
                 <button v-else class="tg add" type="button" @click="adding = true">{{ t('task.addTag') }}</button>
               </template>
@@ -428,13 +439,16 @@ function readRecap() {
         </div>
       </details>
     </template>
-  </aside>
+  </component>
 </template>
 
 <style scoped>
 .waiting { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px; margin-block-end: 12px; border-radius: var(--radius-sm); border: 1.5px dashed var(--accent-mid); background: var(--accent-soft); }
 .waiting .s { flex: 1 1 200px; color: var(--accent-ink); }
 .panel { flex: 2 1 380px; min-inline-size: 0; padding: 20px; display: flex; flex-direction: column; gap: 18px; box-sizing: border-box; }
+/* Inside a group's list (TaskGroupList), under its row: the list is the card. */
+.panel.embedded { padding: 8px 0 0; }
+.embedded .title { font-size: 18px; }
 .head { display: flex; align-items: flex-start; gap: 12px; }
 .grow { flex: 1 1 0; display: flex; flex-direction: column; gap: 8px; min-inline-size: 0; }
 .title { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
@@ -485,6 +499,7 @@ section .ch { margin-block-end: 8px; }
 /* Phone: the actions stay at the bottom of the screen while you read. */
 @media (max-width: 720px) {
   .dismiss { order: 98; }
+  .embedded .actions { margin-inline: -8px; margin-block-end: 0; }
   .actions { order: 99; position: sticky; inset-block-end: 0; z-index: 2; margin-inline: -20px; margin-block-end: -20px; padding: 10px 16px 14px; background: var(--surface); border-block-start: 1px solid var(--line); box-shadow: 0 -4px 12px rgb(21 17 46 / 6%); flex-wrap: nowrap; }
   .actions .btn { flex: 1 1 0; justify-content: center; block-size: 44px; padding-inline: 8px; white-space: nowrap; }
 }
