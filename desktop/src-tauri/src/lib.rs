@@ -324,6 +324,24 @@ fn open_path(app: &AppHandle, path: &str) {
     }
 }
 
+/// Opens the page the Kept window shows (or the server, with no window yet) in the default browser.
+fn open_in_browser(app: &AppHandle) {
+    let Some(server) = app.state::<State>().config().server else {
+        open_setup(app);
+        return;
+    };
+    // Only a page of the server; never somewhere else.
+    let url = app
+        .get_webview_window(MAIN)
+        .and_then(|w| w.url().ok())
+        .filter(|u| config::origin_of(u) == server)
+        .map(|u| u.to_string())
+        .unwrap_or(server);
+    if let Err(e) = app.opener().open_url(url, None::<&str>) {
+        eprintln!("kept: open in browser: {e}");
+    }
+}
+
 // ---------- notifications ----------
 
 #[derive(Deserialize)]
@@ -428,6 +446,7 @@ fn on_notification_action(app: &AppHandle, performed: &tauri_plugin_notification
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Kept", true, None::<&str>)?;
     let reload = MenuItem::with_id(app, "reload", "Reload", true, None::<&str>)?;
+    let web = MenuItem::with_id(app, "web", "Show in web version", true, None::<&str>)?;
     let server = MenuItem::with_id(app, "server", "Change server…", true, None::<&str>)?;
     let login = CheckMenuItem::with_id(
         app,
@@ -443,6 +462,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         &[
             &open,
             &reload,
+            &web,
             &PredefinedMenuItem::separator(app)?,
             &server,
             &login,
@@ -470,6 +490,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                     open_kept(app);
                 }
             }
+            "web" => open_in_browser(app),
             "server" => open_setup(app),
             "login" => {
                 let autolaunch = app.autolaunch();
@@ -508,7 +529,9 @@ pub fn run() {
             tauri_plugin_autostart::Builder::new().arg(HIDDEN).build(),
         )
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_opener::init())
+        // Without its own link script: it would open target=_blank links by calling the app, which the server's pages
+        // may not do, so the click did nothing. on_new_window (open_main) opens them instead.
+        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .invoke_handler(tauri::generate_handler![
             connect_server,
             current_server,
