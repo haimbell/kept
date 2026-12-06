@@ -23,7 +23,7 @@ To publish a release, push a tag: `git tag desktop-v0.1.0 && git push origin des
 1. Type the address you open Kept at (for example `https://kept.example.com`) and click **Connect**. The app checks that it is a Kept server before it saves it.
 2. Sign in as you do in the browser. The app then registers itself as one of your notification devices; you see it in **My settings → Notifications** as "Kept desktop on macOS" or "Kept desktop on Windows".
 
-The tray menu has **Open Kept**, **Reload**, **Change server…**, **Start at login** (on from the first run) and **Quit Kept**. Closing the window keeps Kept running in the tray. On Windows a left click on the tray icon opens Kept.
+The tray menu has **Open Kept**, **Reload**, **Show in web version** (the page the window shows, in your browser), **Change server…**, **Start at login** (on from the first run) and **Quit Kept**. Closing the window keeps Kept running in the tray. On Windows a left click on the tray icon opens Kept.
 
 ## How notifications reach the app
 
