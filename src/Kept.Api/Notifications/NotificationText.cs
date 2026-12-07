@@ -92,6 +92,7 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
         ["ciStartBody"] = ("Planned {0}–{1}", "מתוכנן {0}–{1}"),
         ["ciEnd"] = ("Done with {0}?", "סיימת עם {0}?"),
         ["ciEndBody"] = ("Planned until {0}", "היה מתוכנן עד {0}"),
+        ["ciRunBody"] = ("Started {0} · estimated {1} min", "התחיל ב־{0} · הערכה {1} דק׳"),
         ["ciLate"] = ("Running over — push {0} to {1}?", "חורגים מהזמן — לדחות את {0} ל-{1}?"),
         ["ciLateBody"] = ("{0} was planned until {1}", "{0} היה מתוכנן עד {1}"),
         ["a:start"] = ("Start", "להתחיל"),

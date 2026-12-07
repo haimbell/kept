@@ -125,6 +125,12 @@ public sealed class RuleBasedScheduler : IScheduler
             KeepFixedBlocks();
             ReserveConstants();
 
+            // Work the person is on right now goes first, so it carries on from now.
+            foreach (var task in _tasks.Values.Where(t => t.Running).OrderBy(t => t.Id))
+            {
+                PlaceTask(task);
+            }
+
             // 3. Deadline-bound work first, in deadline order.
             foreach (var task in _tasks.Values.Where(t => t.IsDeadlineBound).OrderBy(DeadlineOrder).ThenBy(t => t.Id))
             {

@@ -20,6 +20,9 @@ public sealed record CheckInCandidate(CheckInKind Kind, string Key, Guid Task, s
 /// <summary>A planned block of one of the person's own open tasks (back-to-back parts joined).</summary>
 public sealed record PlannedSpan(Guid Task, string Title, DateTimeOffset Start, DateTimeOffset End);
 
+/// <summary>The task whose clock is running: since when, and when its estimate runs out (time logged before counts).</summary>
+public sealed record RunningClock(Guid Task, string Title, DateTimeOffset Since, DateTimeOffset Due);
+
 public enum CheckInAnswerStatus
 {
     Ok = 0,
@@ -48,6 +51,8 @@ public sealed record CheckInAnswer(CheckInAnswerStatus Status, string? Text = nu
 /// <item>Planned end, when they started it and it is still running: "Done with Acme renewal prep?" Done / Need 30 more / Move to later.</item>
 /// <item>Running late, when a started block ran a few minutes past its end and the next block is due: "Running over — push Globex
 /// reply to 10:45?" Yes / Pick another time (opens Kept).</item>
+/// <item>Past its estimate, when it was started outside any planned block (or on another day): "Done with Acme renewal prep?",
+/// once per run, with the same answers as at a block's end.</item>
 /// </list>
 /// Only blocks of the person's own open tasks (never constants or meetings), only while they are working (their zone
 /// and week, not on leave), at most one pending at a time: a newer one replaces the older, and one that stopped being
@@ -91,7 +96,7 @@ public sealed class CheckInService(KeptDbContext db, PlanningService planning, S
         var running = await RunningAsync(person.Id, ct);
         foreach (var p in pending.ToList())
         {
-            if (!wanted || p.ExpiresAt <= now || !await StillTrueAsync(p, running, ct))
+            if (!wanted || p.ExpiresAt <= now || !await StillTrueAsync(p, running?.Task, ct))
             {
                 await CloseAsync(p, CheckInState.Expired, person, ct);
                 pending.Remove(p);
@@ -159,11 +164,14 @@ public sealed class CheckInService(KeptDbContext db, PlanningService planning, S
     /// <summary>
     /// What to ask now, from the person's planned spans and the task whose clock is running (if any). Pure, so the
     /// rules are tested on their own: a running task just past its block's end is End; a few minutes later with the
-    /// next block due it is Late; otherwise a block that just started is Start.
+    /// next block due it is Late; a running task with no block under it is End once its estimate runs out; otherwise a
+    /// block that just started is Start.
     /// </summary>
-    public static CheckInCandidate? Detect(IReadOnlyList<PlannedSpan> spans, Guid? running, DateTimeOffset now)
+    public static CheckInCandidate? Detect(IReadOnlyList<PlannedSpan> spans, RunningClock? clock, DateTimeOffset now)
     {
-        if (running is { } r && spans.LastOrDefault(s => s.Task == r && s.Start <= now) is { } current)
+        var running = clock?.Task;
+        // Only a block the run overlaps is "its" block: one that ended before it started says nothing about it.
+        if (clock is { Task: var r } && spans.LastOrDefault(s => s.Task == r && s.Start <= now && s.End > clock.Since) is { } current)
         {
             if (current.End > now)
             {
@@ -182,6 +190,12 @@ public sealed class CheckInService(KeptDbContext db, PlanningService planning, S
             return current.End > now - EndGrace
                 ? new CheckInCandidate(CheckInKind.End, $"end:{r:N}:{Stamp(current.End)}", r, current.Title, current.Start, current.End)
                 : null;
+        }
+
+        // Started outside the plan (another time, another day): asked by the clock, once per run.
+        if (clock is not null && now >= clock.Due)
+        {
+            return new CheckInCandidate(CheckInKind.End, $"run:{clock.Task:N}:{Stamp(clock.Since)}", clock.Task, clock.Title, clock.Since, clock.Due);
         }
 
         var starting = spans.LastOrDefault(s => s.Start <= now && s.Start > now - StartGrace && s.End > now && s.Task != running);
@@ -215,9 +229,25 @@ public sealed class CheckInService(KeptDbContext db, PlanningService planning, S
         return spans;
     }
 
-    private async Task<Guid?> RunningAsync(Guid userId, CancellationToken ct) =>
-        await db.TimeEntries.AsNoTracking().Where(e => e.UserId == userId && e.End == null && e.WorkItemId != null)
-            .OrderByDescending(e => e.Start).Select(e => e.WorkItemId).FirstOrDefaultAsync(ct);
+    private async Task<RunningClock?> RunningAsync(Guid userId, CancellationToken ct)
+    {
+        var entry = await db.TimeEntries.AsNoTracking().Where(e => e.UserId == userId && e.End == null && e.WorkItemId != null)
+            .OrderByDescending(e => e.Start).FirstOrDefaultAsync(ct);
+        if (entry?.WorkItemId is not { } id || await db.WorkItems.AsNoTracking().SingleOrDefaultAsync(w => w.Id == id, ct) is not { } task)
+        {
+            return null;
+        }
+
+        // The estimate as the planner sees it: an open commitment's, else the task's.
+        var committed = await db.Commitments.AsNoTracking().Where(c => c.WorkItemId == id && c.State == CommitmentState.Open)
+            .OrderBy(c => c.CreatedAt).Select(c => c.EstimateSeconds).FirstOrDefaultAsync(ct);
+        var estimate = TimeSpan.FromSeconds(committed > 0 ? committed : task.EffectiveEffortSeconds);
+        var before = await db.TimeEntries.AsNoTracking().Where(e => e.UserId == userId && e.WorkItemId == id && e.End != null && e.Start < entry.Start)
+            .Select(e => new { e.Start, e.End }).ToListAsync(ct);
+        var logged = before.Aggregate(TimeSpan.Zero, (sum, e) => sum + (e.End!.Value - e.Start));
+        var left = estimate - logged;
+        return new RunningClock(id, task.Title, entry.Start, entry.Start + (left > TimeSpan.Zero ? left : TimeSpan.Zero));
+    }
 
     /// <summary>Asked about this already: the same moment ever, or the same task lately unless the answer asked for it again.</summary>
     private async Task<bool> AskedAsync(Guid userId, CheckInCandidate c, DateTimeOffset now, CancellationToken ct)
@@ -435,6 +465,9 @@ public sealed class CheckInService(KeptDbContext db, PlanningService planning, S
         return c.Kind switch
         {
             CheckInKind.Start => (text.S("ciStart", t), text.S("ciStartBody", text.When(c.BlockStart, now), text.When(c.BlockEnd, now))),
+            // Asked by the clock: when it started and how long it was meant to take, not a plan it never had.
+            CheckInKind.End when c.Key.StartsWith("run:", StringComparison.Ordinal) =>
+                (text.S("ciEnd", t), text.S("ciRunBody", text.When(c.BlockStart, now), (int)Math.Round((c.BlockEnd - c.BlockStart).TotalMinutes))),
             CheckInKind.End => (text.S("ciEnd", t), text.S("ciEndBody", text.When(c.BlockEnd, now))),
             _ => (text.S("ciLate", NotificationText.Clip(nextTitle ?? "", 60), text.When(c.ProposedAt ?? now, now)), text.S("ciLateBody", t, text.When(c.BlockEnd, now))),
         };
