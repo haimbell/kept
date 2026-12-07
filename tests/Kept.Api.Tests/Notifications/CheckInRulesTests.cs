@@ -34,19 +34,60 @@ public sealed class CheckInRulesTests
     [InlineData("11:00", null, CheckInKind.Start)] // A never started: Globex's start
     public void Asks_by_the_plan_and_the_running_clock(string now, string? running, CheckInKind? expected)
     {
-        var c = CheckInService.Detect(Plan, running == "A" ? A : null, T(now));
+        var c = CheckInService.Detect(Plan, running == "A" ? Run(A, "10:00", 60) : null, T(now));
         Assert.Equal(expected, c?.Kind);
     }
+
+    /// <summary>A clock on <paramref name="task"/> running since <paramref name="since"/>, its estimate <paramref name="minutes"/> long.</summary>
+    private static RunningClock Run(Guid task, string since, int minutes) => new(task, "Acme renewal prep", T(since), T(since).AddMinutes(minutes));
 
     [Fact]
     public void Running_over_proposes_a_round_time_a_quarter_hour_on()
     {
-        var late = CheckInService.Detect(Plan, A, T("11:06"))!;
+        var late = CheckInService.Detect(Plan, Run(A, "10:00", 60), T("11:06"))!;
         Assert.Equal((B, T("11:25")), (late.Next!.Value, late.Proposed!.Value));
         Assert.StartsWith($"late:{A:N}:{B:N}:", late.Key, StringComparison.Ordinal);
-        // Without a block, a running task is never asked about; a different block starting is.
-        Assert.Null(CheckInService.Detect([], A, T("11:06")));
-        Assert.Equal(B, CheckInService.Detect([Plan[1]], A, T("11:01"))!.Task);
+        // A different block starting while the run is still within its estimate is asked about.
+        Assert.Equal(B, CheckInService.Detect([Plan[1]], Run(A, "10:30", 60), T("11:01"))!.Task);
+    }
+
+    [Theory]
+    [InlineData("10:20", null)] // within its estimate
+    [InlineData("10:25", CheckInKind.End)] // the estimate ran out
+    [InlineData("13:00", CheckInKind.End)] // and later still: there's no grace, only "once per run"
+    public void Started_outside_any_block_it_is_asked_when_the_estimate_runs_out(string now, CheckInKind? expected)
+    {
+        var c = CheckInService.Detect([], Run(A, "10:05", 20), T(now));
+        Assert.Equal(expected, c?.Kind);
+    }
+
+    [Fact]
+    public void Asked_by_the_clock_once_per_run_from_when_it_started()
+    {
+        var c = CheckInService.Detect([], Run(A, "10:05", 20), T("10:30"))!;
+        Assert.Equal((A, T("10:05"), T("10:25")), (c.Task, c.Start, c.End));
+        Assert.Equal(c.Key, CheckInService.Detect([], Run(A, "10:05", 20), T("11:30"))!.Key); // same run, same question
+        Assert.NotEqual(c.Key, CheckInService.Detect([], Run(A, "12:00", 5), T("12:10"))!.Key); // started again: a new run
+        Assert.StartsWith("run:", c.Key, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_block_that_ended_before_the_run_started_is_not_its_block()
+    {
+        // Yesterday's-style case: planned 10:00–11:00, started at 11:20 with 20 min left. The old block says nothing about it:
+        // no "done?" the moment it starts, and asked when the estimate runs out.
+        Assert.Null(CheckInService.Detect(Plan[..1], Run(A, "11:20", 20), T("11:25")));
+        Assert.Equal(CheckInKind.End, CheckInService.Detect(Plan[..1], Run(A, "11:20", 20), T("11:41"))?.Kind);
+    }
+
+    [Fact]
+    public void A_run_on_another_day_than_its_block_is_asked_by_the_clock()
+    {
+        // The block was the day before (out of the three hours the spans cover), so the clock decides.
+        var nextDay = T("10:00").AddDays(1);
+        var clock = new RunningClock(A, "Acme renewal prep", nextDay, nextDay.AddMinutes(20));
+        Assert.Null(CheckInService.Detect([], clock, nextDay.AddMinutes(19)));
+        Assert.Equal(CheckInKind.End, CheckInService.Detect([], clock, nextDay.AddMinutes(21))?.Kind);
     }
 
     [Fact]

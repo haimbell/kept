@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Kept.Api.Planning;
 using Kept.Core.Calendar;
 using Kept.Core.People;
 using Kept.Core.Planning;
@@ -182,5 +183,77 @@ public sealed class PlanningTests(KeptApiFactory factory) : IClassFixture<KeptAp
         Assert.Equal(1, count.GetProperty("toAccept").GetInt32());
         Assert.Equal(count.GetProperty("toAccept").GetInt32() + count.GetProperty("unassigned").GetInt32() + count.GetProperty("missed").GetInt32(),
             count.GetProperty("total").GetInt32());
+    }
+
+    /// <summary>A task of Maya's, a block of it placed by hand at <paramref name="blockStart"/>, and optionally a clock started at <paramref name="runningSince"/>.</summary>
+    private async Task<Guid> TaskWithBlockAsync(Guid owner, string title, int minutes, DateTimeOffset blockStart, DateTimeOffset? runningSince = null)
+    {
+        var id = Guid.Empty;
+        blockStart = blockStart.ToUniversalTime();
+        runningSince = runningSince?.ToUniversalTime();
+        await factory.AsOrgAsync((db, org) =>
+        {
+            var item = new WorkItem { OrgId = org, Title = title, OwnerId = owner, CreatedById = owner, Status = WorkStatus.Open, EffortSeconds = minutes * 60, Rank = 10,
+                CreatedAt = blockStart.AddDays(-1), UpdatedAt = blockStart.AddDays(-1) };
+            db.WorkItems.Add(item);
+            db.ScheduledBlocks.Add(new ScheduledBlock { OrgId = org, UserId = owner, WorkItemId = item.Id, Start = blockStart, End = blockStart.AddMinutes(minutes), PlannedAt = blockStart.AddDays(-1) });
+            if (runningSince is { } since)
+            {
+                db.TimeEntries.Add(new TimeEntry { OrgId = org, UserId = owner, WorkItemId = item.Id, Start = since, Source = TimeEntrySource.Prompt });
+            }
+
+            id = item.Id;
+            return Task.CompletedTask;
+        });
+        return id;
+    }
+
+    private async Task<List<JsonElement>> ReplanAsync(HttpClient client, Guid task)
+    {
+        var response = await client.PostAsJsonAsync("/api/plan/replan", new { date = "2026-12-03" }, Ct);
+        response.EnsureSuccessStatusCode();
+        var day = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        return [.. day.GetProperty("blocks").EnumerateArray().Where(b => b.TryGetProperty("task", out var t) && t.ValueKind == JsonValueKind.Object && t.GetProperty("id").GetGuid() == task)];
+    }
+
+    private static int Minutes(IEnumerable<JsonElement> blocks) =>
+        blocks.Sum(b => (int)(b.GetProperty("end").GetDateTimeOffset() - b.GetProperty("start").GetDateTimeOffset()).TotalMinutes);
+
+    [Fact]
+    public async Task A_block_missed_yesterday_is_planned_again_today_in_full()
+    {
+        var maya = await MayaAsync("maya.missed@example.com");
+        var reply = await TaskWithBlockAsync(maya.Id, "Reply on deal terms", 30, Local("10:00", day: -1));
+
+        var today = await ReplanAsync(maya.Client, reply);
+
+        Assert.Equal(30, Minutes(today));
+        Assert.All(today, b => Assert.True(b.GetProperty("start").GetDateTimeOffset() >= Local("09:00")));
+    }
+
+    [Fact]
+    public async Task A_task_still_running_past_its_estimate_stays_on_today_from_now()
+    {
+        var maya = await MayaAsync("maya.running@example.com");
+        // Planned yesterday 11:00–11:20, started then and never stopped.
+        var reply = await TaskWithBlockAsync(maya.Id, "Reply on deal terms", 20, Local("11:00", day: -1), runningSince: Local("11:00", day: -1));
+
+        var today = await ReplanAsync(maya.Client, reply);
+
+        var block = Assert.Single(today);
+        Assert.Equal((Local("09:00"), Local("09:15")), (block.GetProperty("start").GetDateTimeOffset(), block.GetProperty("end").GetDateTimeOffset()));
+    }
+
+    [Fact]
+    public async Task A_block_that_passed_earlier_today_still_counts_but_the_task_keeps_a_short_block()
+    {
+        var maya = await MayaAsync("maya.passed@example.com");
+        var reply = await TaskWithBlockAsync(maya.Id, "Reply on deal terms", 30, Local("09:00"));
+        factory.Clock.Set(Local("10:00").ToUniversalTime());
+
+        var later = (await ReplanAsync(maya.Client, reply)).Where(b => b.GetProperty("start").GetDateTimeOffset() >= Local("10:00")).ToList();
+
+        // Its 30 minutes passed today, so they count as used; it's still open, so it keeps 15 more.
+        Assert.Equal(PlanningService.OverrunMinutes, Minutes(later));
     }
 }

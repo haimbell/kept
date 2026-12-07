@@ -56,6 +56,9 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    /// <summary>What an open task past its estimate still gets, each time the plan is made, until it's done.</summary>
+    public const int OverrunMinutes = 15;
+
     /// <summary>Plans the week containing <paramref name="date"/> and saves it. Runs one at a time per person.</summary>
     public async Task<PlanOutcome> PlanAsync(Guid userId, DateOnly date, ReplanMode mode = ReplanMode.Week, CancellationToken ct = default)
     {
@@ -133,9 +136,14 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
             return e > s ? (int)(e - s).TotalMinutes : 0;
         }
 
+        // A task's block from an earlier day that nobody logged time on wasn't worked: only today's passed blocks count
+        // as done without a clock, so the plan doesn't jump around during the day.
+        var localNow = TimeZoneInfo.ConvertTime(now, zone).DateTime;
+        var todayStart = new DateTimeOffset(localNow.Date, zone.GetUtcOffset(localNow.Date));
         int DoneOnTask(Guid id) => Math.Max(
             entries.Where(e => e.WorkItemId == id).Sum(e => Minutes(e.Start, e.End ?? now)),
-            pastBlocks.Where(b => b.WorkItemId == id).Sum(b => Minutes(b.Start, b.End)));
+            pastBlocks.Where(b => b.WorkItemId == id && b.Start >= todayStart).Sum(b => Minutes(b.Start, b.End)));
+        var running = entries.Where(e => e.End == null && e.WorkItemId != null).Select(e => e.WorkItemId!.Value).ToHashSet();
         int DoneOnRecurring(Guid id, DateTimeOffset since) => Math.Max(
             entries.Where(e => e.RecurringWorkId == id).Sum(e => Minutes(e.Start, e.End ?? now, since)),
             pastBlocks.Where(b => b.RecurringWorkId == id).Sum(b => Minutes(b.Start, b.End, since)));
@@ -162,12 +170,15 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
             var commitment = commitmentByTask.GetValueOrDefault(t.Id);
             var effort = commitment?.EstimateSeconds > 0 ? commitment.EstimateSeconds : t.EffectiveEffortSeconds;
             var target = t.TargetAt ?? commitment?.DueAt;
+            var estimate = (int)Math.Ceiling(effort / 60.0);
             return new SchedTask
             {
                 Id = t.Id,
                 // A commitment with a due time is deadline-bound work (plan, step 3).
                 TimeClass = commitment is not null || t.TimeClass == TimeClass.DeadlineBound ? TimeClass.DeadlineBound : TimeClass.Flexible,
-                RemainingMinutes = Math.Max(0, (int)Math.Ceiling(effort / 60.0) - DoneOnTask(t.Id)),
+                // Open is never finished: past its estimate it still gets a short block until the person says done.
+                RemainingMinutes = Math.Max(Math.Min(OverrunMinutes, estimate), estimate - DoneOnTask(t.Id)),
+                Running = running.Contains(t.Id),
                 MinBlockMinutes = t.MinBlockMinutes,
                 Splittable = t.Splittable,
                 ContextId = t.ContextId,

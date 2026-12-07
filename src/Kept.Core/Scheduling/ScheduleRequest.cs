@@ -101,6 +101,9 @@ public sealed record SchedTask
     public DateTimeOffset? CommittedAt { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 
+    /// <summary>Its clock is running: what is left of it is placed first, from now.</summary>
+    public bool Running { get; init; }
+
     internal bool IsDeadlineBound => TimeClass == TimeClass.DeadlineBound && (TargetAt ?? DeadlineAt) is not null;
 }
 

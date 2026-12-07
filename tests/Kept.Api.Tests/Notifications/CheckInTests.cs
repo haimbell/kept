@@ -152,6 +152,37 @@ public sealed class CheckInTests(KeptApiFactory factory) : IClassFixture<KeptApi
     }
 
     [Fact]
+    public async Task Started_the_day_after_its_block_it_is_asked_when_the_estimate_runs_out_once()
+    {
+        At(6, "08:00");
+        var (client, id, endpoint) = await PushPersonAsync("gal");
+        // Planned Sunday 11:00–11:20, never started then.
+        var reply = await TaskAsync(id, "Reply on deal terms", J(6, "11:00"), 20);
+
+        // Monday: started at 10:00, outside any block.
+        At(7, "10:00");
+        (await client.PostAsync($"/api/tasks/{reply}/start", null, Ct)).EnsureSuccessStatusCode();
+        At(7, "10:19");
+        await _host.TickAsync();
+        Assert.Empty(_host.Push.To(endpoint));
+
+        // Its 20 minutes ran out: "done?", with when it started and how long it was meant to take.
+        At(7, "10:21");
+        await _host.TickAsync();
+        var end = Assert.Single(_host.Push.To(endpoint));
+        Assert.Equal("Done with Reply on deal terms?", end.Title);
+        Assert.Equal("Started 10:00 · estimated 20 min", end.Body);
+        Assert.Equal(["done", "more30", "later"], end.Actions!.Select(a => a.Action).ToArray());
+
+        // Unanswered and expired: not asked again for the same run.
+        At(7, "12:00");
+        await _host.TickAsync();
+        At(7, "12:30");
+        await _host.TickAsync();
+        Assert.Single(_host.Push.To(endpoint));
+    }
+
+    [Fact]
     public async Task Quiet_hours_leave_and_the_switch_keep_check_ins_silent()
     {
         At(6, "08:00");
