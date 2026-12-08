@@ -29,6 +29,9 @@ public sealed class KeptApiFactory : WebApplicationFactory<Program>, IAsyncLifet
     /// <summary>Every email the app sends; nothing reaches a real server. Set up by default, as with SMTP configured.</summary>
     public FakeEmailSender Email { get; } = new();
 
+    /// <summary>Public holiday lists, instead of date.nager.at.</summary>
+    public FakeHolidaySource Holidays { get; } = new();
+
     /// <summary>Every event the app logs, as the configured sinks get it.</summary>
     public LogCapture Logs { get; } = new();
 
@@ -38,12 +41,14 @@ public sealed class KeptApiFactory : WebApplicationFactory<Program>, IAsyncLifet
         builder.UseSetting("Kept:Search:EmbedIntervalSeconds", "0");
         // Background sync and policy ticks run only when a test calls them.
         builder.UseSetting("Sources:RunnerEnabled", "false");
+        builder.UseSetting("Kept:Holidays:IntervalHours", "0");
         builder.ConfigureServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<Kept.Api.Ai.IAiClient>(Ai);
             services.AddSingleton<Kept.Api.Email.IEmailSender>(Email);
             services.AddSingleton<ILogEventSink>(Logs);
+            services.AddSingleton<Kept.Api.Holidays.IHolidaySource>(Holidays);
         });
     }
 
@@ -85,4 +90,23 @@ public sealed class FakeEmailSender : Kept.Api.Email.IEmailSender
         Sent.Enqueue(message);
         return Task.CompletedTask;
     }
+}
+
+public sealed class FakeHolidaySource : Kept.Api.Holidays.IHolidaySource
+{
+    public Dictionary<(string Country, int Year), List<Kept.Api.Holidays.HolidayEntry>> Lists { get; } = new();
+
+    public bool Down { get; set; }
+
+    public int Calls { get; private set; }
+
+    public Task<IReadOnlyList<Kept.Api.Holidays.HolidayEntry>> HolidaysAsync(string country, int year, CancellationToken ct)
+    {
+        Calls++;
+        if (Down) throw new HttpRequestException("down");
+        return Task.FromResult<IReadOnlyList<Kept.Api.Holidays.HolidayEntry>>(Lists.GetValueOrDefault((country, year)) ?? []);
+    }
+
+    public Task<IReadOnlyList<Kept.Api.Holidays.HolidayCountry>> CountriesAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Kept.Api.Holidays.HolidayCountry>>([new("MT", "Malta"), new("PH", "Philippines"), new("UA", "Ukraine"), new("US", "United States")]);
 }

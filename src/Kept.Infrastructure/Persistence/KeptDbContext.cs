@@ -53,6 +53,7 @@ public sealed class KeptDbContext(DbContextOptions<KeptDbContext> options, ICurr
     public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();
     public DbSet<AttentionDismissal> AttentionDismissals => Set<AttentionDismissal>();
     public DbSet<CalendarEvent> CalendarEvents => Set<CalendarEvent>();
+    public DbSet<PublicHoliday> PublicHolidays => Set<PublicHoliday>();
 
     public DbSet<ResponsePolicy> ResponsePolicies => Set<ResponsePolicy>();
     public DbSet<TriggerEvent> TriggerEvents => Set<TriggerEvent>();

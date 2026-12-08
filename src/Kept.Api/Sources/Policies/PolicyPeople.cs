@@ -76,9 +76,9 @@ public sealed class PolicyPeople(KeptDbContext db)
         return await db.Users.Where(u => u.OrgId == orgId && db.UserRoles.Any(ur => ur.UserId == u.Id && ur.RoleId == adminRole)).Select(u => u.Id).ToListAsync(ct);
     }
 
-    /// <summary>On leave or out right now (a leave event covers this instant).</summary>
+    /// <summary>On leave, out or on a public holiday right now (time off covers this instant).</summary>
     public Task<bool> AwayAsync(Guid userId, DateTimeOffset at, CancellationToken ct) =>
-        db.CalendarEvents.AnyAsync(e => e.UserId == userId && e.Kind == CalendarEventKind.Leave && e.Start <= at && e.End > at, ct);
+        db.CalendarEvents.AnyAsync(e => e.UserId == userId && (e.Kind == CalendarEventKind.Leave || e.Kind == CalendarEventKind.Holiday) && e.Start <= at && e.End > at, ct);
 
     /// <summary>Adds an alert unless this person already has one for the same task, kind and step.</summary>
     public async Task AlertAsync(Guid userId, AlertKind kind, AlertLevel level, Guid? workItemId, Guid? triggerId, string text, string? step = null,

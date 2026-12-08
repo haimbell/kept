@@ -26,6 +26,7 @@ export const adminSettings: SettingsEntry[] = [
   { name: 'settings-ai-spend', label: 'settings.aiSpend' },
   { name: 'settings-targets', label: 'settings.targets' },
   { name: 'settings-week', label: 'settings.companyWeek' },
+  { name: 'settings-holidays', label: 'settings.holidays' },
   { name: 'settings-reminders', label: 'settings.reminders' },
 ]
 

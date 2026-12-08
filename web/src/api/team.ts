@@ -30,6 +30,10 @@ export interface Person extends Named {
   teamIds: string[]
   /** Null: they haven't signed in yet, so their invite is still out. */
   lastActiveAt: string | null
+  /** The country an admin set for public holidays (ISO code); null: their time zone's. */
+  country?: string | null
+  /** The country whose public holidays they get; null: Kept can't tell from their time zone. */
+  countryInUse?: string | null
 }
 
 /** An invite: emailed when the install can send email; the link always, to pass on another way. */
