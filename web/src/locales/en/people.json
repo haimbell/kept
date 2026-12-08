@@ -44,7 +44,11 @@
     "countryFromZone": "From their time zone",
     "countryFromZoneShort": "Their time zone's country",
     "countryUnknown": "Not set",
-    "countryNoHolidays": "No public holidays"
+    "countryNoHolidays": "No public holidays",
+    "timeZone": "Time zone",
+    "zoneSame": "Same time as you",
+    "zoneBehind": "{gap} behind you",
+    "zoneAhead": "{gap} ahead of you"
   },
   "access": {
     "member": "Member",

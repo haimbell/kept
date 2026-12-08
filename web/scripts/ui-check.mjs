@@ -75,6 +75,7 @@ const pages = [
   { name: 'team-one', path: '/team?team=team-support' },
   { name: 'person', path: `/team/${brendon}` },
   { name: 'person-day', path: `/team/${brendon}?view=day` },
+  { name: 'person-their-time', path: `/team/${brendon}?clock=theirs` },
   { name: 'person-task', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: 'Find more SMS deals' }).first().click() },
   { name: 'person-group', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: '14 tasks' }).first().click() },
   { name: 'person-group-open', path: `/team/${brendon}`, act: async (p) => { await p.locator('.pp .blk', { hasText: '14 tasks' }).first().click(); await p.locator('.tgl-item').nth(1).click() } },

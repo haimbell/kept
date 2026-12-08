@@ -268,6 +268,8 @@ a.sr:hover { color: var(--link); border-color: var(--accent-mid); }
 .cal { position: relative; margin-block: 8px; margin-inline: 56px 0; }
 .cal.compact { margin-inline-start: 0; }
 .gl { position: absolute; inset-inline: 0; border-block-start: 1px solid var(--grid); }
+/* Outside someone's working hours: they can't be reached then. */
+.offh { position: absolute; inset-inline: 0; background: repeating-linear-gradient(135deg, var(--line-soft) 0 6px, transparent 6px 12px); opacity: 0.7; pointer-events: none; }
 .hl { position: absolute; inset-inline-start: -56px; inline-size: 44px; text-align: end; margin-block-start: -9px; font-size: 12px; color: var(--faint); }
 .blk {
   --in: 8px; position: absolute; z-index: 1; inset-inline: var(--in); box-sizing: border-box; border-radius: var(--radius-sm); padding: 5px 12px; overflow: hidden;

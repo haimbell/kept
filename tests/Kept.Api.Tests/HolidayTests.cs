@@ -102,6 +102,30 @@ public sealed class HolidayTests(KeptApiFactory factory) : IClassFixture<KeptApi
     }
 
     [Fact]
+    public async Task An_admin_sets_the_time_zone_of_someone_abroad_and_their_week_and_holidays_follow_it()
+    {
+        Lists();
+        var admin = await factory.ManagerAsync();
+        var (abbyClient, abby) = await factory.MemberAsync("abby.holidays@example.com");
+
+        // Invited with the org's zone (Malta); she works from Manila.
+        var set = await admin.PutAsJsonAsync($"/api/people/{abby}/time-zone", new { timeZone = "Asia/Manila" }, Ct);
+        set.EnsureSuccessStatusCode();
+        var row = await set.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal(("Asia/Manila", "PH"), (row.GetProperty("timeZone").GetString(), row.GetProperty("countryInUse").GetString()));
+        Assert.Equal(["Rizal Day"], await HolidaysOf(abby));
+
+        var week = await admin.GetFromJsonAsync<JsonElement>($"/api/people/{abby}/week", Ct);
+        Assert.Equal("Asia/Manila", week.GetProperty("timeZone").GetString());
+        Assert.Equal("PH", week.GetProperty("person").GetProperty("country").GetString());
+
+        var bad = await admin.PutAsJsonAsync($"/api/people/{abby}/time-zone", new { timeZone = "Manila" }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        var notAdmin = await abbyClient.PutAsJsonAsync($"/api/people/{abby}/time-zone", new { timeZone = "Europe/Malta" }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, notAdmin.StatusCode);
+    }
+
+    [Fact]
     public async Task The_admin_adds_a_day_the_list_doesnt_have_and_only_such_a_day_can_be_removed()
     {
         Lists();

@@ -98,6 +98,7 @@ const routes: Route[] = [
   ['GET', /^\/api\/teams\/([^/]+)\/load$/, (m) => { const l = teamLoad(m[1]!); return l ? ok(l) : { status: 404 } }],
   ['GET', /^\/api\/teams\/([^/]+)\/waiting$/, () => ok(teamWaiting)],
   ['GET', /^\/api\/people$/, () => ok(org.people)],
+  ['PUT', /^\/api\/people\/([^/]+)\/time-zone$/, (m, __, body) => ok({ ...org.people.find((p) => p.id === m[1]), timeZone: (body as { timeZone: string }).timeZone })],
   ['PUT', /^\/api\/people\/([^/]+)\/country$/, (_, __, body) => ok({ country: (body as { country: string | null }).country, countryInUse: (body as { country: string | null }).country ?? 'MT' })],
   ['GET', /^\/api\/admin\/holidays\/countries$/, () => ok(hol.countries)],
   ['GET', /^\/api\/admin\/holidays$/, (_, q) => ok(hol.holidays(q.get('year') ? Number(q.get('year')) : null))],
@@ -156,11 +157,11 @@ const routes: Route[] = [
     if (!devices.includes(found)) devices.push(found)
     return ok(found)
   }],
-  ['GET', new RegExp(`^${P}/week$`), () => ok(person.week)],
+  ['GET', new RegExp(`^${P}/week$`), () => ok(person.brendonWeek)],
   ['GET', new RegExp(`^${P}/history$`), () => ok(person.history)],
-  ['GET', new RegExp(`^${P}/plan$`), () => ok(person.personPlan)],
+  ['GET', new RegExp(`^${P}/plan$`), () => ok(person.brendonPlan)],
   ['GET', new RegExp(`^${P}/today$`), () => ok(person.today)],
-  ['GET', new RegExp(`^${P}/time-off$`), () => ok(person.timeOff)],
+  ['GET', new RegExp(`^${P}/time-off$`), () => ok(person.inMalta(person.timeOff))],
   ['GET', new RegExp(`^${P}/routines$`), () => ok([])],
   ['GET', new RegExp(`^${P}/tasks$`), (_, q) => ok(person.findTasks(q.get('q') ?? ''))],
   ['GET', new RegExp(`^${P}/tasks/([^/]+)/priority$`), (m) => ok({ taskId: m[1], horizon: 'thisWeek', rank: 50 })],

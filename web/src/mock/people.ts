@@ -12,9 +12,10 @@ const SUPPORT = 'team-support'
 const FINANCE = 'team-finance'
 
 /** Where they work from: Malta by time zone unless set (country), or null when the time zone doesn't say. */
+const zones: Record<string, string> = { MT: 'Europe/Malta', IL: 'Asia/Jerusalem', PH: 'Asia/Manila', UA: 'Europe/Kyiv', US: 'America/New_York' }
 const person = (id: string, name: string, jobRole: string | null, access: Person['access'], teamIds: string[], lastActiveAt: string | null,
-  country: string | null = null, countryInUse: string | null = country ?? 'MT'): Person =>
-  ({ id, name, email: `${name.split(' ')[0]!.toLowerCase()}@halden.example`, jobRole, access, teamIds, lastActiveAt, country, countryInUse })
+  country: string | null = null, countryInUse: string | null = country ?? 'MT', timeZone = zones[countryInUse ?? ''] ?? 'UTC'): Person =>
+  ({ id, name, email: `${name.split(' ')[0]!.toLowerCase()}@halden.example`, jobRole, access, teamIds, lastActiveAt, country, countryInUse, timeZone })
 
 export const people: Person[] = [
   person(DANA, 'Dana Levi', 'Sales manager', 'admin', [COMMERCIAL], ago(2), null, 'IL'),
@@ -22,7 +23,7 @@ export const people: Person[] = [
   person('p-maya', 'Maya Cohen', 'Account owner', 'member', [COMMERCIAL], ago(60 * 3)),
   person('p-tom', 'Tom Bar', 'Account owner', 'member', [COMMERCIAL, SUPPORT], ago(60 * 26)),
   person('p-noa', 'Noa Peretz', 'Support lead', 'manager', [SUPPORT], ago(45), null, 'PH'),
-  person('p-sam', 'Sam Ortiz', 'Support agent', 'member', [SUPPORT], ago(60 * 5), 'PH'),
+  person('p-sam', 'Sam Ortiz', 'Support agent', 'member', [SUPPORT], ago(60 * 5), 'PH', 'PH', 'Asia/Jerusalem'),
   person('p-lior', 'Lior Ben-David', 'Support agent', 'member', [SUPPORT], null, 'UA'),
   person('p-eli', 'Eli Friedman', 'Controller', 'manager', [FINANCE], ago(60 * 24 * 3), null, 'US'),
   person('p-omer', 'Omer Katz', null, 'member', [], null, null, null),

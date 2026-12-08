@@ -108,6 +108,20 @@
     "due": "Due",
     "effort": "Effort",
     "source": "From",
-    "tags": "Tags"
+    "tags": "Tags",
+    "yourClock": "Times are on your clock, {name}’s beside them; striped hours are outside {name}’s working hours.",
+    "theirClock": "Times are on {name}’s clock; striped hours are outside working hours.",
+    "you": "You"
+  },
+  "zone": {
+    "label": "Where they are and their time",
+    "same": "Same time as you",
+    "behind": "{gap} behind you",
+    "ahead": "{gap} ahead of you",
+    "now": "{time} for {name} now",
+    "hours": "Works {theirs} {name}’s time = {yours} yours",
+    "clock": "Show times on",
+    "yourTime": "Your time",
+    "theirTime": "{name}’s time"
   }
 }

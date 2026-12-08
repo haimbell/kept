@@ -7,11 +7,13 @@ import { countryName, holidaysApi } from '../../api/holidays'
 import { ago } from '../../lib/connections'
 import { currentUser } from '../../session'
 import { useLive } from '../../lib/live'
+import { gapMinutes, gapSize } from '../../lib/zones'
 
 /**
  * People and teams (Admin; the designs' Users tab). Invite someone: Kept emails them a single-use link to choose a
  * password (or the admin gets the link to pass on, when this install can't send email). Each person's teams, job role
- * (role ranges match it), access, and whether they have signed in yet, with "Resend invite" until they do. Then the
+ * (role ranges match it), where they work from, their time zone (an invite gets the org's), access, and whether they
+ * have signed in yet, with "Resend invite" until they do. Then the
  * teams: name, manager, members. Ranges stay in Capacity targets.
  */
 const { t, locale } = useI18n()
@@ -105,6 +107,16 @@ const seen = (p: Person) => (p.lastActiveAt ? t('people.list.seen', { when: ago(
 
 const setJobRole = (p: Person, jobRole: string) => (jobRole.trim() || null) !== p.jobRole && run(() => teamApi.updatePerson(p.id, { jobRole: jobRole.trim() || null }))
 const setCountry = (p: Person, country: string) => run(() => holidaysApi.setCountry(p.id, country || null))
+const timeZones = Intl.supportedValuesOf('timeZone')
+const zonesFor = (p: Person) => (p.timeZone && !timeZones.includes(p.timeZone) ? [p.timeZone, ...timeZones] : timeZones)
+const setTimeZone = (p: Person, zone: string) => run(() => teamApi.setTimeZone(p.id, zone))
+/** How their clock stands to yours: a wrong zone shows at a glance ("Same time as you" for someone in Manila). */
+function zoneHint(p: Person) {
+  const mine = currentUser.value?.timeZone
+  if (!p.timeZone || !mine || p.id === currentUser.value?.id) return ''
+  const gap = gapMinutes(p.timeZone, mine)
+  return gap === 0 ? t('people.list.zoneSame') : t(gap < 0 ? 'people.list.zoneBehind' : 'people.list.zoneAhead', { gap: gapSize(gap, locale.value) })
+}
 /** The empty choice: their time zone's country by name, or "Not set" when the time zone doesn't say. */
 const zoneCountry = (p: Person) =>
   !p.country && p.countryInUse ? countryName(p.countryInUse, locale.value) : p.country ? t('people.list.countryFromZoneShort') : t('people.list.countryUnknown')
@@ -197,6 +209,7 @@ const saveMembers = (team: Team) =>
               <th>{{ t('people.list.teams') }}</th>
               <th>{{ t('people.list.jobRole') }}</th>
               <th>{{ t('people.list.country') }}</th>
+              <th>{{ t('people.list.timeZone') }}</th>
               <th>{{ t('people.list.access') }}</th>
               <th><span class="sr-only">{{ t('people.list.resend') }}</span></th>
             </tr>
@@ -224,6 +237,12 @@ const saveMembers = (team: Team) =>
                   <option v-for="c in countryOptions" :key="c.code" :value="c.code">{{ c.name }}</option>
                 </select>
                 <div v-if="!p.country" class="s hint" :class="{ warn: !p.countryInUse }">{{ p.countryInUse ? t('people.list.countryFromZone') : t('people.list.countryNoHolidays') }}</div>
+              </td>
+              <td class="zone" :data-label="t('people.list.timeZone')">
+                <select class="inp" :value="p.timeZone ?? ''" :aria-label="t('people.list.timeZone')" dir="ltr" @change="setTimeZone(p, ($event.target as HTMLSelectElement).value)">
+                  <option v-for="z in zonesFor(p)" :key="z" :value="z">{{ z }}</option>
+                </select>
+                <div v-if="zoneHint(p)" class="s hint">{{ zoneHint(p) }}</div>
               </td>
               <td class="access" :data-label="t('people.list.access')">
                 <select class="inp" :value="p.access" :aria-label="t('people.list.access')" :disabled="p.id === currentUser?.id" @change="setAccess(p, ($event.target as HTMLSelectElement).value as Access)">
@@ -322,7 +341,7 @@ const saveMembers = (team: Team) =>
 .status .s { margin-block-start: 3px; }
 .acts { text-align: end; white-space: nowrap; }
 .inp.unset { color: var(--warn-ink, var(--muted)); }
-.country .hint { margin-block-start: 3px; }
+.country .hint, .zone .hint { margin-block-start: 3px; }
 .country .hint.warn { color: var(--warn-ink, var(--muted)); }
 .inp { block-size: 34px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding-inline: 8px; font: inherit; font-size: 13px; background: var(--surface); box-sizing: border-box; inline-size: 100%; min-inline-size: 120px; }
 .team { display: flex; flex-direction: column; gap: 8px; padding-block: 12px; border-block-start: 1px solid var(--line-soft); }
@@ -352,8 +371,8 @@ const saveMembers = (team: Team) =>
   .tbl td.status, .tbl td.teams, .tbl td.acts { grid-column: 1 / -1; }
   .tbl td.status { display: flex; align-items: center; gap: 8px; }
   .tbl td.status .s { margin: 0; }
-  .tbl td.country { grid-column: 1 / -1; }
-  .tbl td.role::before, .tbl td.access::before, .tbl td.country::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); margin-block-end: 4px; }
+  .tbl td.country, .tbl td.zone { grid-column: 1 / -1; }
+  .tbl td.role::before, .tbl td.access::before, .tbl td.country::before, .tbl td.zone::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); margin-block-end: 4px; }
   .tbl td.acts { text-align: start; }
   .inp { min-inline-size: 0; }
 }
