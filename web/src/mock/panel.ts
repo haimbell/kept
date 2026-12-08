@@ -7,6 +7,8 @@ import { personPlan } from './person'
  * the beta: work a chat assistant added with a title only ("Explore new content ideas…", the Darren case), work it added with
  * context, and work someone gave her.
  */
+const shift = (iso: string, minutes: number) => new Date(new Date(iso).getTime() + minutes * 60_000).toISOString()
+
 const extra: Record<string, Partial<TaskPanel>> = {
   'Explore new content ideas and marketing opportunities': { origin: 'mcp', notes: null, createdAt: '2026-11-30T11:18:00Z' },
   'Find more SMS deals in the UK': {
@@ -19,6 +21,14 @@ const extra: Record<string, Partial<TaskPanel>> = {
   'Onboard TrafficKnights brands onto the platform': {
     origin: 'app', createdBy: 'Oren Shalev', createdAt: '2026-11-29T07:40:00Z', notes: 'Add their four brands and the tracking links. Their account manager is waiting.',
     people: [{ role: 'requester', name: 'Oren Shalev', detail: null }, { role: 'assignee', name: 'Dana Levi', detail: null }],
+    // Two coding agents on it: the API side still going, the web side done and waiting for Dana's review.
+    agents: [
+      { id: 'ag1', repo: 'acme/platform-api', branch: 'trafficknights-brands', thread: 'acme/platform-api#212', client: 'Claude Code', state: 'working',
+        startedAt: shift(MOCK_NOW, -50), lastSeenAt: shift(MOCK_NOW, -3), finishedAt: null, summary: null, pullRequestUrl: null },
+      { id: 'ag2', repo: 'acme/platform-web', branch: 'trafficknights-brands', thread: 'acme/platform-web#88', client: 'Claude Code', state: 'finished',
+        startedAt: shift(MOCK_NOW, -90), lastSeenAt: shift(MOCK_NOW, -20), finishedAt: shift(MOCK_NOW, -20),
+        summary: 'Brand picker lists the four TrafficKnights brands; tracking links shown per brand.', pullRequestUrl: 'https://github.com/acme/platform-web/pull/91' },
+    ],
   },
 }
 

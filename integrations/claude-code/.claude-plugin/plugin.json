@@ -1,0 +1,9 @@
+{
+  "name": "kept-agent",
+  "version": "1.0.0",
+  "description": "Coding agents tell Kept when they start work on a task, that they're still at it, and when their part is done. Needs Kept's MCP server connected and a personal Kept token with write access.",
+  "homepage": "https://github.com/haimbell/kept/blob/main/docs/claude-code-agents.md",
+  "author": {
+    "name": "Kept"
+  }
+}

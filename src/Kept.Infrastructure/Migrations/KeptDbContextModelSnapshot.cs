@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201170822_SkippedSourceItems";
+    public override string LastMigrationId => "20261207184227_AgentSessions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -232,6 +232,86 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_personal_access_tokens_user_id");
 
                 b.ToTable("personal_access_tokens");
+            });
+
+        modelBuilder.Entity("Kept.Core.Agents.AgentSession", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Branch")
+                    .IsRequired()
+                    .HasMaxLength(250)
+                    .HasColumnType("character varying(250)")
+                    .HasColumnName("branch");
+
+                b.Property<string>("Client")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("client");
+
+                b.Property<DateTimeOffset?>("FinishedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("finished_at");
+
+                b.Property<DateTimeOffset>("LastSeenAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_seen_at");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<string>("PullRequestUrl")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("pull_request_url");
+
+                b.Property<string>("Repo")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("repo");
+
+                b.Property<DateTimeOffset>("StartedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("started_at");
+
+                b.Property<string>("Summary")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("summary");
+
+                b.Property<string>("Thread")
+                    .HasMaxLength(220)
+                    .HasColumnType("character varying(220)")
+                    .HasColumnName("thread");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<Guid>("WorkItemId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("work_item_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_agent_sessions");
+
+                b.HasIndex("OrgId")
+                    .HasDatabaseName("ix_agent_sessions_org_id");
+
+                b.HasIndex("WorkItemId")
+                    .HasDatabaseName("ix_agent_sessions_work_item_id");
+
+                b.HasIndex("UserId", "Repo", "Branch")
+                    .IsUnique()
+                    .HasDatabaseName("ix_agent_sessions_user_id_repo_branch")
+                    .HasFilter("finished_at IS NULL");
+
+                b.ToTable("agent_sessions");
             });
 
         modelBuilder.Entity("Kept.Core.Ai.AiBudgetAlert", b =>
@@ -4332,6 +4412,30 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_personal_access_tokens_asp_net_users_user_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Agents.AgentSession", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_agent_sessions_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_agent_sessions_asp_net_users_user_id");
+
+                b.HasOne("Kept.Core.Planning.WorkItem", null)
+                    .WithMany()
+                    .HasForeignKey("WorkItemId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_agent_sessions_work_items_work_item_id");
             });
 
         modelBuilder.Entity("Kept.Core.Ai.AiBudgetAlert", b =>

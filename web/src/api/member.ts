@@ -106,6 +106,24 @@ export interface TaskPanel {
   createdAt?: string | null
   /** Who added it, when it wasn't you. */
   createdBy?: string | null
+  /** Coding agents' runs on it: still going, or finished in the last week (your review). */
+  agents?: AgentRun[]
+}
+
+/** A coding agent's run on a task. Idle: not heard from for 15 minutes. Finished: its part is done, the task waits for your review. */
+export interface AgentRun {
+  id: string
+  repo: string
+  branch: string
+  /** The GitHub issue or PR, "owner/repo#45". */
+  thread: string | null
+  client: string | null
+  state: 'working' | 'idle' | 'finished'
+  startedAt: string
+  lastSeenAt: string
+  finishedAt: string | null
+  summary: string | null
+  pullRequestUrl: string | null
 }
 
 export type TierSource = 'none' | 'rule' | 'crm' | 'kept'

@@ -24,6 +24,7 @@
 - [Getting started](getting-started.md): for everyone, in your first ten minutes
 - [Notifications, morning message and check-ins](notifications.md)
 - [Connect your chatbot (MCP)](chatbot-mcp.md)
+- [Coding agents report to Kept (Claude Code)](claude-code-agents.md)
 - [AI providers and spend](ai-providers.md)
 
 ## Work on it

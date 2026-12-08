@@ -36,7 +36,13 @@ public sealed record TaskPanelDto(
     DateTimeOffset? StartedAt, bool Mine, bool CanEdit, bool RecapAvailable,
     Kept.Api.Tasks.Details.TaskClientDto? Client = null, IReadOnlyList<Kept.Api.Tasks.Details.TaskLinkDto>? Links = null,
     IReadOnlyList<Kept.Api.Tasks.Details.TaskPersonDto>? People = null, bool DetailsAvailable = false, bool Waiting = false,
-    bool CanDismiss = false, string Origin = "app", DateTimeOffset? CreatedAt = null, string? CreatedBy = null);
+    bool CanDismiss = false, string Origin = "app", DateTimeOffset? CreatedAt = null, string? CreatedBy = null,
+    IReadOnlyList<AgentSessionDto>? Agents = null);
+
+/// <summary>A coding agent's run on the task: working, idle (not heard from lately) or finished (the person's review).</summary>
+public sealed record AgentSessionDto(
+    Guid Id, string Repo, string Branch, string? Thread, string? Client, Kept.Core.Agents.AgentSessionState State,
+    DateTimeOffset StartedAt, DateTimeOffset LastSeenAt, DateTimeOffset? FinishedAt, string? Summary, string? PullRequestUrl);
 
 /// <summary>The task's notes: what it's about. Empty clears them.</summary>
 public sealed record NotesRequest(string? Notes);
@@ -183,6 +189,10 @@ public sealed class TaskActionsModule : IEndpointModule
         var blocks = await db.ScheduledBlocks.AsNoTracking().Where(b => b.WorkItemId == id && b.End > now).OrderBy(b => b.Start).ToListAsync(ct);
         var started = await db.TimeEntries.AsNoTracking().Where(e => e.WorkItemId == id && e.UserId == whose && e.End == null).Select(e => (DateTimeOffset?)e.Start).FirstOrDefaultAsync(ct);
         var events = await db.PlanEvents.AsNoTracking().Where(e => e.WorkItemId == id).OrderBy(e => e.At).ThenBy(e => e.Id).Take(200).ToListAsync(ct);
+        // Agents' runs still going, or finished in the last week (waiting for review).
+        var weekAgo = now.AddDays(-7);
+        var agents = await db.AgentSessions.AsNoTracking().Where(s => s.WorkItemId == id && (s.FinishedAt == null || s.FinishedAt > weekAgo))
+            .OrderBy(s => s.StartedAt).Take(10).ToListAsync(ct);
         var pushed = await db.PlanEvents.AsNoTracking()
             .Where(e => e.CauseWorkItemId == id && e.UserId == whose && e.WorkItemId != null && e.At > now.AddDays(-7))
             .OrderByDescending(e => e.At).Take(20).ToListAsync(ct);
@@ -259,6 +269,8 @@ public sealed class TaskActionsModule : IEndpointModule
             started, item.OwnerId == me.Id, me.CanEdit(item), recap,
             // Someone gave it to me and I haven't replied: the panel offers the reply, and its time is only held.
             Waiting: item.OwnerId == me.Id && await Attention.AttentionItems.ToAccept(db, me).AnyAsync(i => i.Id == id, ct),
-            Origin: origin, CreatedAt: item.CreatedAt, CreatedBy: item.CreatedById == me.Id ? null : actors.GetValueOrDefault(item.CreatedById));
+            Origin: origin, CreatedAt: item.CreatedAt, CreatedBy: item.CreatedById == me.Id ? null : actors.GetValueOrDefault(item.CreatedById),
+            Agents: [.. agents.Select(a => new AgentSessionDto(a.Id, a.Repo, a.Branch, a.Thread, a.Client, a.StateAt(now),
+                a.StartedAt, a.LastSeenAt, a.FinishedAt, a.Summary, a.PullRequestUrl))]);
     }
 }

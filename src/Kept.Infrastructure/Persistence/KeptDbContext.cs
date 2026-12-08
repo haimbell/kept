@@ -82,6 +82,7 @@ public sealed class KeptDbContext(DbContextOptions<KeptDbContext> options, ICurr
     public DbSet<AiSettings> AiSettings => Set<AiSettings>();
     public DbSet<AiBudgetAlert> AiBudgetAlerts => Set<AiBudgetAlert>();
     public DbSet<McpCall> McpCalls => Set<McpCall>();
+    public DbSet<Kept.Core.Agents.AgentSession> AgentSessions => Set<Kept.Core.Agents.AgentSession>();
     public DbSet<Kept.Core.Search.SearchDocument> SearchDocuments => Set<Kept.Core.Search.SearchDocument>();
 
     public DbSet<Kept.Core.Notifications.PushDevice> PushDevices => Set<Kept.Core.Notifications.PushDevice>();
