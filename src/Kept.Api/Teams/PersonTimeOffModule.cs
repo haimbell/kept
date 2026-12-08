@@ -10,10 +10,17 @@ using Microsoft.EntityFrameworkCore;
 namespace Kept.Api.Teams;
 
 /// <summary>
-/// One stretch away: leave and holidays merged, so neither the reason nor how many entries made it up shows. from and
-/// to are the first and last local dates (inclusive); wholeDays is false when it starts or ends during a day.
+/// One stretch away. From their calendar (source "calendar"): leave merged, so neither the reason nor how many entries
+/// made it up shows. A public holiday Kept gives them (source "publicHoliday") is its own entry with its name and
+/// country, and wins over their calendar for that day. from and to are the first and last local dates (inclusive);
+/// wholeDays is false when it starts or ends during a day.
 /// </summary>
-public sealed record TimeOffDto(DateOnly From, DateOnly To, DateTimeOffset Start, DateTimeOffset End, bool WholeDays);
+public sealed record TimeOffDto(DateOnly From, DateOnly To, DateTimeOffset Start, DateTimeOffset End, bool WholeDays,
+    string Source = TimeOffDto.Calendar, string? Name = null, string? Country = null)
+{
+    public const string Calendar = "calendar";
+    public const string PublicHoliday = "publicHoliday";
+}
 
 public sealed record PersonTimeOffDto(DateOnly From, DateOnly To, string TimeZone, IReadOnlyList<TimeOffDto> Periods);
 
@@ -42,19 +49,29 @@ public sealed class PersonTimeOffModule : IEndpointModule
             var (first, last) = (today.AddMonths(-MonthsBack), today.AddMonths(MonthsAhead));
             var (from, to) = (PlanningCalendar.At(first, TimeOnly.MinValue, zone), PlanningCalendar.At(last.AddDays(1), TimeOnly.MinValue, zone));
 
-            // Only the times leave the database: the title and the rest of the event stay there.
+            // From their calendar only the times leave the database: the title and the rest of the event stay there.
             var spans = await db.CalendarEvents.AsNoTracking()
                 .Where(e => e.UserId == id && (e.Kind == CalendarEventKind.Leave || e.Kind == CalendarEventKind.Holiday) && e.Start < to && e.End > from)
-                .Select(e => new { e.Start, e.End })
+                .Select(e => new { e.Start, e.End, Public = e.ConnectionId == null && e.ExternalId != null && e.ExternalId.StartsWith(Countries.HolidayPrefix) && e.Kind == CalendarEventKind.Holiday,
+                    e.ExternalId, e.Title })
                 .ToListAsync(ct);
+            var holidays = spans.Where(s => s.Public).ToList();
 
-            var periods = IntervalMath.Normalise(spans.Select(s => new Interval(s.Start, s.End))).Select(i =>
+            TimeOffDto Dto(Interval i, string source = TimeOffDto.Calendar, string? name = null, string? country = null)
             {
                 var (start, end) = (TimeZoneInfo.ConvertTime(i.Start, zone), TimeZoneInfo.ConvertTime(i.End, zone));
                 var endsAtMidnight = end.TimeOfDay == TimeSpan.Zero;
                 var lastDay = DateOnly.FromDateTime(end.DateTime).AddDays(endsAtMidnight ? -1 : 0);
-                return new TimeOffDto(DateOnly.FromDateTime(start.DateTime), lastDay, i.Start, i.End, start.TimeOfDay == TimeSpan.Zero && endsAtMidnight);
-            }).ToList();
+                return new TimeOffDto(DateOnly.FromDateTime(start.DateTime), lastDay, i.Start, i.End, start.TimeOfDay == TimeSpan.Zero && endsAtMidnight, source, name, country);
+            }
+
+            // Kept's public holidays win: the calendar's time off is cut around them, so a day shows once.
+            var calendar = IntervalMath.Subtract(
+                IntervalMath.Normalise(spans.Where(s => !s.Public).Select(s => new Interval(s.Start, s.End))),
+                holidays.Select(h => new Interval(h.Start, h.End)));
+            var periods = calendar.Select(i => Dto(i))
+                .Concat(holidays.Select(h => Dto(new Interval(h.Start, h.End), TimeOffDto.PublicHoliday, h.Title, h.ExternalId![Countries.HolidayPrefix.Length..][..2])))
+                .OrderBy(p => p.Start).ToList();
 
             return Results.Ok(new PersonTimeOffDto(first, last, user.TimeZone, periods));
         }).RequireAuthorization();

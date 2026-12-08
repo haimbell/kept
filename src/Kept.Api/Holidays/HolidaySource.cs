@@ -26,6 +26,9 @@ public sealed class HolidayOptions
     /// <summary>The Nager.Date API (free, no key). Point it elsewhere to self-host the list.</summary>
     public string BaseUrl { get; set; } = "https://date.nager.at";
 
+    /// <summary>Hebcal, for Israel (the Hebrew calendar).</summary>
+    public string HebcalUrl { get; set; } = "https://www.hebcal.com";
+
     /// <summary>How often each org's lists are refreshed and people's holidays re-applied. 0 turns the job off.</summary>
     public int IntervalHours { get; set; } = 6;
 }
@@ -72,4 +75,69 @@ public sealed class HolidayMemo
     public ConcurrentDictionary<(Guid Org, string Country, int Year), DateTimeOffset> Tried { get; } = new();
 
     public IReadOnlyList<HolidayCountry>? Countries { get; set; }
+}
+
+/// <summary>
+/// Hebcal (hebcal.com, CC BY 4.0, free, no key): Israel's holidays, which follow the Hebrew calendar and which
+/// date.nager.at doesn't have. The statutory rest days (Hebcal's yom tov in Israel) and Independence Day are public
+/// holidays; their eves are listed for the admin to tick, as many companies give a short or free day.
+/// </summary>
+public sealed class HebcalHolidaySource(HttpClient http, Microsoft.Extensions.Options.IOptions<HolidayOptions> options)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public async Task<IReadOnlyList<HolidayEntry>> HolidaysAsync(int year, CancellationToken ct)
+    {
+        var url = $"{options.Value.HebcalUrl.TrimEnd('/')}/hebcal?v=1&cfg=json&year={year}&i=on&maj=on&mod=on&min=off&nx=off&mf=off&ss=off&c=off&s=off&lg=s";
+        var doc = await http.GetFromJsonAsync<HebcalResponse>(url, Json, ct);
+        return Parse(doc?.Items ?? []);
+    }
+
+    /// <summary>The days off and their eves, from Hebcal's items (each yom tov, Independence Day, and the eve before one).</summary>
+    public static IReadOnlyList<HolidayEntry> Parse(IReadOnlyList<HebcalItem> items)
+    {
+        var days = new List<HolidayEntry>();
+        foreach (var i in items.Where(i => i.Category == "holiday" && DateOnly.TryParse(i.Date, out _)))
+        {
+            var date = DateOnly.Parse(i.Date);
+            var name = System.Text.RegularExpressions.Regex.Replace(i.Title, @"\s\d{4}$", "");
+            var hebrew = i.Hebrew is null ? null : System.Text.RegularExpressions.Regex.Replace(i.Hebrew, @"\s\S+״\S$", "");
+            if (i.Yomtov == true || name.StartsWith("Yom HaAtzma", StringComparison.Ordinal))
+            {
+                days.Add(new HolidayEntry(date, name, hebrew, true));
+            }
+            else if (name.StartsWith("Erev ", StringComparison.Ordinal)
+                     && items.Any(n => n.Yomtov == true && DateOnly.TryParse(n.Date, out var d) && d == date.AddDays(1)))
+            {
+                days.Add(new HolidayEntry(date, name, hebrew, false));
+            }
+        }
+
+        return [.. days.DistinctBy(d => d.Date)];
+    }
+
+    public sealed record HebcalItem(string Title, string Date, string? Category, bool? Yomtov, string? Hebrew);
+
+    private sealed record HebcalResponse(List<HebcalItem>? Items);
+}
+
+/// <summary>
+/// Picks the list for each country: Hebcal for Israel, date.nager.at for the rest. A country neither covers gets an
+/// empty list, and the admin adds its days by hand.
+/// </summary>
+public sealed class RoutedHolidaySource(NagerHolidaySource nager, HebcalHolidaySource hebcal) : IHolidaySource
+{
+    public const string Israel = "IL";
+
+    public Task<IReadOnlyList<HolidayEntry>> HolidaysAsync(string country, int year, CancellationToken ct) =>
+        country == Israel ? hebcal.HolidaysAsync(year, ct) : nager.HolidaysAsync(country, year, ct);
+
+    public async Task<IReadOnlyList<HolidayCountry>> CountriesAsync(CancellationToken ct)
+    {
+        var countries = await nager.CountriesAsync(ct);
+        return countries.Any(c => c.Code == Israel) ? countries : [.. countries.Append(new HolidayCountry(Israel, "Israel")).OrderBy(c => c.Name)];
+    }
+
+    /// <summary>Where a country's list comes from, to credit it on the page.</summary>
+    public static string For(string country) => country == Israel ? "hebcal.com" : "date.nager.at";
 }

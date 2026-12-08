@@ -1,7 +1,7 @@
 {
   "timeOff": {
     "title": "Time off",
-    "hint": "Leave and holidays, from the last 3 months to the next 6. Dates only, never the reason.",
+    "hint": "Public holidays Kept gives them, and leave from their own calendar, from the last 3 months to the next 6. Their calendar's reason is never shown; on a public holiday, Kept's entry wins.",
     "upcoming": "Upcoming",
     "noneUpcoming": "Nothing booked ahead.",
     "past": "One earlier stretch | {n} earlier stretches",
@@ -10,7 +10,9 @@
     "hours": "{date}, {from}–{to}",
     "days": "1 day | {n} days",
     "now": "Off now",
-    "failed": "Couldn't load their time off."
+    "failed": "Couldn't load their time off.",
+    "publicHoliday": "Public holiday, {country}",
+    "calendar": "Their calendar"
   },
   "search": {
     "title": "Find their work",

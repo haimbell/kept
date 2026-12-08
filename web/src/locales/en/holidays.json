@@ -23,5 +23,17 @@
     "save": "Add",
     "failed": "Couldn't add it. Is that day on the list already?"
   },
-  "showPast": "Show the day already past | Show {n} days already past"
+  "showPast": "Show the day already past | Show {n} days already past",
+  "view": "View",
+  "ahead": "Next 60 days",
+  "byCountry": "By country",
+  "range": "{from} – {to}",
+  "noneAhead": "No public holidays in the next 60 days.",
+  "today": "Today",
+  "inDays": "Tomorrow | In {n} days",
+  "everyoneOff": "Everyone off",
+  "peopleOff": "{off} of {n} people off",
+  "countOff": "1 person off | {n} people off",
+  "quiet": "No holidays in these days for {countries}.",
+  "source": "List from {source}."
 }

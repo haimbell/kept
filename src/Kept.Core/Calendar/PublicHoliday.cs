@@ -86,3 +86,20 @@ public static class Countries
         ["America/Sao_Paulo"] = "BR", ["America/Montevideo"] = "UY",
     };
 }
+
+public static class PublicHolidayRules
+{
+    /// <summary>
+    /// Kept's public holiday wins over the person's own calendar for the same day: an all-day calendar event that lies
+    /// within one of Kept's holidays (a holiday from their Google holiday calendar, an out-of-office for it) is dropped,
+    /// so the day shows and plans once, as the public holiday. Longer leave around it stays.
+    /// </summary>
+    public static List<CalendarEvent> KeptWins(IReadOnlyCollection<CalendarEvent> events)
+    {
+        var holidays = events.Where(e => e.IsPublicHoliday && e.Kind == CalendarEventKind.Holiday).ToList();
+        return holidays.Count == 0
+            ? [.. events]
+            : [.. events.Where(e => e.IsPublicHoliday || !e.AllDay
+                || !holidays.Any(h => h.UserId == e.UserId && h.Start <= e.Start && e.End <= h.End))];
+    }
+}
