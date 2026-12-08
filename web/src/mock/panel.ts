@@ -3,6 +3,7 @@ import { cleanup } from './cleanup'
 import { MOCK_NOW } from './org'
 import { agentRuns } from './agents'
 import { personPlan } from './person'
+import { teamRows } from './taskTable'
 
 /**
  * The task card for Dana's own blocks (GET /api/tasks/{id}/panel), built from the block plus what's below. Shaped like
@@ -37,7 +38,7 @@ const extra: Record<string, Partial<TaskPanel>> = {
 export function panel(id: string): TaskPanel | null {
   const blocks = personPlan.week.days.flatMap((d) => d.blocks).filter((b) => b.task?.id === id)
   const first = blocks[0] ?? agentTask(id)
-  if (!first) return cleanupPanel(id)
+  if (!first) return cleanupPanel(id) ?? teamPanel(id)
   const t = first.task!
   const at = (iso: string, minutes: number) => new Date(new Date(iso).getTime() + minutes * 60_000).toISOString()
   return {
@@ -93,5 +94,23 @@ function cleanupPanel(id: string): TaskPanel | null {
     links: t.source?.url ? [{ provider: t.source.provider, label: t.source.title ?? t.source.provider, url: t.source.url }] : [],
     people: [{ role: 'assignee', name: 'Dana Levi', detail: null }],
     detailsAvailable: false, waiting: false, canDismiss: true, origin: t.source ? 'connector' : 'app', createdAt: created, createdBy: null,
+  } as TaskPanel
+}
+
+/** One of her people's tasks from All work's team view (#173), as a manager reads it: theirs, nothing to edit. */
+function teamPanel(id: string): TaskPanel | null {
+  const r = teamRows.find((x) => x.id === id)
+  if (!r) return null
+  return {
+    id, title: r.title, notes: null, status: r.status, timeClass: r.timeClass, horizon: r.horizon, rank: 3, tags: [], sources: r.sources,
+    trigger: null, policy: null, targetAt: r.targetAt, deadlineAt: r.deadlineAt, windowEnd: r.deadlineAt, commitment: null,
+    effortSeconds: 3600, managerEffortSeconds: null, hintEffortSeconds: null, effectiveEffortSeconds: 3600, remainingMinutes: 60, minBlockMinutes: 15,
+    splittable: false, context: null, planned: r.plannedAt ? [{ start: r.plannedAt, end: new Date(Date.parse(r.plannedAt) + 3_600_000).toISOString() }] : [],
+    why: { rule: 'rank', lastKind: 'scheduled', causeTitle: null, pushed: [] },
+    history: [{ kind: 'created', at: r.createdAt, actor: r.owner.name, byMe: false, changed: [], reasonCode: null, reason: null, causeTitle: null, after: [] }],
+    startedAt: null, mine: false, canEdit: false, recapAvailable: false, client: null, links: [], people: [{ role: 'assignee', name: r.owner.name, detail: null }],
+    detailsAvailable: false, waiting: r.status === 'waiting', canDismiss: false, origin: 'app', createdAt: r.createdAt, createdBy: null,
+    agents: r.agent ? [{ id: `run-${id}`, state: r.agent.state, client: r.agent.client, repo: r.agent.repo, branch: 'fix-sso', thread: 'halden/platform-web#84',
+      startedAt: r.createdAt, lastSeenAt: r.agent.lastSeenAt, finishedAt: r.agent.finishedAt, summary: 'Fixed the redirect; PR open.', pullRequestUrl: r.agent.pullRequestUrl }] : [],
   } as TaskPanel
 }
