@@ -53,7 +53,10 @@
     "steps": "Steps",
     "values": "Values to paste",
     "copyValue": "Copy {label}",
-    "then": "Then paste the keys here"
+    "then": "Then paste the keys here",
+    "owner": "Organisation on {provider} that owns the app",
+    "ownerPlaceholder": "e.g. my-company",
+    "ownerHint": "The app is private: it installs only on this organisation. Leave empty for your own account."
   },
   "addAccount": "Add another account"
 }

@@ -5,17 +5,17 @@ namespace Kept.Api.Sources.GitHub;
 
 /// <summary>
 /// The GitHub App card's set-up help: one button that posts Kept's manifest to GitHub (<see cref="AssistKind.ManifestPost"/>),
-/// then picking repositories. Once the App exists, <c>url</c> installs it on another org or more repositories ("Add
-/// another"), and the values say where it is installed ("2 orgs, 14 repos").
+/// then picking repositories. Once the App exists, <c>url</c> picks more repositories of its owner (a private App
+/// installs only on the account that owns it), and the values say where it is installed ("14 repos").
 /// </summary>
 public static class GitHubAppAssist
 {
     public static readonly IReadOnlyList<Localized> Steps =
     [
-        new("Create the GitHub app: GitHub opens with everything filled in. Confirm the name (and pick an organisation if it should own the app).",
-            "יוצרים את אפליקציית GitHub: GitHub נפתח עם הכול ממולא מראש. מאשרים את השם (ובוחרים ארגון אם הוא צריך להיות הבעלים)."),
-        new("Pick the repositories, or a whole organisation, to install it on. Add another org or more repositories any time.",
-            "בוחרים את המאגרים, או ארגון שלם, להתקנה. אפשר להוסיף ארגון או מאגרים בכל זמן."),
+        new("Create the GitHub app under the organisation whose repositories you track: GitHub opens with everything filled in. The app is private, so it installs only on the account that owns it.",
+            "יוצרים את אפליקציית GitHub תחת הארגון שאת המאגרים שלו עוקבים: GitHub נפתח עם הכול ממולא מראש. האפליקציה פרטית, ולכן מותקנת רק על החשבון שבבעלותו."),
+        new("Pick the repositories, or all of them, to install it on. Add more repositories any time.",
+            "בוחרים את המאגרים, או את כולם, להתקנה. אפשר להוסיף מאגרים בכל זמן."),
         new("Each person then connects their own GitHub account under Your connections.",
             "אחר כך כל אחד מחבר את חשבון ה-GitHub שלו תחת החיבורים שלך."),
     ];

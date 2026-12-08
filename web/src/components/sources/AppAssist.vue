@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { loc, type AppAssist } from '../../api/sources'
 import { linkify } from '../../lib/gallery'
@@ -14,13 +14,27 @@ const props = defineProps<{ assist: AppAssist; provider: string }>()
 const emit = defineEmits<{ copy: [text: string] }>()
 const { t, locale } = useI18n()
 
-/** manifestPost goes to Kept's own start endpoint, in this tab; the others open the provider beside Kept. */
-const href = computed(() => (props.assist.kind === 'manifestPost' ? props.assist.startPath : props.assist.url) ?? null)
+/**
+ * manifestPost goes to Kept's own start endpoint, in this tab; the others open the provider beside Kept. GitHub's app is
+ * private, so it installs only on its owner: the organisation whose repositories Kept tracks goes along as ?org=.
+ */
+const owner = ref('')
+const ownerLogin = computed(() => owner.value.trim().replace(/^@/, ''))
+const href = computed(() => {
+  if (props.assist.kind !== 'manifestPost') return props.assist.url ?? null
+  if (!props.assist.startPath) return null
+  return ownerLogin.value ? `${props.assist.startPath}?org=${encodeURIComponent(ownerLogin.value)}` : props.assist.startPath
+})
 const external = computed(() => props.assist.kind !== 'manifestPost')
 </script>
 
 <template>
   <div class="assist" :data-kind="assist.kind">
+    <label v-if="assist.kind === 'manifestPost'" class="field">
+      {{ t('gallery.assist.owner', { provider }) }}
+      <input v-model="owner" type="text" dir="ltr" autocomplete="off" spellcheck="false" :placeholder="t('gallery.assist.ownerPlaceholder')" />
+      <small class="s">{{ t('gallery.assist.ownerHint') }}</small>
+    </label>
     <div class="top">
       <a v-if="href" class="btn pri lg go" :href="href" v-bind="external ? { target: '_blank', rel: 'noopener noreferrer' } : {}">
         {{ t(`gallery.assist.primary.${assist.kind}`, { provider }) }}

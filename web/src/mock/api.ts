@@ -102,6 +102,22 @@ const routes: Route[] = [
   ['GET', /^\/api\/routines$/, () => ok([])],
   ['GET', /^\/api\/connections\/[^/]+\/feed$/, () => ok(firefliesFeed)],
   ['GET', /^\/api\/sources\/providers$/, () => ok({ providers: [] })],
+  ['GET', /^\/api\/connections$/, () => ok({ googleConfigured: false, mailboxPoliciesOn: false, crmConnected: false, mine: [], org: [], webhooks: [] })],
+  ['GET', /^\/api\/connections\/slack$/, () => ok({ configured: false, settings: null })],
+  ['GET', /^\/api\/mcp\/clients$/, () => ok([])],
+  ['GET', /^\/api\/mcp\/info$/, () => ok({ mcpUrl: 'https://kept.example.com/mcp', scopes: ['plan:read'], toolCallsLast30Days: 0, responseTokensLast30Days: 0 })],
+  // The GitHub App not created yet: the admin's card with the one-click manifest button.
+  ['GET', /^\/api\/connector-apps$/, () => ok([{
+    key: 'github', name: { en: 'GitHub App', he: 'אפליקציית GitHub' }, configured: false, providers: ['github'], clientId: null, hasSecret: false,
+    hasSigningSecret: false, sources: { clientId: null, clientSecret: null, signingSecret: null }, redirectUri: 'https://kept.example.com/api/connections/github/callback',
+    eventsUrl: 'https://kept.example.com/api/github/webhook', scopes: [], docs: 'https://github.com/haimbell/kept/blob/main/docs/connectors/github.md',
+    consoleUrl: 'https://github.com/settings/apps', updatedAt: null,
+    assist: { kind: 'manifestPost', startPath: '/api/connector-apps/github/manifest/start', url: null, values: [], steps: [
+      { en: 'Create the GitHub app under the organisation whose repositories you track: GitHub opens with everything filled in. The app is private, so it installs only on the account that owns it.', he: '' },
+      { en: 'Pick the repositories, or all of them, to install it on. Add more repositories any time.', he: '' },
+      { en: 'Each person then connects their own GitHub account under Your connections.', he: '' },
+    ] },
+  }])],
   ['POST', /^\/api\/notifications\/devices$/, (_, __, body) => {
     const input = body as { endpoint: string; label: string }
     const found = devices.find((d) => d.endpoint === input.endpoint) ?? device(input.endpoint, input.label)

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { provider, status } from '../test/fixtures'
-import { ago, connectAction, connectionState, sourceRows, stateChip, twentyTasksLine, visibleSources } from './connections'
+import { ApiError } from '../api/http'
+import { actionFailure, ago, connectAction, connectionState, sourceRows, stateChip, twentyTasksLine, visibleSources } from './connections'
 
 describe('connectionState', () => {
   it('reads connected, error, needs attention and not connected from the status', () => {
@@ -71,5 +72,14 @@ describe('twentyTasksLine', () => {
     expect(twentyTasksLine({ ...tasks, error: 'HTTP 400' })).toEqual({ key: 'connections.tasksError', values: { error: 'HTTP 400' } })
     expect(twentyTasksLine({ ...tasks, enabled: false }).key).toBe('connections.tasksOff')
     expect(twentyTasksLine(null).key).toBe('connections.tasksOff')
+  })
+})
+
+describe('actionFailure', () => {
+  it('says a sync is already running, not that the source isn\'t set up', () => {
+    expect(actionFailure(new ApiError(409, {}, { error: 'busy' }))).toEqual({ key: 'connections.busy', bad: false })
+    expect(actionFailure(new ApiError(409, {}, { error: 'githubNotConfigured' }))).toEqual({ key: 'connections.notSetUp', bad: true })
+    expect(actionFailure(new ApiError(500))).toEqual({ key: 'connections.failed', bad: true })
+    expect(actionFailure(new Error('offline'))).toEqual({ key: 'connections.failed', bad: true })
   })
 })
