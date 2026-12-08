@@ -4,12 +4,13 @@ import { useI18n } from 'vue-i18n'
 import { ApiError } from '../../api/http'
 import { mcpApi, type AccessToken, type ConnectedClient, type McpInfo, type TokenScope } from '../../api/mcp'
 import AddToChatbot from '../../components/AddToChatbot.vue'
+import ConnectClaudeCode from '../../components/ConnectClaudeCode.vue'
 import Icon from '../../components/Icon.vue'
 import { ago } from '../../lib/connections'
 
 /**
  * Connect your chatbot (content from the design's Chat board): Kept's MCP URL, a button per chatbot to add it (Claude,
- * Cursor, VS Code, Claude Code), how other MCP clients use it, personal access tokens for clients without OAuth, and the chatbots already
+ * Cursor, VS Code, Claude Code), Connect Claude Code for agent reporting, how other MCP clients use it, personal access tokens for clients without OAuth, and the chatbots already
  * connected. Each person manages only their own; revoking takes effect on the next call.
  */
 const { t, locale } = useI18n()
@@ -99,6 +100,8 @@ const date = (iso: string) => new Intl.DateTimeFormat(locale.value, { day: 'nume
           <h3 class="h3">{{ t('chatbot.others') }}</h3>
           <p class="s">{{ t('chatbot.othersText') }}</p>
         </section>
+
+        <ConnectClaudeCode @connected="load" />
 
         <section class="card block">
           <p class="ch">{{ t('chatbot.connectedTitle') }}</p>

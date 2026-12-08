@@ -108,6 +108,11 @@ const routes: Route[] = [
   ['GET', new RegExp(`^${P}/tasks/([^/]+)/priority$`), (m) => ok({ taskId: m[1], horizon: 'thisWeek', rank: 50 })],
   ['PUT', new RegExp(`^${P}/tasks/([^/]+)/priority$`), (m, _, body) => ok({ taskId: m[1], ...(body as object) })],
   ['GET', new RegExp(`^${P}/reminder-level$`), () => ok({ userId: BRENDON, levelId: null, effectiveLevelId: 'firm' })],
+  // My chatbot: one personal token and Claude signed in. The agent-setup command's code is made up.
+  ['GET', /^\/api\/mcp\/info$/, () => ok({ mcpUrl: 'https://kept.halden.example/mcp', scopes: ['plan:read', 'tasks:write', 'manager'], toolCallsLast30Days: 214, responseTokensLast30Days: 180000 })],
+  ['GET', /^\/api\/mcp\/tokens$/, () => ok([{ id: 'tok-1', name: 'Cursor', prefix: 'kept_pat_x7Qa', scopes: ['plan:read', 'tasks:write'], createdAt: '2026-11-20T09:00:00Z', expiresAt: '2027-02-18T09:00:00Z', lastUsedAt: '2026-12-01T07:55:00Z' }])],
+  ['GET', /^\/api\/mcp\/clients$/, () => ok([{ id: 'cl-1', name: 'Claude', scopes: ['plan:read', 'tasks:write'], createdAt: '2026-11-18T10:00:00Z', lastUsedAt: '2026-12-01T08:10:00Z' }])],
+  ['POST', /^\/api\/mcp\/agent-setup$/, () => ok({ command: 'curl -fsSL -X POST https://kept.halden.example/api/agent-setup/kept_setup_CfDJ8Mock0nly4UiCheckXq2v9Lw7RkTb3NhPz | sh', expiresAt: '2026-12-01T08:40:00Z' })],
   ['GET', /^\/api\/reminder-levels$/, () => ok([
     { id: 'gentle', key: 'gentle', name: null, intervalMinutes: 180, atBlockEnd: false, bySlack: false, isDefault: false, people: 0 },
     { id: 'firm', key: 'firm', name: null, intervalMinutes: 60, atBlockEnd: true, bySlack: false, isDefault: true, people: 0 },

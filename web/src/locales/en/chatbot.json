@@ -58,5 +58,17 @@
   "try3": "Why is the pricing research planned this afternoon?",
   "try4": "What did we promise Brightpath?",
   "whyTitle": "Why it matters",
-  "why": "Most input happens in the chatbot people already use. Kept's web app is for seeing the plan; its alerts start the conversations a chatbot can't."
+  "why": "Most input happens in the chatbot people already use. Kept's web app is for seeing the plan; its alerts start the conversations a chatbot can't.",
+  "agents": {
+    "title": "Connect Claude Code",
+    "intro": "Coding agents then show on your task cards while they work, and tell you when their part is ready for review. One command per machine: it saves a token, connects Kept and installs the kept-agent plugin.",
+    "button": "Get the command",
+    "again": "Get a new command",
+    "run": "Paste this in a terminal on the machine that runs Claude Code. It works once, for 10 minutes.",
+    "after": "Then start a new Claude Code session. The token is listed below as “Claude Code agent”; revoke it there at any time.",
+    "failed": "Couldn't make a command. Try again.",
+    "docs": "How agent reporting works",
+    "waiting": "Waiting for the command to run…",
+    "connected": "Connected. Claude Code on that machine now reports to Kept from its next session."
+  }
 }
