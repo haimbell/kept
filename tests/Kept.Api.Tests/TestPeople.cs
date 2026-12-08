@@ -67,4 +67,12 @@ internal static class TestPeople
             await db.SaveChangesAsync(Ct);
         }
     }
+
+    /// <summary>Reads something with a DbContext scoped to the (single) test org.</summary>
+    public static async Task<T> AsOrgAsync<T>(this KeptApiFactory factory, Func<KeptDbContext, Guid, Task<T>> work)
+    {
+        var result = default(T)!;
+        await factory.AsOrgAsync(async (db, org) => { result = await work(db, org); });
+        return result;
+    }
 }

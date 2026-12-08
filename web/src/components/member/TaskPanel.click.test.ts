@@ -44,3 +44,40 @@ describe('Not relevant on the task panel (clicks)', () => {
     expect(m.find('button').some((b) => textOf(b).trim() === 'Not relevant')).toBe(false)
   })
 })
+
+describe('Coding agents on the task panel', () => {
+  it('shows each run: working with when it was last heard from, finished for review with what it did and its PR', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-07T10:30:00Z'))
+    vi.spyOn(memberApi, 'panel').mockResolvedValue(panel({
+      agents: [
+        { id: 'a1', repo: 'acme/api', branch: 'fix-links', thread: 'acme/api#45', client: 'Claude Code', state: 'working',
+          startedAt: '2026-12-07T10:00:00Z', lastSeenAt: '2026-12-07T10:27:00Z', finishedAt: null, summary: null, pullRequestUrl: null },
+        { id: 'a2', repo: 'acme/web', branch: 'fix-links', thread: null, client: null, state: 'idle',
+          startedAt: '2026-12-07T09:00:00Z', lastSeenAt: '2026-12-07T09:40:00Z', finishedAt: null, summary: null, pullRequestUrl: null },
+        { id: 'a3', repo: 'acme/web', branch: 'brand-picker', thread: 'acme/web#9', client: null, state: 'finished',
+          startedAt: '2026-12-07T08:00:00Z', lastSeenAt: '2026-12-07T09:02:00Z', finishedAt: '2026-12-07T09:02:00Z',
+          summary: 'Picker lists the brands.', pullRequestUrl: 'https://github.com/acme/web/pull/10' },
+      ],
+    }))
+    const m = await mount(TaskPanel, { taskId: 't1', timeZone: 'UTC', now: null })
+    await flush()
+    vi.useRealTimers()
+    const text = textOf(m.root)
+    expect(text).toContain('Agent working')
+    expect(text).toContain('api#45 · heard 3 min ago')
+    expect(text).toContain('Agent idle')
+    expect(text).toContain('web · fix-links · since 09:40')
+    expect(text).toContain('Agent finished · review')
+    expect(text).toContain('web#9 · 09:02')
+    expect(text).toContain('Picker lists the brands.')
+    expect(m.find('a').some((a) => a.attrs.href === 'https://github.com/acme/web/pull/10')).toBe(true)
+  })
+
+  it('shows nothing when no agent worked on it', async () => {
+    vi.spyOn(memberApi, 'panel').mockResolvedValue(panel())
+    const m = await mount(TaskPanel, { taskId: 't1', timeZone: 'UTC', now: null })
+    await flush()
+    expect(textOf(m.root)).not.toContain('Agent')
+  })
+})

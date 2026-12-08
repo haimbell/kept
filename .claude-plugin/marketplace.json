@@ -1,0 +1,11 @@
+{
+  "name": "kept",
+  "owner": { "name": "Kept" },
+  "plugins": [
+    {
+      "name": "kept-agent",
+      "source": "./integrations/claude-code",
+      "description": "Coding agents tell Kept when they start work on a task, that they're still at it, and when their part is done."
+    }
+  ]
+}

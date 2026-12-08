@@ -92,6 +92,7 @@ public sealed class McpText(string language, TimeZoneInfo zone, DateTimeOffset n
         ["moved"] = ("Moved \"{0}\": {1}.", "הזזתי את \"{0}\": {1}."),
         ["movedPast"] = (" It's past its window, so your manager will see the reason.", " זה מעבר לחלון, אז המנהל שלך יראה את הסיבה."),
         ["done"] = ("Marked \"{0}\" done.", "סימנתי את \"{0}\" כבוצעה."),
+        ["doneByPerson"] = ("Agents worked on \"{0}\": only the person marks it done, in Kept. If your part is finished, call agent_finished.", "סוכנים עבדו על \"{0}\": רק האדם מסמן אותה כבוצעה, ב-Kept. אם החלק שלך הסתיים, קרא/י ל-agent_finished."),
         ["notDone"] = ("Noted \"{0}\" as not done. Next: {1}.", "רשמתי ש\"{0}\" לא בוצעה. הבא: {1}."),
         ["dropped"] = ("Dropped \"{0}\".", "ויתרתי על \"{0}\"."),
         ["reopened"] = ("Reopened \"{0}\": {1}.", "פתחתי מחדש את \"{0}\": {1}."),

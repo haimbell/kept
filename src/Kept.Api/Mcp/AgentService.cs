@@ -440,6 +440,12 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
             "open" or "reopen" => (WorkStatus.Open, PlanEventKind.Reopened),
             _ => throw new McpException("Use done, not_done, dropped or open."),
         };
+        // Agents worked on it: an agent's part being finished is not the task being done. Only the person says so, in Kept.
+        if (next == WorkStatus.Done && await Agents.AgentSessionService.HasSessionsAsync(db, item.Id))
+        {
+            throw new McpException(t.T("doneByPerson", item.Title));
+        }
+
         item.Status = next;
         item.CompletedAt = next == WorkStatus.Done ? clock.GetUtcNow() : null;
         item.UpdatedAt = clock.GetUtcNow();
@@ -740,7 +746,7 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
     }
 
     /// <summary>A task by id or by words of its title, among the tasks the caller may see.</summary>
-    private async Task<WorkItem> FindTaskAsync(McpContext c, string task, bool includeDone = false)
+    internal async Task<WorkItem> FindTaskAsync(McpContext c, string task, bool includeDone = false)
     {
         var t = c.Text;
         var me = c.Me;

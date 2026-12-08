@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../../api/http'
-import { memberApi, type HistoryEntry, type SourceContent, type TaskPanel } from '../../api/member'
+import { memberApi, type AgentRun, type HistoryEntry, type SourceContent, type TaskPanel } from '../../api/member'
 import { formatEffort } from '../../lib/effort'
 import { formatSlot } from '../../lib/moveSlots'
 import { speak } from '../../lib/readAloud'
@@ -79,6 +79,15 @@ const reply = () => void router.replace({ query: { ...route.query, attention: `a
 defineExpose({ reload: load })
 
 const time = (i: string) => formatTime(i, props.timeZone, locale.value)
+/** "kept#45 · 3 min ago", "kept · fix-links · since 10:20", "kept#45 · 11:02". */
+function agentLine(a: AgentRun): string {
+  const where = a.thread ? a.thread.slice(a.thread.indexOf('/') + 1) : `${a.repo.slice(a.repo.indexOf('/') + 1)} · ${a.branch}`
+  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(a.lastSeenAt)) / 60_000))
+  const when = a.state === 'working' ? t('task.agents.heard', { n: minutes })
+    : a.state === 'idle' ? t('task.agents.since', { time: time(a.lastSeenAt) })
+    : time(a.finishedAt ?? a.lastSeenAt)
+  return `${where} · ${when}`
+}
 const today = computed(() => todayIn(props.timeZone))
 function when(instant: string) {
   return todayIn(props.timeZone, new Date(instant)) === today.value ? t('task.todayAt', { time: time(instant) }) : formatSlot(instant, props.timeZone, locale.value)
@@ -323,6 +332,15 @@ function readRecap() {
         <button class="btn sm pri" type="button" @click="reply">{{ t('task.waiting.reply') }}</button>
       </div>
 
+      <ul v-if="panel.agents?.length" class="agents" data-part="agents" :aria-label="t('task.agents.label')">
+        <li v-for="a in panel.agents" :key="a.id">
+          <span class="chip agent" :class="a.state"><Icon name="bot" />{{ t(`task.agents.${a.state}`) }}</span>
+          <span class="s" dir="auto">{{ agentLine(a) }}</span>
+          <a v-if="a.pullRequestUrl" class="link" :href="a.pullRequestUrl" target="_blank" rel="noopener noreferrer">{{ t('task.agents.pr') }} ↗</a>
+          <p v-if="a.summary" class="s muted summary" dir="auto">{{ a.summary }}</p>
+        </li>
+      </ul>
+
       <div v-if="panel.status === 'open' && (!managing || openSource)" class="chips actions" data-part="actions">
         <template v-if="!managing">
         <button v-if="panel.mine && !panel.startedAt" class="btn sm pri" type="button" :disabled="busy" @click="start">{{ t('task.start') }}</button>
@@ -445,6 +463,14 @@ function readRecap() {
 <style scoped>
 .waiting { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px; margin-block-end: 12px; border-radius: var(--radius-sm); border: 1.5px dashed var(--accent-mid); background: var(--accent-soft); }
 .waiting .s { flex: 1 1 200px; color: var(--accent-ink); }
+.agents { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.agents li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+/* Its own classes: .waiting is the reply box above. */
+.chip.agent { gap: 5px; }
+.chip.agent :deep(svg) { inline-size: 12px; block-size: 12px; }
+.chip.agent.working { background: var(--accent-soft); color: var(--accent-ink); }
+.chip.agent.finished { background: var(--accent); color: #fff; }
+.agents .summary { flex-basis: 100%; margin: 0; }
 .panel { flex: 2 1 380px; min-inline-size: 0; padding: 20px; display: flex; flex-direction: column; gap: 18px; box-sizing: border-box; }
 /* Inside a group's list (TaskGroupList), under its row: the list is the card. */
 .panel.embedded { padding: 8px 0 0; }

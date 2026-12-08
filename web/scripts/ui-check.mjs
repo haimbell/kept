@@ -29,6 +29,8 @@ const pages = [
   // The task card: added by a chat assistant with a title only, with context, and with its time fields open.
   { name: 'task-no-context', path: '/today', act: (p) => p.getByText('Explore new content ideas').filter({ visible: true }).first().click() },
   { name: 'task-context', path: '/today', act: (p) => p.getByText('Find more SMS deals in the UK').filter({ visible: true }).first().click() },
+  // Two coding agents on it: one working, one finished and waiting for review.
+  { name: 'task-agents', path: '/today', act: (p) => p.getByText('Onboard TrafficKnights').filter({ visible: true }).first().click() },
   { name: 'task-change', path: '/today', only: 'desktop', act: async (p) => { await p.getByText('Onboard TrafficKnights').filter({ visible: true }).first().click(); await p.getByRole('button', { name: 'Change' }).click() } },
   { name: 'team-everyone', path: '/team' },
   { name: 'team-one', path: '/team?team=team-support' },

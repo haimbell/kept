@@ -227,5 +227,14 @@
     "save": "Save",
     "cancel": "Cancel",
     "emptyOf": "{name} hasn't saved what this is about."
+  },
+  "agents": {
+    "label": "Agents on it",
+    "working": "Agent working",
+    "idle": "Agent idle",
+    "finished": "Agent finished · review",
+    "heard": "heard {n} min ago",
+    "since": "since {time}",
+    "pr": "Pull request"
   }
 }
