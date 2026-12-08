@@ -30,6 +30,7 @@
 |---|---|
 | <img src="docs/screenshots/today-task-desktop.png" alt="An item's details panel beside the day: Start, Done and Move, its start and length, a pin, and who it is assigned to" width="440"> | **Today, Day and Week.** Drag to move, resize to change length, Undo. Pin a block to keep it in place. Click any item for its details: the live content from its source (read when you open it, not stored), the client, links and people. |
 | <img src="docs/screenshots/today-week-desktop.png" alt="Week view: five days planned, with load bars per day and a Replan week button" width="440"> | **Replan that explains itself.** Week mode shows each day's load against your hours. **Replan week** moves what no longer fits and lists what it did. Routines (weekly or monthly work with a due day) land on your next working day. |
+| <img src="docs/screenshots/work-desktop.png" alt="All work: every task as a table by status, with saved filters (Everything open, Overdue, Waiting on someone, Agents working), search, and columns for who's on it, planned for, due and source" width="440"> | **All work, in one table.** Everything you have by status: who's on it (you or your coding agent), when it's planned, when it's due, where it came from. Saved filters, search and sort; a row opens the same details as on Today. |
 | <img src="docs/screenshots/settings-connections-desktop.png" alt="My connections: Try with sample data, MCP chatbots, and connected Google Calendar, Gmail, Confluence, GitHub and Slack" width="440"> | **Connect in minutes, or try it first.** Each person connects their own accounts after a consent screen that says what Kept reads. **Try with sample data** fills your own day with realistic sample work before you connect anything. |
 
 Also included:
@@ -39,6 +40,8 @@ Also included:
 - **Needs you:** work to claim or accept and commitments at risk, in one strip on Today.
 - **Work someone gives you** waits for your reply (accept, pick a time, or can't by then with a reason), with one gentle, bundled reminder at a pace your manager sets; managers see what is still waiting. Until then its time is held, drawn dashed as "waiting for you". See [notifications](docs/notifications.md).
 - **Teams:** managers see their team's week and load against capacity targets; admins set response policies per client tier, starting from shipped templates.
+- **Public holidays** per country, so nobody adds them to their own calendar: Kept plans around them and counts people as away. An admin unticks the days the company works.
+- **Live:** open pages follow changes as they happen, with no reload.
 - **Optional AI** with your own key (Anthropic, OpenAI, Gemini, Grok, or any OpenAI-compatible endpoint such as Ollama) for triage, estimates and search, with per-feature metering and budgets.
 - **English and Hebrew**, with a full right-to-left layout. Installable as a PWA.
 
@@ -65,8 +68,9 @@ All connectors are read-only. An admin registers the connector apps (Google, Sla
 | [Google Calendar and Gmail](docs/connectors/google.md) | Events; sender, subject and time of threads from clients; shared inboxes. Several accounts per person; private accounts show to others only as busy. | Each person; an admin for shared inboxes |
 | [Slack](docs/connectors/slack.md) | DMs and @mentions waiting for your reply, your reminders. Optional bot for check-in DMs. | Each person |
 | [GitHub](docs/connectors/github.md) | Issues and PRs assigned to you, review requests, @mentions. | Each person, after an admin creates the GitHub App in one click |
-| [Twenty CRM](docs/connectors/twenty.md) | Clients, account owners, client tiers, open tasks. | An admin, for the org |
+| [Twenty CRM](docs/connectors/twenty.md) | Clients, account owners, client tiers, open tasks and support tickets. Changes arrive by webhook as they happen. | An admin, for the org |
 | [Confluence Cloud](docs/connectors/confluence.md) | Tasks assigned to you, @mentions, comments for you. | Each person |
+| [Fireflies](docs/connectors/fireflies.md) | Meetings' action items, for each person to accept. Never transcripts or recordings. | An admin, for the org |
 | [Inbound webhooks](docs/connectors/webhooks.md) | Whatever your system posts: a signup, a form. Signed with a shared secret. | An admin, per response policy |
 | [MCP chatbots](docs/chatbot-mcp.md) | Not a source: Claude, ChatGPT, Cursor and other MCP clients use Kept at `/mcp`. | Each person |
 

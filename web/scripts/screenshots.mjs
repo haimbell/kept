@@ -28,6 +28,7 @@ const shots = [
   { name: 'today-actual', as: 'maya', path: '/today/actual' },
   { name: 'today-add', as: 'maya', path: '/today', act: (p) => p.locator('button.add').click() },
   { name: 'needs-attention', as: 'dana', path: '/today?attention=all' },
+  { name: 'work', as: 'maya', path: '/work' },
   { name: 'search', as: 'maya', path: '/search', act: async (p) => { await p.keyboard.type('pricing'); await p.waitForTimeout(600) } },
   { name: 'team', as: 'dana', path: '/team', full: true },
   { name: 'person', as: 'dana', path: '/team', act: openFirstPerson, full: true },
