@@ -16,6 +16,12 @@ describe('routes', () => {
     expect(await land('/week?start=2026-11-29')).toMatchObject({ name: 'today', query: { view: 'week', start: '2026-11-29' } })
   })
 
+  it('opens All work on its own page, and sends the old Today mode there with its filter and task', async () => {
+    expect(await land('/work')).toMatchObject({ name: 'work' })
+    expect(await land('/today?view=all&filter=overdue&task=t-1')).toMatchObject({ name: 'work', query: { filter: 'overdue', task: 't-1' } })
+    expect(await land('/today?view=week')).toMatchObject({ name: 'today', query: { view: 'week' } })
+  })
+
   it('sends the old Needs attention page to Today with the "need you" drawer open', async () => {
     expect(await land('/attention')).toMatchObject({ name: 'today', query: { attention: 'all' } })
   })

@@ -15,18 +15,26 @@ declare module 'vue-router' {
 
 /** Today in week mode, keeping the rest of the query (the old /week?start=… becomes /today?view=week&start=…). */
 export const weekRedirect = (to: { query: LocationQuery }) => ({ name: 'today', query: { ...to.query, view: 'week' } })
+/** The old /today?view=all (All work as a Today mode) as its own page, keeping the saved filter and the open task. */
+export const allWorkRedirect = (to: { query: LocationQuery }) => {
+  if (to.query.view !== 'all') return true
+  const { view: _, ...rest } = to.query
+  return { name: 'work', query: rest }
+}
 /** Today with the "need you" drawer open on everything (the old Needs attention page). */
 export const attentionRedirect = (to: { query: LocationQuery }) => ({ name: 'today', query: { ...to.query, attention: 'all' } })
 
 /**
- * Every screen in the designs has its route and its own view file here. Slices replace the view file;
+ * Every screen in the designs has its route and its own view file here. The top bar has Today, All work and (managers) Team. Slices replace the view file;
  * they shouldn't need to edit this list. Settings children render inside SettingsLayout's tab row, in two groups:
  * My settings and Admin. Today is the only main page: Week is its week mode and Needs attention its strip, so the
  * old paths redirect there and links people saved keep working.
  */
 export const routes: RouteRecordRaw[] = [
   { path: '/', redirect: { name: 'today' } },
-  { path: '/today', name: 'today', component: () => import('./views/TodayView.vue') },
+  // All work was Today's third mode (?view=all) before it got its own page: those links open it, filter and task kept.
+  { path: '/today', name: 'today', component: () => import('./views/TodayView.vue'), beforeEnter: allWorkRedirect },
+  { path: '/work', name: 'work', component: () => import('./views/WorkView.vue') },
   { path: '/today/actual', name: 'today-actual', component: () => import('./views/TodayActualView.vue') },
   { path: '/week', name: 'week', redirect: weekRedirect },
   { path: '/attention', name: 'attention', redirect: attentionRedirect },
