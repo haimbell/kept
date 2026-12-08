@@ -20,6 +20,27 @@ const meetingItem = {
   source: 'Fireflies · Routy + Blexr Weekly Catch-up',
 }
 
+/** Client emails a policy left unassigned, both past their deadline (MOCK_NOW 08:30Z): one Dana has room for from now, one too big for her week. */
+const policy = { id: 'pol-client-email', name: 'Client email', targetMinutes: 240, deadlineMinutes: 480 }
+const mission = (id: string, title: string, effort: number, summary: string, url: string | null, fit: unknown) => ({
+  task: {
+    id, title, horizon: 'today', rank: 50, tags: ['email'], effectiveEffortSeconds: effort, managerEffortSeconds: null,
+    targetAt: '2026-11-30T15:00:00Z', deadlineAt: '2026-11-30T19:00:00Z', policy,
+    trigger: { source: 'mailbox', summary, url, clientTier: null, occurredAt: '2026-11-30T11:00:00Z', detectedAt: '2026-11-30T11:02:00Z' },
+  },
+  fit,
+})
+const missions = [
+  mission('01a22bdf-0000-7000-8000-00000000e1e1', 'Reply to brendon · Gmail', 1200,
+    'Re: Q1 rates for the UK casino list — can you confirm the CPA before Friday? We want to lock the deal this week.',
+    'https://mail.google.com/mail/u/0/#inbox/18c2f0a1b2c3d4e5',
+    { fits: true, placement: [{ start: '2026-12-01T10:30:00Z', end: '2026-12-01T10:50:00Z' }], missingMinutes: 0, risk: null, moves: [] }),
+  mission('01a22bdf-0000-7000-8000-00000000e2e2', 'Reply to Michael · Hotmail', 6 * 3600,
+    'Hi, following up on the payout report from last month. Some numbers look off for our sub-affiliates, could you check them all?',
+    null,
+    { fits: false, placement: [], missingMinutes: 120, risk: 'notPlaced', moves: [] }),
+]
+
 /**
  * The API in mock mode (`npm run dev:mock`, scripts/ui-check.mjs): answers /api from the fixtures in this folder, signed
  * in as Dana with no login. A call with no answer here gets 501 and the header X-Kept-Mock: missing, so the UI check
@@ -84,7 +105,7 @@ const routes: Route[] = [
   ['GET', /^\/api\/day$/, (_, q) => ok(ownDay(q.get('date')))],
   ['GET', /^\/api\/week$/, () => ok(ownWeek)],
   ['GET', /^\/api\/agent-runs$/, (_, q) => ok({ runs: agentRunsOn(q.get('date')) })],
-  ['GET', /^\/api\/attention$/, () => ok({ unassigned: [], toAccept: [meetingItem], missed: [], team: [], handledToday: [], routines: [] })],
+  ['GET', /^\/api\/attention$/, () => ok({ unassigned: missions, toAccept: [meetingItem], missed: [], team: [], handledToday: [], routines: [] })],
   ['POST', /^\/api\/tasks\/[^/]+\/seen$/, () => ok({ seen: true })],
   ['GET', /^\/api\/tasks\/([^/]+)\/panel$/, (m) => { const p = panel(m[1]!); return p ? ok(p) : { status: 404 } }],
   ['PUT', /^\/api\/tasks\/[^/]+\/notes$/, (_, __, body) => ok(body)],

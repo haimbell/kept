@@ -62,6 +62,17 @@ internal static class MemberWork
         CreatedAt = now,
     };
 
+    /// <summary>Its window is over: the deadline (or, without one, the target) has passed.</summary>
+    public static bool WindowPassed(WorkItem t, DateTimeOffset now) => (t.DeadlineAt ?? t.TargetAt) is { } end && end <= now;
+
+    /// <summary>
+    /// The task as someone taking it on would place it: in its window, or, once that has passed, at the first free time
+    /// from now (no time before the deadline is left, so looking there would never find room).
+    /// </summary>
+    public static SchedTask ClaimCandidate(WorkItem t, DateTimeOffset now) => WindowPassed(t, now)
+        ? Candidate(t, now) with { TimeClass = TimeClass.Flexible, TargetAt = null, DeadlineAt = null, Horizon = Horizon.Today }
+        : Candidate(t, now);
+
     /// <summary>Room in the window: placed in full and not past the deadline (past the target is still in the window).</summary>
     public static bool HasRoom(FitResult fit) =>
         fit.MissingMinutes == 0 && fit.Placement.Count > 0 && fit.Risk?.Kind is not (RiskKind.PastDeadline or RiskKind.NotPlaced);
