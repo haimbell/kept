@@ -38,6 +38,9 @@ public sealed class CalendarEvent : IOrgScoped
     /// <summary>Whether anyone outside the org (a client) attends. Client meetings get prep and wrap-up shoulders.</summary>
     public MeetingAudience Audience { get; set; }
 
+    /// <summary>A public holiday of the person's country that Kept added (no connection), not one from their calendar.</summary>
+    public bool IsPublicHoliday => ConnectionId is null && ExternalId?.StartsWith(Countries.HolidayPrefix, StringComparison.Ordinal) == true;
+
     public Lateness Lateness { get; set; } = Lateness.LateIsOk;
     public string? Url { get; set; }
 
@@ -47,6 +50,15 @@ public sealed class CalendarEvent : IOrgScoped
     /// </summary>
     public void Classify()
     {
+        if (IsPublicHoliday)
+        {
+            // A public holiday Kept added: off unless the person says they work that day.
+            Kind = Blocks ?? true ? CalendarEventKind.Holiday : CalendarEventKind.Note;
+            Audience = MeetingAudience.None;
+            Fixed = true;
+            return;
+        }
+
         Kind = AllDay
             ? (Blocks ?? OutOfOffice) ? CalendarEventKind.Leave : CalendarEventKind.Note
             : OutOfOffice ? CalendarEventKind.Leave : CalendarEventKind.Meeting;

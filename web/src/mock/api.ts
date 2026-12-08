@@ -8,6 +8,7 @@ import { panel } from './panel'
 import { teamLoad, teamWaiting } from './teamLoad'
 import * as person from './person'
 import * as org from './people'
+import * as hol from './holidays'
 
 /** An action item from a meeting, waiting for the person's Accept with its time held (Fireflies). */
 const meetingItem = {
@@ -95,6 +96,12 @@ const routes: Route[] = [
   ['GET', /^\/api\/teams\/([^/]+)\/load$/, (m) => { const l = teamLoad(m[1]!); return l ? ok(l) : { status: 404 } }],
   ['GET', /^\/api\/teams\/([^/]+)\/waiting$/, () => ok(teamWaiting)],
   ['GET', /^\/api\/people$/, () => ok(org.people)],
+  ['PUT', /^\/api\/people\/([^/]+)\/country$/, (_, __, body) => ok({ country: (body as { country: string | null }).country, countryInUse: (body as { country: string | null }).country ?? 'MT' })],
+  ['GET', /^\/api\/admin\/holidays\/countries$/, () => ok(hol.countries)],
+  ['GET', /^\/api\/admin\/holidays$/, (_, q) => ok(hol.holidays(Number(q.get('year') ?? 2026)))],
+  ['PUT', /^\/api\/admin\/holidays\/([^/]+)$/, (m, __, body) => ok(hol.setOff(m[1]!, (body as { off: boolean }).off))],
+  ['POST', /^\/api\/admin\/holidays$/, (_, __, body) => ({ status: 201, body: { id: 'hol-new', localName: null, off: true, manual: true, ...(body as object) } })],
+  ['DELETE', /^\/api\/admin\/holidays\/([^/]+)$/, () => ({ status: 204 })],
   ['POST', /^\/api\/people$/, (_, __, body) => {
     const input = body as { displayName: string; email: string; jobRole: string | null; access: 'member' | 'manager' | 'admin' }
     const added = { id: 'p-new', name: input.displayName, email: input.email, jobRole: input.jobRole, access: input.access, teamIds: [], lastActiveAt: null }

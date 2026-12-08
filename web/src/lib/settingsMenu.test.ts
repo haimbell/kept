@@ -14,12 +14,12 @@ describe('settingsSections', () => {
     expect(settingsSections(user(['member'])).mine).toBe(mySettings)
   })
 
-  it('adds Admin (people, policies, clients, connector apps, AI and spend, teams and targets, company week, reminders) for admins only', () => {
+  it('adds Admin (people, policies, clients, connector apps, AI and spend, teams and targets, company week, public holidays, reminders) for admins only', () => {
     expect(settingsSections(user(['member'])).admin).toEqual([])
     expect(settingsSections(user(['manager'])).admin).toEqual([])
-    expect(settingsSections(user(['admin'])).admin.map((s) => s.name)).toEqual(['settings-people', 'settings-policies', 'settings-clients', 'settings-connector-apps', 'settings-ai-spend', 'settings-targets', 'settings-week', 'settings-reminders'])
+    expect(settingsSections(user(['admin'])).admin.map((s) => s.name)).toEqual(['settings-people', 'settings-policies', 'settings-clients', 'settings-connector-apps', 'settings-ai-spend', 'settings-targets', 'settings-week', 'settings-holidays', 'settings-reminders'])
     expect(settingsSections(null)).toEqual({ mine: mySettings, admin: [] })
-    expect(adminSettings).toHaveLength(8)
+    expect(adminSettings).toHaveLength(9)
   })
 })
 
