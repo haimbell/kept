@@ -14,8 +14,8 @@ using NpgsqlTypes;
 namespace Kept.Infrastructure.Migrations;
 
 [DbContext(typeof(KeptDbContext))]
-[Migration("20261208094839_ConnectionLastEventAt")]
-partial class _20261208094839_ConnectionLastEventAt
+[Migration("20261208090708_PublicHolidays")]
+partial class _20261208090708_PublicHolidays
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -764,6 +764,56 @@ partial class _20261208094839_ConnectionLastEventAt
                     });
             });
 
+        modelBuilder.Entity("Kept.Core.Calendar.PublicHoliday", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Country")
+                    .IsRequired()
+                    .HasMaxLength(2)
+                    .HasColumnType("character varying(2)")
+                    .HasColumnName("country");
+
+                b.Property<DateOnly>("Date")
+                    .HasColumnType("date")
+                    .HasColumnName("date");
+
+                b.Property<string>("LocalName")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("local_name");
+
+                b.Property<bool>("Manual")
+                    .HasColumnType("boolean")
+                    .HasColumnName("manual");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("name");
+
+                b.Property<bool>("Off")
+                    .HasColumnType("boolean")
+                    .HasColumnName("off");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_public_holidays");
+
+                b.HasIndex("OrgId", "Country", "Date")
+                    .IsUnique()
+                    .HasDatabaseName("ix_public_holidays_org_id_country_date");
+
+                b.ToTable("public_holidays");
+            });
+
         modelBuilder.Entity("Kept.Core.Intake.IncomingSignal", b =>
             {
                 b.Property<Guid>("Id")
@@ -1245,10 +1295,6 @@ partial class _20261208094839_ConnectionLastEventAt
                     .HasMaxLength(60)
                     .HasColumnType("character varying(60)")
                     .HasColumnName("label");
-
-                b.Property<DateTimeOffset?>("LastEventAt")
-                    .HasColumnType("timestamp with time zone")
-                    .HasColumnName("last_event_at");
 
                 b.Property<DateTimeOffset?>("LastSyncedAt")
                     .HasColumnType("timestamp with time zone")
@@ -4049,6 +4095,11 @@ partial class _20261208094839_ConnectionLastEventAt
                     .HasColumnType("text")
                     .HasColumnName("concurrency_stamp");
 
+                b.Property<string>("Country")
+                    .HasMaxLength(2)
+                    .HasColumnType("character varying(2)")
+                    .HasColumnName("country");
+
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
@@ -4656,6 +4707,16 @@ partial class _20261208094839_ConnectionLastEventAt
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_calendar_events_asp_net_users_user_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Calendar.PublicHoliday", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_public_holidays_organisations_org_id");
             });
 
         modelBuilder.Entity("Kept.Core.Intake.IncomingSignal", b =>

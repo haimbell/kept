@@ -1,0 +1,27 @@
+{
+  "lead": "Everyone gets their country's public holidays as days off in Kept, so nobody adds them to their own calendar. Untick the days the company works.",
+  "year": "Year",
+  "prevYear": "Previous year",
+  "nextYear": "Next year",
+  "none": "No one has a country yet. Set where people work from in People and teams.",
+  "offCount": "{off} of {n} days off",
+  "people": "No one | {names} | {names}",
+  "ukraine": "Under martial law, public holidays in Ukraine are working days, so they start unticked. Tick the ones the company gives off anyway.",
+  "notCovered": "Kept has no public list for this country. Add the company's days off by hand.",
+  "manual": "Added by hand",
+  "remove": "Remove",
+  "working": "Working day",
+  "failed": "That didn't save. Try again.",
+  "fetchFailed": "Kept couldn't reach the public holiday list just now. The days below still apply; it tries again later.",
+  "unplaced": "Kept can't tell where {names} works from, so they get no public holidays. | Kept can't tell where {names} works from, so they get no public holidays. | Kept can't tell where these people work from, so they get no public holidays: {names}.",
+  "setCountry": "Set their country",
+  "add": {
+    "open": "Add a day",
+    "date": "Date",
+    "name": "Name",
+    "placeholder": "Christmas Eve",
+    "save": "Add",
+    "failed": "Couldn't add it. Is that day on the list already?"
+  },
+  "showPast": "Show the day already past | Show {n} days already past"
+}

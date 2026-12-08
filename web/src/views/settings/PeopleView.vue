@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../../api/http'
 import { teamApi, type Access, type Invite, type Person, type Team } from '../../api/team'
+import { countryName, holidaysApi } from '../../api/holidays'
 import { ago } from '../../lib/connections'
 import { currentUser } from '../../session'
 import { useLive } from '../../lib/live'
@@ -16,6 +17,10 @@ import { useLive } from '../../lib/live'
 const { t, locale } = useI18n()
 
 const teams = ref<Team[]>([])
+/** Countries with a public holiday list, for where each person works from. */
+const countries = ref<{ code: string; name: string }[]>([])
+const countryOptions = computed(() =>
+  countries.value.map((c) => ({ code: c.code, name: countryName(c.code, locale.value) })).sort((a, b) => a.name.localeCompare(b.name, locale.value)))
 const people = ref<Person[]>([])
 const loadFailed = ref(false)
 const notice = ref<{ text: string; bad?: boolean } | null>(null)
@@ -23,6 +28,7 @@ const notice = ref<{ text: string; bad?: boolean } | null>(null)
 async function load() {
   try {
     ;[teams.value, people.value] = await Promise.all([teamApi.teams(), teamApi.people()])
+    if (!countries.value.length) countries.value = await holidaysApi.countries().catch(() => [])
     loadFailed.value = false
   } catch {
     loadFailed.value = true
@@ -98,6 +104,10 @@ const sorted = computed(() => [...people.value].sort((a, b) => Number(!!a.lastAc
 const seen = (p: Person) => (p.lastActiveAt ? t('people.list.seen', { when: ago(p.lastActiveAt, new Date(), locale.value) }) : t('people.list.notSignedIn'))
 
 const setJobRole = (p: Person, jobRole: string) => (jobRole.trim() || null) !== p.jobRole && run(() => teamApi.updatePerson(p.id, { jobRole: jobRole.trim() || null }))
+const setCountry = (p: Person, country: string) => run(() => holidaysApi.setCountry(p.id, country || null))
+/** The empty choice: their time zone's country by name, or "Not set" when the time zone doesn't say. */
+const zoneCountry = (p: Person) =>
+  !p.country && p.countryInUse ? countryName(p.countryInUse, locale.value) : p.country ? t('people.list.countryFromZoneShort') : t('people.list.countryUnknown')
 const setAccess = (p: Person, access: Access) => run(() => teamApi.updatePerson(p.id, { jobRole: p.jobRole, access }))
 
 // Not your own: you change yours from the profile menu.
@@ -186,6 +196,7 @@ const saveMembers = (team: Team) =>
               <th>{{ t('people.list.status') }}</th>
               <th>{{ t('people.list.teams') }}</th>
               <th>{{ t('people.list.jobRole') }}</th>
+              <th>{{ t('people.list.country') }}</th>
               <th>{{ t('people.list.access') }}</th>
               <th><span class="sr-only">{{ t('people.list.resend') }}</span></th>
             </tr>
@@ -206,6 +217,13 @@ const saveMembers = (team: Team) =>
               </td>
               <td class="role" :data-label="t('people.list.jobRole')">
                 <input class="inp" :value="p.jobRole ?? ''" maxlength="100" :aria-label="t('people.list.jobRole')" :placeholder="t('people.list.jobRolePlaceholder')" @change="setJobRole(p, ($event.target as HTMLInputElement).value)" />
+              </td>
+              <td class="country" :data-label="t('people.list.country')">
+                <select class="inp" :class="{ unset: !p.countryInUse }" :value="p.country ?? ''" :aria-label="t('people.list.country')" @change="setCountry(p, ($event.target as HTMLSelectElement).value)">
+                  <option value="">{{ zoneCountry(p) }}</option>
+                  <option v-for="c in countryOptions" :key="c.code" :value="c.code">{{ c.name }}</option>
+                </select>
+                <div v-if="!p.country" class="s hint" :class="{ warn: !p.countryInUse }">{{ p.countryInUse ? t('people.list.countryFromZone') : t('people.list.countryNoHolidays') }}</div>
               </td>
               <td class="access" :data-label="t('people.list.access')">
                 <select class="inp" :value="p.access" :aria-label="t('people.list.access')" :disabled="p.id === currentUser?.id" @change="setAccess(p, ($event.target as HTMLSelectElement).value as Access)">
@@ -294,7 +312,7 @@ const saveMembers = (team: Team) =>
 .link { flex: 1; min-inline-size: 0; block-size: 32px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding-inline: 10px; font: inherit; font-size: 13px; background: var(--surface); color: var(--ink); }
 .fix { color: inherit; opacity: 0.85; }
 .scroll { position: relative; overflow-x: auto; margin-inline: -8px; }
-.tbl { inline-size: 100%; border-collapse: collapse; min-inline-size: 820px; }
+.tbl { inline-size: 100%; border-collapse: collapse; min-inline-size: 960px; }
 .tbl th { text-align: start; font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px; border-block-end: 1px solid var(--line); white-space: nowrap; }
 .tbl td { padding: 10px 8px; border-block-end: 1px solid var(--line-soft); vertical-align: middle; }
 .tbl tr:last-child td { border-block-end: 0; }
@@ -303,6 +321,9 @@ const saveMembers = (team: Team) =>
 .status { white-space: nowrap; }
 .status .s { margin-block-start: 3px; }
 .acts { text-align: end; white-space: nowrap; }
+.inp.unset { color: var(--warn-ink, var(--muted)); }
+.country .hint { margin-block-start: 3px; }
+.country .hint.warn { color: var(--warn-ink, var(--muted)); }
 .inp { block-size: 34px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding-inline: 8px; font: inherit; font-size: 13px; background: var(--surface); box-sizing: border-box; inline-size: 100%; min-inline-size: 120px; }
 .team { display: flex; flex-direction: column; gap: 8px; padding-block: 12px; border-block-start: 1px solid var(--line-soft); }
 .trow { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
@@ -331,7 +352,8 @@ const saveMembers = (team: Team) =>
   .tbl td.status, .tbl td.teams, .tbl td.acts { grid-column: 1 / -1; }
   .tbl td.status { display: flex; align-items: center; gap: 8px; }
   .tbl td.status .s { margin: 0; }
-  .tbl td.role::before, .tbl td.access::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); margin-block-end: 4px; }
+  .tbl td.country { grid-column: 1 / -1; }
+  .tbl td.role::before, .tbl td.access::before, .tbl td.country::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); margin-block-end: 4px; }
   .tbl td.acts { text-align: start; }
   .inp { min-inline-size: 0; }
 }

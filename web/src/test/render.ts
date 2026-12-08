@@ -7,7 +7,7 @@ import { localeFiles, mergeLocaleFiles } from '../i18n'
 const stub = { render: () => null }
 const names = [
   'today', 'today-actual', 'team', 'login', 'password', 'settings-hours', 'settings-constants', 'settings-connections', 'settings-consent', 'settings-chatbot', 'settings-notifications', 'settings-language',
-  'settings-people', 'settings-policies', 'settings-clients', 'settings-connector-apps', 'settings-ai-spend', 'settings-targets', 'settings-week', 'settings-reminders',
+  'settings-people', 'settings-policies', 'settings-clients', 'settings-connector-apps', 'settings-ai-spend', 'settings-targets', 'settings-week', 'settings-holidays', 'settings-reminders',
 ]
 
 /** Renders a component to HTML with the real messages and a router that knows the app's route names, at `path`. */

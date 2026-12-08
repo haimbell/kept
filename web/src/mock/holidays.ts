@@ -1,0 +1,63 @@
+import type { Holiday, HolidayCountry, Holidays } from '../api/holidays'
+import { people } from './people'
+
+/**
+ * Public holidays (Admin → Public holidays) for Halden Group in 2026: most people in Malta, support in the Philippines,
+ * one in Ukraine (listed, unticked: working days under martial law), one in the US with Columbus Day and Veterans Day
+ * worked, and one whose time zone doesn't say. Two Philippine days were added by hand.
+ */
+let n = 0
+const day = (date: string, name: string, localName: string | null = null, off = true, manual = false): Holiday =>
+  ({ id: `hol-${++n}`, date, name, localName, off, manual })
+
+const lists: Record<string, Holiday[]> = {
+  MT: [
+    day('2026-01-01', "New Year's Day", 'L-Ewwel tas-Sena'), day('2026-02-10', "Feast of St Paul's Shipwreck", 'Il-Festa tan-Nawfraġju ta’ San Pawl'),
+    day('2026-03-19', 'Feast of St Joseph', 'Il-Festa ta’ San Ġużepp'), day('2026-03-31', 'Freedom Day', 'Jum il-Ħelsien'),
+    day('2026-04-03', 'Good Friday', 'Il-Ġimgħa l-Kbira'), day('2026-05-01', "Workers' Day", 'Jum il-Ħaddiem'),
+    day('2026-06-07', 'Sette Giugno', 'Sette Giugno'), day('2026-06-29', 'Feast of St Peter and St Paul', 'L-Imnarja'),
+    day('2026-08-15', 'Assumption Day', 'Santa Marija'), day('2026-09-08', 'Victory Day', 'Il-Vittorja'),
+    day('2026-09-21', 'Independence Day', 'Jum l-Indipendenza'), day('2026-12-08', 'Immaculate Conception', 'Il-Kunċizzjoni'),
+    day('2026-12-13', 'Republic Day', 'Jum ir-Repubblika'), day('2026-12-25', 'Christmas Day', 'Il-Milied'),
+  ],
+  PH: [
+    day('2026-01-01', "New Year's Day", 'Bagong Taon'), day('2026-04-02', 'Maundy Thursday', 'Huwebes Santo'),
+    day('2026-04-03', 'Good Friday', 'Biyernes Santo'), day('2026-04-09', 'Day of Valor', 'Araw ng Kagitingan'),
+    day('2026-05-01', 'Labour Day', 'Araw ng Paggawa'), day('2026-06-12', 'Independence Day', 'Araw ng Kalayaan'),
+    day('2026-08-31', 'National Heroes Day', 'Araw ng mga Bayani'), day('2026-11-30', 'Bonifacio Day', 'Araw ni Bonifacio'),
+    day('2026-12-24', 'Christmas Eve', null, true, true), day('2026-12-25', 'Christmas Day', 'Araw ng Pasko'),
+    day('2026-12-30', 'Rizal Day', 'Araw ni Rizal'), day('2026-12-31', 'Last day of the year', null, true, true),
+  ],
+  UA: [
+    day('2026-01-01', "New Year's Day", 'Новий рік', false), day('2026-03-08', "International Women's Day", 'Міжнародний жіночий день', false),
+    day('2026-04-12', 'Easter Sunday', 'Великдень', false), day('2026-05-01', 'Labour Day', 'День праці', false),
+    day('2026-05-08', 'Day of Remembrance and Victory', 'День пам’яті та перемоги', false), day('2026-05-31', 'Trinity Sunday', 'Трійця', false),
+    day('2026-06-28', 'Constitution Day', 'День Конституції', false), day('2026-07-15', 'Statehood Day', 'День Української Державності', false),
+    day('2026-08-24', 'Independence Day', 'День Незалежності', false), day('2026-10-01', 'Defenders Day', 'День захисників і захисниць', false),
+    day('2026-12-25', 'Christmas Day', 'Різдво Христове', false),
+  ],
+  US: [
+    day('2026-01-01', "New Year's Day"), day('2026-01-19', 'Martin Luther King, Jr. Day'), day('2026-02-16', "Presidents' Day"),
+    day('2026-05-25', 'Memorial Day'), day('2026-06-19', 'Juneteenth'), day('2026-07-03', 'Independence Day'),
+    day('2026-09-07', 'Labor Day'), day('2026-10-12', 'Columbus Day', null, false), day('2026-11-11', 'Veterans Day', null, false),
+    day('2026-11-26', 'Thanksgiving Day'), day('2026-12-25', 'Christmas Day'),
+  ],
+}
+
+export const countries = Object.keys(lists).map((code) => ({ code, name: code }))
+
+export function holidays(year: number): Holidays {
+  const placed = people.map((p) => ({ p: { id: p.id, name: p.name }, c: p.countryInUse ?? null }))
+  const list: HolidayCountry[] = Object.entries(lists).map(([code, days]) => ({
+    code, name: code, covered: true,
+    people: placed.filter((x) => x.c === code).map((x) => x.p),
+    holidays: year === 2026 ? days : [],
+  })).filter((c) => c.people.length).sort((a, b) => b.people.length - a.people.length)
+  return { year, countries: list, unplaced: placed.filter((x) => !x.c).map((x) => x.p), available: countries, fetchFailed: false }
+}
+
+export function setOff(id: string, off: boolean): Holiday | undefined {
+  const h = Object.values(lists).flat().find((x) => x.id === id)
+  if (h) h.off = off
+  return h
+}

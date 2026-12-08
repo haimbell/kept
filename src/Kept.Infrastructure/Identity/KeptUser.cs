@@ -17,6 +17,12 @@ public sealed class KeptUser : IdentityUser<Guid>
     /// </summary>
     public DayOfWeek? WeekStartsOn { get; set; }
 
+    /// <summary>
+    /// The country they work from (ISO code, "MT"), for public holidays. Null: the country of their time zone
+    /// (<see cref="Kept.Core.Calendar.Countries.FromTimeZone"/>).
+    /// </summary>
+    public string? Country { get; set; }
+
     /// <summary>The job role ("Account owner"), used for load targets and policy eligibility. Not an access role.</summary>
     public string? JobRole { get; set; }
 

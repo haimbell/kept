@@ -11,19 +11,21 @@ const COMMERCIAL = 'team-commercial'
 const SUPPORT = 'team-support'
 const FINANCE = 'team-finance'
 
-const person = (id: string, name: string, jobRole: string | null, access: Person['access'], teamIds: string[], lastActiveAt: string | null): Person =>
-  ({ id, name, email: `${name.split(' ')[0]!.toLowerCase()}@halden.example`, jobRole, access, teamIds, lastActiveAt })
+/** Where they work from: Malta by time zone unless set (country), or null when the time zone doesn't say. */
+const person = (id: string, name: string, jobRole: string | null, access: Person['access'], teamIds: string[], lastActiveAt: string | null,
+  country: string | null = null, countryInUse: string | null = country ?? 'MT'): Person =>
+  ({ id, name, email: `${name.split(' ')[0]!.toLowerCase()}@halden.example`, jobRole, access, teamIds, lastActiveAt, country, countryInUse })
 
 export const people: Person[] = [
   person(DANA, 'Dana Levi', 'Sales manager', 'admin', [COMMERCIAL], ago(2)),
   person(BRENDON, 'Brendon Shaw', 'Account owner', 'member', [COMMERCIAL], ago(14)),
   person('p-maya', 'Maya Cohen', 'Account owner', 'member', [COMMERCIAL], ago(60 * 3)),
   person('p-tom', 'Tom Bar', 'Account owner', 'member', [COMMERCIAL, SUPPORT], ago(60 * 26)),
-  person('p-noa', 'Noa Peretz', 'Support lead', 'manager', [SUPPORT], ago(45)),
-  person('p-sam', 'Sam Ortiz', 'Support agent', 'member', [SUPPORT], ago(60 * 5)),
-  person('p-lior', 'Lior Ben-David', 'Support agent', 'member', [SUPPORT], null),
-  person('p-eli', 'Eli Friedman', 'Controller', 'manager', [FINANCE], ago(60 * 24 * 3)),
-  person('p-omer', 'Omer Katz', null, 'member', [], null),
+  person('p-noa', 'Noa Peretz', 'Support lead', 'manager', [SUPPORT], ago(45), null, 'PH'),
+  person('p-sam', 'Sam Ortiz', 'Support agent', 'member', [SUPPORT], ago(60 * 5), 'PH'),
+  person('p-lior', 'Lior Ben-David', 'Support agent', 'member', [SUPPORT], null, 'UA'),
+  person('p-eli', 'Eli Friedman', 'Controller', 'manager', [FINANCE], ago(60 * 24 * 3), null, 'US'),
+  person('p-omer', 'Omer Katz', null, 'member', [], null, null, null),
 ]
 
 const ref = (id: string) => {

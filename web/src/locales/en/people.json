@@ -39,7 +39,12 @@
     "resetPassword": "Reset password",
     "confirmReset": "Reset {name}'s password? Their current password stops working, and they set a new one when they next sign in.",
     "reset": "{name} can sign in with this new one-time password: {password}. Share it privately; it isn't shown again.",
-    "accessHelp": "Member: their own day. Manager: also their teams' load and work. Admin: also these settings."
+    "accessHelp": "Member: their own day. Manager: also their teams' load and work. Admin: also these settings.",
+    "country": "Works from",
+    "countryFromZone": "From their time zone",
+    "countryFromZoneShort": "Their time zone's country",
+    "countryUnknown": "Not set",
+    "countryNoHolidays": "No public holidays"
   },
   "access": {
     "member": "Member",

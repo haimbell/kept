@@ -173,6 +173,18 @@ internal sealed class TimeEntryConfiguration : IEntityTypeConfiguration<TimeEntr
     }
 }
 
+internal sealed class PublicHolidayConfiguration : IEntityTypeConfiguration<PublicHoliday>
+{
+    public void Configure(EntityTypeBuilder<PublicHoliday> e)
+    {
+        e.OrgTable("public_holidays");
+        e.Property(x => x.Country).HasMaxLength(2);
+        e.Property(x => x.Name).HasMaxLength(200);
+        e.Property(x => x.LocalName).HasMaxLength(200);
+        e.HasIndex(x => new { x.OrgId, x.Country, x.Date }).IsUnique();
+    }
+}
+
 internal sealed class CalendarEventConfiguration : IEntityTypeConfiguration<CalendarEvent>
 {
     public void Configure(EntityTypeBuilder<CalendarEvent> e)

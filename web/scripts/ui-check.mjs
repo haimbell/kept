@@ -91,6 +91,9 @@ const pages = [
   { name: 'push-gate-install', path: '/today?mockGate=off', only: 'desktop', act: (p) => p.getByText('How to install').click() },
   { name: 'profile-menu', path: '/today', act: (p) => p.getByRole('button', { name: 'Your account menu' }).click() },
   { name: 'people', path: '/settings/people' },
+  // Public holidays (#162): each country people work from, Ukraine's unticked, a day added by hand, the add form.
+  { name: 'holidays', path: '/settings/holidays' },
+  { name: 'holidays-add', path: '/settings/holidays', only: 'desktop', act: (p) => p.locator('section', { hasText: 'Philippines' }).getByRole('button', { name: 'Add a day' }).click() },
   { name: 'people-invited', path: '/settings/people', act: (p) => invitePerson(p, 'yael@halden.example') },
   // An install without SMTP (the mock's no-smtp.example): the admin gets the link to pass on.
   { name: 'people-no-email', path: '/settings/people', act: (p) => invitePerson(p, 'yael@no-smtp.example') },

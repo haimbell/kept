@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Kept.Infrastructure.Migrations;
 
 /// <inheritdoc />
-public partial class _20261208094839_ConnectionLastEventAt : Migration
+public partial class _20261208100013_ConnectionLastEventAt : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208094839_ConnectionLastEventAt";
+    public override string LastMigrationId => "20261208100013_ConnectionLastEventAt";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -764,6 +764,56 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_calendar_events_times", "\"end\" > start");
                     });
+            });
+
+        modelBuilder.Entity("Kept.Core.Calendar.PublicHoliday", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Country")
+                    .IsRequired()
+                    .HasMaxLength(2)
+                    .HasColumnType("character varying(2)")
+                    .HasColumnName("country");
+
+                b.Property<DateOnly>("Date")
+                    .HasColumnType("date")
+                    .HasColumnName("date");
+
+                b.Property<string>("LocalName")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("local_name");
+
+                b.Property<bool>("Manual")
+                    .HasColumnType("boolean")
+                    .HasColumnName("manual");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("name");
+
+                b.Property<bool>("Off")
+                    .HasColumnType("boolean")
+                    .HasColumnName("off");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_public_holidays");
+
+                b.HasIndex("OrgId", "Country", "Date")
+                    .IsUnique()
+                    .HasDatabaseName("ix_public_holidays_org_id_country_date");
+
+                b.ToTable("public_holidays");
             });
 
         modelBuilder.Entity("Kept.Core.Intake.IncomingSignal", b =>
@@ -4051,6 +4101,11 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("concurrency_stamp");
 
+                b.Property<string>("Country")
+                    .HasMaxLength(2)
+                    .HasColumnType("character varying(2)")
+                    .HasColumnName("country");
+
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
@@ -4658,6 +4713,16 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_calendar_events_asp_net_users_user_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Calendar.PublicHoliday", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_public_holidays_organisations_org_id");
             });
 
         modelBuilder.Entity("Kept.Core.Intake.IncomingSignal", b =>

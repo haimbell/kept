@@ -11,7 +11,10 @@ namespace Kept.Api.Teams;
 
 /// <summary>access: member, manager or admin (each includes the ones before it).</summary>
 /// <param name="LastActiveAt">Null: they haven't signed in yet (an invite is out).</param>
-public sealed record PersonDto(Guid Id, string Name, string Email, string? JobRole, string Access, IReadOnlyList<Guid> TeamIds, DateTimeOffset? LastActiveAt);
+/// <param name="Country">The country an admin set for public holidays; null: their time zone's.</param>
+/// <param name="CountryInUse">The country whose public holidays they get; null: none (their time zone doesn't say).</param>
+public sealed record PersonDto(Guid Id, string Name, string Email, string? JobRole, string Access, IReadOnlyList<Guid> TeamIds, DateTimeOffset? LastActiveAt,
+    string? Country = null, string? CountryInUse = null);
 
 public sealed record CreatePersonRequest(string DisplayName, string Email, string? JobRole, string? Access);
 
@@ -226,7 +229,7 @@ public sealed class PeopleModule : IEndpointModule
         var people = await db.Users.AsNoTracking()
             .Where(u => u.OrgId == orgId && (only == null || u.Id == only))
             .OrderBy(u => u.DisplayName)
-            .Select(u => new { u.Id, u.DisplayName, u.Email, u.JobRole, u.LastActiveAt })
+            .Select(u => new { u.Id, u.DisplayName, u.Email, u.JobRole, u.LastActiveAt, u.Country, u.TimeZone })
             .ToListAsync(ct);
         var ids = people.Select(p => p.Id).ToList();
         var roles = await db.UserRoles.Where(r => ids.Contains(r.UserId))
@@ -240,6 +243,6 @@ public sealed class PeopleModule : IEndpointModule
         }
 
         return [.. people.Select(p => new PersonDto(p.Id, p.DisplayName, p.Email ?? "", p.JobRole, Access(p.Id),
-            [.. teams.Where(t => t.UserId == p.Id).Select(t => t.TeamId)], p.LastActiveAt))];
+            [.. teams.Where(t => t.UserId == p.Id).Select(t => t.TeamId)], p.LastActiveAt, p.Country, Holidays.HolidayService.CountryOf(p.Country, p.TimeZone)))];
     }
 }
