@@ -40,7 +40,7 @@ public sealed class HolidayTests(KeptApiFactory factory) : IClassFixture<KeptApi
         country.GetProperty("holidays").EnumerateArray().Single(h => h.GetProperty("date").GetString() == date);
 
     private Task<List<string>> HolidaysOf(Guid userId) =>
-        factory.AsOrgAsync((db, _) => db.CalendarEvents.Where(e => e.UserId == userId && e.Kind == CalendarEventKind.Holiday)
+        factory.AsOrgAsync((db, _) => db.CalendarEvents.Where(e => e.UserId == userId && e.Kind == CalendarEventKind.Holiday && e.Start < new DateTimeOffset(2026, 12, 31, 0, 0, 0, TimeSpan.Zero))
             .OrderBy(e => e.Start).Select(e => e.Title).ToListAsync(Ct));
 
     [Fact]
@@ -160,5 +160,75 @@ public sealed class HolidayTests(KeptApiFactory factory) : IClassFixture<KeptApi
         {
             factory.Holidays.Down = false;
         }
+    }
+
+    [Fact]
+    public async Task The_page_opens_on_the_next_60_days_and_a_year_on_request()
+    {
+        Lists();
+        factory.Holidays.Lists[("MT", 2027)] = [new(new DateOnly(2027, 1, 1), "New Year's Day", null, true), new(new DateOnly(2027, 3, 19), "Feast of St Joseph", null, true)];
+        var admin = await factory.ManagerAsync();
+        await factory.MemberAsync("ruth.holidays@example.com");
+
+        // 3 December 2026 to 31 January 2027: across the new year, nothing after.
+        var ahead = await Page(admin);
+        Assert.Equal(JsonValueKind.Null, ahead.GetProperty("year").ValueKind);
+        Assert.Equal(("2026-12-03", "2027-01-31"), (ahead.GetProperty("from").GetString(), ahead.GetProperty("to").GetString()));
+        var dates = Country(ahead, "MT").GetProperty("holidays").EnumerateArray().Select(h => h.GetProperty("date").GetString()).ToList();
+        Assert.Contains("2027-01-01", dates);
+        Assert.DoesNotContain("2027-03-19", dates);
+        Assert.Equal("date.nager.at", Country(ahead, "MT").GetProperty("source").GetString());
+
+        var year = await admin.GetFromJsonAsync<JsonElement>("/api/admin/holidays?year=2027", Ct);
+        Assert.Equal(2027, year.GetProperty("year").GetInt32());
+        Assert.Contains(Country(year, "MT").GetProperty("holidays").EnumerateArray(), h => h.GetProperty("date").GetString() == "2027-03-19");
+    }
+
+    [Fact]
+    public async Task On_the_Person_page_Keptʼs_holiday_wins_over_their_calendar()
+    {
+        Lists();
+        var admin = await factory.ManagerAsync();
+        var (_, lea) = await factory.MemberAsync("lea.holidays@example.com");
+        await Page(admin);
+
+        // Lea's own out-of-office from 24 to 26 December (Malta time) covers Christmas too.
+        await factory.AsOrgAsync((db, org) =>
+        {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Malta");
+            var at = (int day) => new DateTimeOffset(new DateTime(2026, 12, day), zone.GetUtcOffset(new DateTime(2026, 12, day))).ToUniversalTime();
+            var e = new CalendarEvent { OrgId = org, UserId = lea, Title = "Away", Start = at(24), End = at(27), AllDay = true, OutOfOffice = true };
+            e.Classify();
+            db.CalendarEvents.Add(e);
+            return Task.CompletedTask;
+        });
+
+        var off = await admin.GetFromJsonAsync<JsonElement>($"/api/people/{lea}/time-off", Ct);
+        var around = off.GetProperty("periods").EnumerateArray()
+            .Where(p => string.CompareOrdinal(p.GetProperty("from").GetString(), "2026-12-24") >= 0 && string.CompareOrdinal(p.GetProperty("to").GetString(), "2026-12-26") <= 0)
+            .Select(p => (p.GetProperty("from").GetString(), p.GetProperty("source").GetString(), p.GetProperty("name").GetString(), p.GetProperty("country").GetString()))
+            .ToList();
+        Assert.Equal([("2026-12-24", "calendar", null, null), ("2026-12-25", "publicHoliday", "Christmas Day", "MT"), ("2026-12-26", "calendar", null, null)], around);
+    }
+
+    [Fact]
+    public void Israels_days_off_are_the_rest_days_and_Independence_Day_with_their_eves_unticked()
+    {
+        HebcalHolidaySource.HebcalItem Item(string date, string title, bool? yomtov = null, string? hebrew = null) => new(title, date, "holiday", yomtov, hebrew);
+        var days = HebcalHolidaySource.Parse(
+        [
+            Item("2026-03-03", "Purim"),
+            Item("2026-04-01", "Erev Pesach", hebrew: "ערב פסח"),
+            Item("2026-04-02", "Pesach I", true, "פסח א׳"),
+            Item("2026-04-03", "Pesach II (CH''M)"),
+            Item("2026-04-22", "Yom HaAtzma’ut", hebrew: "יום העצמאות"),
+            Item("2026-07-22", "Erev Tish’a B’Av"),
+            Item("2026-09-12", "Rosh Hashana 5787", true, "ראש השנה תשפ״ז"),
+        ]);
+
+        Assert.Equal(
+            [("2026-04-01", "Erev Pesach", false), ("2026-04-02", "Pesach I", true), ("2026-04-22", "Yom HaAtzma’ut", true), ("2026-09-12", "Rosh Hashana", true)],
+            days.Select(d => (d.Date.ToString("yyyy-MM-dd"), d.Name, d.Public)).ToList());
+        Assert.Equal("ראש השנה", days.Last().LocalName);
     }
 }

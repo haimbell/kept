@@ -12,12 +12,15 @@ public sealed record HolidayDto(Guid Id, DateOnly Date, string Name, string? Loc
 
 public sealed record HolidayPersonDto(Guid Id, string Name);
 
-/// <param name="Covered">The list for this year came from the source; false: only days an admin added (or not fetched yet).</param>
-public sealed record HolidayCountryDto(string Code, string Name, IReadOnlyList<HolidayPersonDto> People, IReadOnlyList<HolidayDto> Holidays, bool Covered);
+/// <param name="Covered">The public list has days for this country; false: only days an admin added (or not fetched yet).</param>
+/// <param name="Source">Where its list comes from ("date.nager.at", "hebcal.com"), credited on the page.</param>
+public sealed record HolidayCountryDto(string Code, string Name, IReadOnlyList<HolidayPersonDto> People, IReadOnlyList<HolidayDto> Holidays, bool Covered,
+    string Source);
 
 /// <param name="Unplaced">People whose country Kept can't tell from their time zone: no holidays until an admin picks one.</param>
 /// <param name="FetchFailed">The holiday source couldn't be reached just now; what is stored still applies.</param>
-public sealed record HolidaysDto(int Year, IReadOnlyList<HolidayCountryDto> Countries, IReadOnlyList<HolidayPersonDto> Unplaced,
+/// <param name="Year">The calendar year shown; null for the days ahead (<paramref name="From"/> to <paramref name="To"/>).</param>
+public sealed record HolidaysDto(int? Year, DateOnly From, DateOnly To, IReadOnlyList<HolidayCountryDto> Countries, IReadOnlyList<HolidayPersonDto> Unplaced,
     IReadOnlyList<HolidayCountry> Available, bool FetchFailed);
 
 public sealed record HolidayOffRequest(bool Off);
@@ -33,10 +36,14 @@ public sealed record PersonCountryRequest(string? Country);
 /// </summary>
 public sealed class HolidaysModule : IEndpointModule
 {
+    /// <summary>How far ahead the page looks by default.</summary>
+    public const int DaysAhead = 60;
+
     public void Map(IEndpointRouteBuilder app)
     {
         var admin = app.MapGroup("/api/admin/holidays").RequireAuthorization();
 
+        // A calendar year, or without one the days ahead: today and the next DaysAhead - 1 days.
         admin.MapGet("/", async (int? year, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, HolidayService holidays, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
@@ -47,8 +54,9 @@ public sealed class HolidaysModule : IEndpointModule
 
             var fetched = await holidays.RefreshAsync(ct);
             await holidays.ApplyAsync(ct);
-            var thisYear = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), Teams.TeamLoadService.Zone(me.TimeZoneId)).Year;
-            return Results.Ok(await LoadAsync(db, holidays, year ?? thisYear, !fetched, ct));
+            var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), Teams.TeamLoadService.Zone(me.TimeZoneId)).DateTime);
+            var (from, to) = year is { } y ? (new DateOnly(y, 1, 1), new DateOnly(y, 12, 31)) : (today, today.AddDays(DaysAhead - 1));
+            return Results.Ok(await LoadAsync(db, holidays, year, from, to, !fetched, ct));
         });
 
         // The countries the public list covers, for the country picker in People and teams.
@@ -175,18 +183,20 @@ public sealed class HolidaysModule : IEndpointModule
 
     private static HolidayDto Dto(PublicHoliday h) => new(h.Id, h.Date, h.Name, h.LocalName, h.Off, h.Manual);
 
-    private static async Task<HolidaysDto> LoadAsync(KeptDbContext db, HolidayService holidays, int year, bool fetchFailed, CancellationToken ct)
+    private static async Task<HolidaysDto> LoadAsync(KeptDbContext db, HolidayService holidays, int? year, DateOnly from, DateOnly to, bool fetchFailed, CancellationToken ct)
     {
         var people = await db.Users.AsNoTracking().Where(u => u.OrgId == db.CurrentOrgId).OrderBy(u => u.DisplayName)
             .Select(u => new { u.Id, u.DisplayName, u.Country, u.TimeZone }).ToListAsync(ct);
         var placed = people.Select(p => (Person: new HolidayPersonDto(p.Id, p.DisplayName), Country: HolidayService.CountryOf(p.Country, p.TimeZone))).ToList();
-        var days = (await db.PublicHolidays.AsNoTracking().Where(h => h.Date.Year == year).OrderBy(h => h.Date).ToListAsync(ct)).ToLookup(h => h.Country);
+        var days = (await db.PublicHolidays.AsNoTracking().Where(h => h.Date >= from && h.Date <= to).OrderBy(h => h.Date).ToListAsync(ct)).ToLookup(h => h.Country);
+        var covered = (await db.PublicHolidays.AsNoTracking().Where(h => !h.Manual).Select(h => h.Country).Distinct().ToListAsync(ct)).ToHashSet();
         var available = await holidays.AvailableAsync(ct);
         string NameOf(string code) => available.FirstOrDefault(c => c.Code == code)?.Name ?? code;
 
         var countries = placed.Where(p => p.Country is not null).GroupBy(p => p.Country!)
-            .Select(g => new HolidayCountryDto(g.Key, NameOf(g.Key), [.. g.Select(p => p.Person)], [.. days[g.Key].Select(Dto)], days[g.Key].Any(h => !h.Manual)))
+            .Select(g => new HolidayCountryDto(g.Key, NameOf(g.Key), [.. g.Select(p => p.Person)], [.. days[g.Key].Select(Dto)], covered.Contains(g.Key),
+                RoutedHolidaySource.For(g.Key)))
             .OrderByDescending(c => c.People.Count).ThenBy(c => c.Name).ToList();
-        return new HolidaysDto(year, countries, [.. placed.Where(p => p.Country is null).Select(p => p.Person)], available, fetchFailed);
+        return new HolidaysDto(year, from, to, countries, [.. placed.Where(p => p.Country is null).Select(p => p.Person)], available, fetchFailed);
     }
 }

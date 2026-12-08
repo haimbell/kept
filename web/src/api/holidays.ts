@@ -29,10 +29,16 @@ export interface HolidayCountry {
   holidays: Holiday[]
   /** The public list covers this country; false: only days added by hand. */
   covered: boolean
+  /** Where its list comes from: "date.nager.at", or "hebcal.com" for Israel. */
+  source: string
 }
 
 export interface Holidays {
-  year: number
+  /** The year shown by country; null: the next 60 days (from–to), by date. */
+  year: number | null
+  /** yyyy-MM-dd, inclusive. */
+  from: string
+  to: string
   countries: HolidayCountry[]
   /** People whose country Kept can't tell from their time zone. */
   unplaced: HolidayPerson[]

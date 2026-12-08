@@ -252,6 +252,11 @@ export interface TimeOff {
   start: string
   end: string
   wholeDays: boolean
+  /** calendar: from their own calendar, no reason given. publicHoliday: Kept's, named; it wins over the calendar that day. */
+  source?: 'calendar' | 'publicHoliday'
+  name?: string | null
+  /** The public holiday's country (ISO code). */
+  country?: string | null
 }
 
 export interface PersonTimeOff {

@@ -123,6 +123,8 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
             .Where(e => e.UserId == userId && e.End > window.Start && e.Start < window.End)
             .OrderBy(e => e.Start).ThenBy(e => e.Id).ToListAsync(ct))
             .DistinctBy(e => (e.Start, e.End, e.AllDay, e.Kind, e.Title.Trim().ToLowerInvariant())).ToList();
+        // The same holiday from their own calendar shows once, as Kept's public holiday.
+        events = PublicHolidayRules.KeptWins(events);
 
         var teamIds = await db.TeamMembers.Where(m => m.UserId == userId).Select(m => m.TeamId).ToListAsync(ct);
         var constants = await db.Constants.AsNoTracking()

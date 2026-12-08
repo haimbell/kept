@@ -427,7 +427,10 @@ public sealed class ManagerTests(KeptApiFactory factory) : IClassFixture<KeptApi
         var periods = result.GetProperty("periods").EnumerateArray()
             .Select(p => (p.GetProperty("from").GetString(), p.GetProperty("to").GetString(), p.GetProperty("wholeDays").GetBoolean())).ToList();
         Assert.Equal([("2026-12-04", "2026-12-04", true), ("2026-12-25", "2026-12-25", true), ("2026-12-28", "2026-12-29", true), ("2027-01-06", "2027-01-06", false)], periods);
-        Assert.Equal(["from", "to", "start", "end", "wholeDays"], result.GetProperty("periods")[0].EnumerateObject().Select(p => p.Name));
+        // From their calendar: dates and where it came from, never a name (only Kept's public holidays are named).
+        Assert.Equal(["from", "to", "start", "end", "wholeDays", "source", "name", "country"], result.GetProperty("periods")[0].EnumerateObject().Select(p => p.Name));
+        Assert.All(result.GetProperty("periods").EnumerateArray(), p =>
+            Assert.Equal(("calendar", JsonValueKind.Null), (p.GetProperty("source").GetString(), p.GetProperty("name").ValueKind)));
 
         Assert.Equal(HttpStatusCode.Forbidden, (await oren.Client.GetAsync(path, Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await lea.Client.GetAsync(path, Ct)).StatusCode);

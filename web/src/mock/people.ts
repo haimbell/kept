@@ -17,7 +17,7 @@ const person = (id: string, name: string, jobRole: string | null, access: Person
   ({ id, name, email: `${name.split(' ')[0]!.toLowerCase()}@halden.example`, jobRole, access, teamIds, lastActiveAt, country, countryInUse })
 
 export const people: Person[] = [
-  person(DANA, 'Dana Levi', 'Sales manager', 'admin', [COMMERCIAL], ago(2)),
+  person(DANA, 'Dana Levi', 'Sales manager', 'admin', [COMMERCIAL], ago(2), null, 'IL'),
   person(BRENDON, 'Brendon Shaw', 'Account owner', 'member', [COMMERCIAL], ago(14)),
   person('p-maya', 'Maya Cohen', 'Account owner', 'member', [COMMERCIAL], ago(60 * 3)),
   person('p-tom', 'Tom Bar', 'Account owner', 'member', [COMMERCIAL, SUPPORT], ago(60 * 26)),

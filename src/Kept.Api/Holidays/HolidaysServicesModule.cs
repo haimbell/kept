@@ -8,7 +8,9 @@ public sealed class HolidaysServicesModule : IServiceModule
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<HolidayOptions>(configuration.GetSection(HolidayOptions.Section));
-        services.AddHttpClient<IHolidaySource, NagerHolidaySource>(c => c.Timeout = TimeSpan.FromSeconds(20));
+        services.AddHttpClient<NagerHolidaySource>(c => c.Timeout = TimeSpan.FromSeconds(20));
+        services.AddHttpClient<HebcalHolidaySource>(c => c.Timeout = TimeSpan.FromSeconds(20));
+        services.AddScoped<IHolidaySource, RoutedHolidaySource>();
         services.AddSingleton<HolidayMemo>();
         services.AddScoped<HolidayService>();
         services.AddSingleton<HolidayJob>();

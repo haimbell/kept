@@ -149,9 +149,15 @@ export const timeOff: PersonTimeOff = {
   to: '2027-06-01',
   timeZone: ZONE,
   periods: [
-    { from: '2026-10-12', to: '2026-10-14', start: at('2026-10-12', '00:00'), end: at('2026-10-15', '00:00'), wholeDays: true },
-    { from: '2026-12-03', to: '2026-12-03', start: at('2026-12-03', '13:00'), end: at('2026-12-03', '17:00'), wholeDays: false },
-    { from: '2026-12-24', to: '2026-12-31', start: at('2026-12-24', '00:00'), end: at('2027-01-01', '00:00'), wholeDays: true },
+    { from: '2026-10-12', to: '2026-10-14', start: at('2026-10-12', '00:00'), end: at('2026-10-15', '00:00'), wholeDays: true, source: 'calendar' },
+    { from: '2026-12-03', to: '2026-12-03', start: at('2026-12-03', '13:00'), end: at('2026-12-03', '17:00'), wholeDays: false, source: 'calendar' },
+    // Malta's holidays come from Kept; Brendon's own leave around Christmas is cut around the public holiday.
+    { from: '2026-12-08', to: '2026-12-08', start: at('2026-12-08', '00:00'), end: at('2026-12-09', '00:00'), wholeDays: true, source: 'publicHoliday', name: 'Immaculate Conception', country: 'MT' },
+    { from: '2026-12-13', to: '2026-12-13', start: at('2026-12-13', '00:00'), end: at('2026-12-14', '00:00'), wholeDays: true, source: 'publicHoliday', name: 'Republic Day', country: 'MT' },
+    { from: '2026-12-24', to: '2026-12-24', start: at('2026-12-24', '00:00'), end: at('2026-12-25', '00:00'), wholeDays: true, source: 'calendar' },
+    { from: '2026-12-25', to: '2026-12-25', start: at('2026-12-25', '00:00'), end: at('2026-12-26', '00:00'), wholeDays: true, source: 'publicHoliday', name: 'Christmas Day', country: 'MT' },
+    { from: '2026-12-26', to: '2026-12-31', start: at('2026-12-26', '00:00'), end: at('2027-01-01', '00:00'), wholeDays: true, source: 'calendar' },
+    { from: '2027-01-01', to: '2027-01-01', start: at('2027-01-01', '00:00'), end: at('2027-01-02', '00:00'), wholeDays: true, source: 'publicHoliday', name: "New Year's Day", country: 'MT' },
   ],
 }
 
