@@ -15,6 +15,7 @@ function without(query: LocationQuery) {
   const rest = { ...query }
   delete rest.task
   delete rest.item
+  delete rest.from
   return rest
 }
 

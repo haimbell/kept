@@ -1,5 +1,6 @@
 import type { TaskPanel } from '../api/member'
 import { MOCK_NOW } from './org'
+import { agentRuns } from './agents'
 import { personPlan } from './person'
 
 /**
@@ -34,7 +35,7 @@ const extra: Record<string, Partial<TaskPanel>> = {
 
 export function panel(id: string): TaskPanel | null {
   const blocks = personPlan.week.days.flatMap((d) => d.blocks).filter((b) => b.task?.id === id)
-  const first = blocks[0]
+  const first = blocks[0] ?? agentTask(id)
   if (!first) return null
   const t = first.task!
   const at = (iso: string, minutes: number) => new Date(new Date(iso).getTime() + minutes * 60_000).toISOString()
@@ -54,4 +55,15 @@ export function panel(id: string): TaskPanel | null {
     detailsAvailable: false, waiting: false, canDismiss: false, origin: 'app', createdAt: at(MOCK_NOW, -24 * 60), createdBy: null,
     ...extra[t.title],
   } as TaskPanel
+}
+
+/** A task an agent works on that has no room in the plan this week: a block-shaped stand-in, with no time planned. */
+function agentTask(id: string) {
+  const runs = agentRuns.filter((r) => r.taskId === id)
+  if (!runs.length) return null
+  extra[runs[0]!.taskTitle] ??= { agents: runs.map(({ heard: _, ...r }) => r), planned: [] }
+  return {
+    start: MOCK_NOW, end: MOCK_NOW,
+    task: { id, title: runs[0]!.taskTitle, timeClass: 'flexible', horizon: 'thisWeek', rank: 40, tags: [], sources: [], targetAt: null, deadlineAt: null, effortSeconds: 7200, context: null },
+  } as unknown as (typeof personPlan.week.days)[number]['blocks'][number]
 }

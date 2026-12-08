@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207184227_AgentSessions";
+    public override string LastMigrationId => "20261208044900_AgentSessionSpans";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4436,6 +4436,32 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_agent_sessions_work_items_work_item_id");
+
+                b.OwnsMany("Kept.Core.Agents.AgentSpan", "Spans", b1 =>
+                    {
+                        b1.Property<Guid>("AgentSessionId");
+
+                        b1.Property<int>("__synthesizedOrdinal")
+                            .ValueGeneratedOnAdd();
+
+                        b1.Property<DateTimeOffset>("From");
+
+                        b1.Property<DateTimeOffset>("To");
+
+                        b1.HasKey("AgentSessionId", "__synthesizedOrdinal");
+
+                        b1.ToTable("agent_sessions");
+
+                        b1
+                            .ToJson("spans")
+                            .HasColumnType("jsonb");
+
+                        b1.WithOwner()
+                            .HasForeignKey("AgentSessionId")
+                            .HasConstraintName("fk_agent_sessions_agent_sessions_agent_session_id");
+                    });
+
+                b.Navigation("Spans");
             });
 
         modelBuilder.Entity("Kept.Core.Ai.AiBudgetAlert", b =>

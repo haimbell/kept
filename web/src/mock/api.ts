@@ -1,4 +1,5 @@
 import type { NotificationsInfo, PushDevice } from '../api/notifications'
+import { agentRunsOn } from './agents'
 import { firefliesFeed } from './connectionFeed'
 import { BRENDON, me, MOCK_NOW } from './org'
 import { panel } from './panel'
@@ -81,6 +82,7 @@ const routes: Route[] = [
   ['GET', /^\/api\/desktop\/downloads$/, () => ok({ mac: 'https://github.com/haimbell/kept/releases/latest/download/Kept-mac.dmg', windows: 'https://github.com/haimbell/kept/releases/latest/download/Kept-windows-setup.exe' })],
   ['GET', /^\/api\/day$/, (_, q) => ok(ownDay(q.get('date')))],
   ['GET', /^\/api\/week$/, () => ok(ownWeek)],
+  ['GET', /^\/api\/agent-runs$/, (_, q) => ok({ runs: agentRunsOn(q.get('date')) })],
   ['GET', /^\/api\/attention$/, () => ok({ unassigned: [], toAccept: [meetingItem], missed: [], team: [], handledToday: [], routines: [] })],
   ['POST', /^\/api\/tasks\/[^/]+\/seen$/, () => ok({ seen: true })],
   ['GET', /^\/api\/tasks\/([^/]+)\/panel$/, (m) => { const p = panel(m[1]!); return p ? ok(p) : { status: 404 } }],

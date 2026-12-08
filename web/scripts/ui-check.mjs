@@ -26,6 +26,13 @@ const pages = [
   { name: 'today-group', path: '/today', only: 'desktop', act: (p) => p.locator('.wide .blk', { hasText: 'tasks' }).first().click() },
   { name: 'today-group-open', path: '/today', only: 'desktop', act: async (p) => { await p.locator('.wide .blk', { hasText: 'tasks' }).first().click(); await p.locator('.tgl-item').first().click() } },
   { name: 'today-accept', path: '/today?attention=all' },
+  // My agents (#150): the agents lane beside the plan; on a phone, its own calendar a swipe away. A run on a task with no room in the plan opens it.
+  { name: 'today-agents', path: '/today', only: 'phone', act: async (p) => { await p.emulateMedia({ reducedMotion: 'reduce' }); await p.locator('.lane-tabs button').nth(1).click() } },
+  { name: 'today-agent-unplanned', path: '/today', only: 'desktop', act: (p) => p.locator('.agent-lane .blk', { hasText: 'billing exports' }).click() },
+  { name: 'today-agents-focus', path: '/today', only: 'desktop', act: (p) => p.locator('.lane.agents .lane-top').click({ position: { x: 4, y: 4 } }) },
+  { name: 'today-agent-working', path: '/today', only: 'desktop', act: (p) => p.locator('.agent-lane .blk.working').click() },
+  { name: 'today-agents-empty', path: '/today?date=2026-12-03', only: 'desktop' },
+  { name: 'today-agents-monday', path: '/today?date=2026-11-30', only: 'desktop' },
   // The task card: added by a chat assistant with a title only, with context, and with its time fields open.
   { name: 'task-no-context', path: '/today', act: (p) => p.getByText('Explore new content ideas').filter({ visible: true }).first().click() },
   { name: 'task-context', path: '/today', act: (p) => p.getByText('Find more SMS deals in the UK').filter({ visible: true }).first().click() },

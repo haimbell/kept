@@ -235,6 +235,7 @@
     "finished": "סוכן סיים · לבדיקה",
     "heard": "עדכון לפני {n} דק׳",
     "since": "מאז {time}",
-    "pr": "Pull request"
+    "pr": "Pull request",
+    "review": "בדיקת PR"
   }
 }

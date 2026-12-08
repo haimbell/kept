@@ -15,6 +15,7 @@ internal sealed class AgentSessionConfiguration : IEntityTypeConfiguration<Agent
         s.Property(x => x.Client).HasMaxLength(AgentSession.MaxClientLength);
         s.Property(x => x.Summary).HasMaxLength(AgentSession.MaxSummaryLength);
         s.Property(x => x.PullRequestUrl).HasMaxLength(AgentSession.MaxUrlLength);
+        s.OwnsMany(x => x.Spans, span => span.ToJson());
         // One open session per person, repo and branch: a heartbeat finds it, and starting again continues it.
         s.HasIndex(x => new { x.UserId, x.Repo, x.Branch }).IsUnique().HasFilter("finished_at IS NULL");
         s.HasIndex(x => x.WorkItemId);
