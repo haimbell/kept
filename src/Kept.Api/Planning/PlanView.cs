@@ -72,10 +72,7 @@ public sealed record WeekDto(DateOnly Start, string TimeZone, IReadOnlyList<DayD
 /// <summary>Turns a plan into the day and week views. The person sees their own detail, constant names included.</summary>
 public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
 {
-    private Dictionary<Guid, Core.Integrations.ExternalItem> _external = [];
-    private Dictionary<Guid, TriggerEvent> _triggers = [];
-    private Dictionary<Guid, string> _people = [];
-    private Dictionary<Guid, string> _accounts = [];
+    private TaskSources _sources = new();
 
     public async Task<WeekDto> WeekAsync(PlanOutcome outcome, CancellationToken ct = default)
     {
@@ -92,17 +89,8 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
         return Day(outcome, day, Report(outcome));
     }
 
-    private async Task LoadLinksAsync(PlanInputs inputs, CancellationToken ct)
-    {
-        var externalIds = inputs.Tasks.Values.Where(t => t.ExternalItemId is not null).Select(t => t.ExternalItemId!.Value).Distinct().ToList();
-        var triggerIds = inputs.Tasks.Values.Where(t => t.TriggerEventId is not null).Select(t => t.TriggerEventId!.Value).Distinct().ToList();
-        var peopleIds = inputs.Tasks.Values.Select(t => t.CreatedById).Where(id => id != inputs.User.Id).Distinct().ToList();
-        _external = await db.ExternalItems.AsNoTracking().Where(x => externalIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
-        _triggers = await db.TriggerEvents.AsNoTracking().Where(x => triggerIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
-        _people = await db.Users.AsNoTracking().Where(u => peopleIds.Contains(u.Id) && u.OrgId == inputs.User.OrgId)
-            .ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
-        _accounts = await Kept.Api.Sources.ConnectionPrivacy.TaskLabelsAsync(db, [.. inputs.Tasks.Keys], ct);
-    }
+    private async Task LoadLinksAsync(PlanInputs inputs, CancellationToken ct) =>
+        _sources = await TaskSources.LoadAsync(db, [.. inputs.Tasks.Values], inputs.User.Id, inputs.User.OrgId, ct);
 
     private DayDto Day(PlanOutcome outcome, PlanDay day, ReportDto? report)
     {
@@ -191,37 +179,7 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
         return new BlockDto(b.ExistingId, b.Start, b.End, "focus", b.Pinned, b.Part, b.PartCount, null, null);
     }
 
-    private List<SourceDto> Sources(WorkItem t)
-    {
-        var sources = new List<SourceDto>();
-        if (t.ExternalItemId is { } x && _external.TryGetValue(x, out var item))
-        {
-            sources.Add(new SourceDto(item.Provider, item.ExternalId, item.Url));
-        }
-
-        if (t.TriggerEventId is { } trigger && _triggers.TryGetValue(trigger, out var e))
-        {
-            sources.Add(new SourceDto(TriggerSources.ChipKind(e.Source), e.Summary, e.Url));
-        }
-
-        if (t.RecurringWorkId is not null || t.RoutineId is not null)
-        {
-            sources.Add(new SourceDto("recurring", null, null));
-        }
-
-        if (t.SourceUrl is { } url)
-        {
-            sources.Add(new SourceDto("link", Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : null, url));
-        }
-
-        if (_people.TryGetValue(t.CreatedById, out var name))
-        {
-            sources.Add(new SourceDto("person", name, null));
-        }
-
-        Kept.Api.Sources.ConnectionPrivacy.Label(sources, _accounts.GetValueOrDefault(t.Id));
-        return sources;
-    }
+    private List<SourceDto> Sources(WorkItem t) => _sources.For(t);
 
     /// <summary>The replan's counts, of tasks (recurring budgets reflow too but aren't counted). A task that moved and also lost room counts once, as not fitting.</summary>
     public static ReplanSummaryDto Summary(PlanOutcome outcome)
