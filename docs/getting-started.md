@@ -35,15 +35,18 @@ A short setup comes next. You can leave it with **Finish later** and come back f
 
 For your first two weeks Kept watches and learns: it plans and tracks, and only sends urgent alerts. Then it suggests better time estimates from what actually happened.
 
-## 4. Read Today
+## 4. Read Today and All work
 
-**Today** is the main page.
+**Today** is the main page. The top bar also has **All work** and, for managers, **Team**.
 
 - **The day view** shows your meetings and the work Kept placed between them. Short tasks back to back are drawn as one block; open it to see each one. **Week** shows the same plan for the whole week.
 - **Now** shows what you should be doing at the moment and how long is left.
 - **Needs you** is the strip at the top. It lists what Kept can't place until you answer: work someone gave you (**Accept**, **Pick a time**, or **Can't by then** with a reason), a team task nobody owns yet (**Claim**), and anything you missed (**Reschedule**). While you decide, Kept holds a time for the task and draws it dashed.
 - **Actual time** compares how the day looks with how long it really takes, including the time between meetings for switching, preparing and wrapping up.
 - **Add** puts in a task by hand. Most work should arrive from your connected tools instead.
+- **Live** next to the date means the page keeps itself up to date: new work glows in and moved blocks slide to their new time, with no reload. It waits while you drag, type or have something open.
+
+**All work** lists everything you have as a table, by status: who's on it (you or your coding agent), when it's planned, when it's due, and where it came from. Start from a saved filter (**Everything open**, **Overdue**, **Waiting on someone**, **Agents working**), or search, filter and sort. Clicking a row opens the same details as on Today. To change the order or the time, use Today.
 
 ## 5. Your day with Kept
 
@@ -71,8 +74,8 @@ All of these are in the menu under your initials, top right:
 
 **I forgot my password.** Ask your admin to reset it from People and teams. You then sign in with a one-time password and choose a new one.
 
-**I'm off tomorrow.** Put it in your calendar as an all-day event. If Kept still plans work that day, open the event on Today and choose **Blocks my day**.
+**I'm off tomorrow.** Put it in your calendar as an all-day event. If Kept still plans work that day, open the event on Today and choose **Blocks my day**. You don't need to add public holidays: Kept gives everyone their country's holidays (the country comes from your time zone, or your admin sets it).
 
 ---
 
-For admins: invite people from **Admin → People and teams**. Invite emails need SMTP set up for your install ([configuration](configuration.md#email)). Until it is, Kept gives you each invite link to send yourself.
+For admins: invite people from **Admin → People and teams**. Invite emails need SMTP set up for your install ([configuration](configuration.md#email)). Until it is, Kept gives you each invite link to send yourself. Check **Admin → Public holidays** once: it lists the days off coming up for each country your people work from. Untick the ones the company works, and add any others by hand.

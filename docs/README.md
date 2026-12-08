@@ -17,6 +17,7 @@
 - [GitHub](connectors/github.md)
 - [Twenty CRM](connectors/twenty.md)
 - [Confluence](connectors/confluence.md)
+- [Fireflies](connectors/fireflies.md)
 - [Inbound webhooks](connectors/webhooks.md)
 
 ## Use it

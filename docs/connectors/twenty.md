@@ -8,6 +8,12 @@ The CRM: clients, account owners, the client tier and open tasks. Org-level; an 
 3. Kept syncs the clients in the background: right after connecting, then every `Sources__CrmSyncIntervalMinutes` (30 by default). It keeps a small local client→tier cache so ranking never waits on the CRM; **Sync now** in Clients or Connector apps runs it at once.
 4. Account owners are matched to Kept users by the Twenty workspace member's email.
 
+## Webhook
+
+When Twenty is connected, Kept registers a webhook in Twenty itself, and removes it on disconnect. Each signed change to a ticket, task, company, person or workspace member brings the next sync forward to within a few seconds. Kept refuses events with a wrong, tampered or old signature. The regular sync keeps running as a safety net. The Twenty drawer shows whether it is live and when Twenty last sent a change.
+
+If the API key isn't allowed to manage webhooks, the drawer shows the address and secret to add by hand: in Twenty, **Settings → APIs & Webhooks → Create webhook**, paste the address, choose `zendeskTicket`, `task`, `company`, `person` and `workspaceMember` (all events), and set the secret. Until then, changes are read every 5 minutes.
+
 ## Tasks
 
 With tasks on (the default), each open Twenty task (to do, in progress or no status) assigned to a workspace member whose email is a Kept user's becomes that person's work, through the same intake as every other source: the due date is the deadline, the linked company (directly, or through a linked person) names the client and its tier, and the link opens the task in Twenty. When a task is done, deleted, reassigned or unassigned in Twenty, Kept suggests done.
