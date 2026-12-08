@@ -46,9 +46,10 @@
   "askChatbot": "Ask your chatbot",
   "addLabel": "Add a task by hand",
   "heading": "Today · {date}",
-  "mode": "Day or week",
+  "mode": "Day, week or all work",
   "day": "Day",
   "week": "Week",
+  "all": "All work",
   "needs": {
     "label": "Needs you",
     "line": "needs you before it fits into today | need you before they fit into today",

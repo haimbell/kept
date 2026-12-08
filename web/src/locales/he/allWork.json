@@ -1,0 +1,110 @@
+{
+  "title": "כל העבודה שלך",
+  "lede": "כל מה שיש לך, לפי מצב. הסדר והשינויים נשארים בתוכנית.",
+  "failed": "לא הצלחנו לטעון את העבודה שלך.",
+  "saved": "מסננים שמורים",
+  "preset": {
+    "open": "כל הפתוחות",
+    "overdue": "באיחור",
+    "waiting": "מחכות למישהו",
+    "agents": "סוכנים עובדים"
+  },
+  "search": "חיפוש בכותרות, מספרי פניות, אנשים",
+  "searchLabel": "חיפוש בעבודה שלך",
+  "filters": "מסננים",
+  "status": "מצב",
+  "statusFilter": {
+    "notDone": "לא בוצעו",
+    "open": "פתוחות",
+    "waiting": "מחכות",
+    "agents": "סוכנים",
+    "done": "בוצעו",
+    "dropped": "בוטלו",
+    "all": "הכול"
+  },
+  "dueLabel": "יעד",
+  "dueFilter": {
+    "any": "כל זמן",
+    "overdue": "באיחור",
+    "today": "היום",
+    "week": "7 הימים הבאים"
+  },
+  "sourceLabel": "מקור",
+  "source": {
+    "any": "הכול",
+    "kept": "נוספה ב-Kept",
+    "email": "מייל",
+    "person": "מאדם",
+    "recurring": "חוזרת",
+    "link": "קישור",
+    "calendar": "יומן",
+    "webhook": "Webhook"
+  },
+  "agentOnly": "יש סוכן",
+  "sortLabel": "מיון לפי",
+  "clear": "ניקוי מסננים",
+  "col": {
+    "title": "משימה",
+    "status": "מצב",
+    "on": "מי עליה",
+    "planned": "מתוכננת ל",
+    "due": "יעד",
+    "source": "מקור",
+    "activity": "פעילות אחרונה"
+  },
+  "rowStatus": {
+    "open": "פתוחה",
+    "running": "רצה עכשיו",
+    "review": "לבדיקתך",
+    "waiting": "מחכה",
+    "done": "בוצעה",
+    "dropped": "בוטלה"
+  },
+  "on": {
+    "you": "את/ה",
+    "agent": "הסוכן שלך",
+    "notAccepted": "עוד לא אושרה",
+    "working": "עובד · {ago}",
+    "idle": "לא פעיל מאז {time}",
+    "finished": "סיים · מחכה לבדיקתך"
+  },
+  "planned": {
+    "none": "לא שובצה",
+    "agent": "לא בתוכנית שלך",
+    "waiting": "מחוץ לתוכנית בזמן ההמתנה",
+    "waitingUntil": "חוזרת {date}"
+  },
+  "due": {
+    "none": "אין יעד"
+  },
+  "dueShort": "יעד {due}",
+  "todayAt": "היום {time}",
+  "justNow": "עכשיו",
+  "kept": "Kept",
+  "someone": "מישהו",
+  "did": {
+    "created": "הוסיף/ה",
+    "updated": "שינה/תה",
+    "completed": "סימן/ה כבוצעה",
+    "reopened": "פתח/ה מחדש",
+    "dropped": "ביטל/ה",
+    "waiting": "העביר/ה להמתנה",
+    "missed": "הזמן שלה עבר",
+    "movedPastWindow": "הזיז/ה מעבר לחלון",
+    "started": "התחיל/ה",
+    "notDone": "אמר/ה שלא בוצעה",
+    "committed": "אישר/ה",
+    "declined": "דחה/תה",
+    "cantByThen": "לא עד אז",
+    "reprioritised": "שינה/תה עדיפות",
+    "claimed": "לקח/ה",
+    "escalated": "הסלים/ה",
+    "agentWorking": "עדיין עובד",
+    "agentFinished": "סיים",
+    "agentIdle": "השתתק"
+  },
+  "count": "מוצגות {shown} מתוך {total}",
+  "window": "פתחו משימה כדי לשנות אותה: אותו כרטיס כמו ביום.",
+  "noMatch": "אין התאמות למסננים האלה.",
+  "empty": "אין עבודה עדיין. היא מגיעה מהחיבורים שלך, או הוסיפו אותה מהיום."
+}

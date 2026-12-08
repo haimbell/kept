@@ -8,6 +8,7 @@ const paths = {
   settings: '<circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"></path>',
   search: '<circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path>',
   plus: '<path d="M12 5v14M5 12h14"></path>',
+  filter: '<path d="M4 6h16M7 12h10M10 18h4"></path>',
   speaker: '<path d="M4 9v6h4l5 4V5L8 9z"></path><path d="M16 9a4 4 0 0 1 0 6"></path>',
   person: '<circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path>',
   email: '<rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m3 7 9 6 9-6"></path>',

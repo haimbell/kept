@@ -1,0 +1,110 @@
+{
+  "title": "All your work",
+  "lede": "Everything you have, by status. Order and changes stay in the plan.",
+  "failed": "Couldn't load your work.",
+  "saved": "Saved filters",
+  "preset": {
+    "open": "Everything open",
+    "overdue": "Overdue",
+    "waiting": "Waiting on someone",
+    "agents": "Agents working"
+  },
+  "search": "Search titles, ticket numbers, people",
+  "searchLabel": "Search your work",
+  "filters": "Filters",
+  "status": "Status",
+  "statusFilter": {
+    "notDone": "Not done",
+    "open": "Open",
+    "waiting": "Waiting",
+    "agents": "Agents",
+    "done": "Done",
+    "dropped": "Dropped",
+    "all": "All"
+  },
+  "dueLabel": "Due",
+  "dueFilter": {
+    "any": "Any time",
+    "overdue": "Overdue",
+    "today": "Today",
+    "week": "Next 7 days"
+  },
+  "sourceLabel": "Source",
+  "source": {
+    "any": "Any",
+    "kept": "Added in Kept",
+    "email": "Email",
+    "person": "From a person",
+    "recurring": "Recurring",
+    "link": "Link",
+    "calendar": "Calendar",
+    "webhook": "Webhook"
+  },
+  "agentOnly": "Has an agent",
+  "sortLabel": "Sort by",
+  "clear": "Clear filters",
+  "col": {
+    "title": "Task",
+    "status": "Status",
+    "on": "Who's on it",
+    "planned": "Planned for",
+    "due": "Due",
+    "source": "Source",
+    "activity": "Last activity"
+  },
+  "rowStatus": {
+    "open": "Open",
+    "running": "Running now",
+    "review": "Your review",
+    "waiting": "Waiting",
+    "done": "Done",
+    "dropped": "Dropped"
+  },
+  "on": {
+    "you": "You",
+    "agent": "Your agent",
+    "notAccepted": "Not accepted yet",
+    "working": "Working · {ago}",
+    "idle": "Idle since {time}",
+    "finished": "Finished · needs your review"
+  },
+  "planned": {
+    "none": "Not placed",
+    "agent": "Not on your plan",
+    "waiting": "Off the plan while waiting",
+    "waitingUntil": "Back {date}"
+  },
+  "due": {
+    "none": "No due date"
+  },
+  "dueShort": "Due {due}",
+  "todayAt": "Today {time}",
+  "justNow": "just now",
+  "kept": "Kept",
+  "someone": "Someone",
+  "did": {
+    "created": "added it",
+    "updated": "changed it",
+    "completed": "marked it done",
+    "reopened": "reopened it",
+    "dropped": "dropped it",
+    "waiting": "set it waiting",
+    "missed": "missed its time",
+    "movedPastWindow": "moved it past its window",
+    "started": "started it",
+    "notDone": "said it's not done",
+    "committed": "accepted it",
+    "declined": "declined it",
+    "cantByThen": "can't by then",
+    "reprioritised": "changed its priority",
+    "claimed": "took it",
+    "escalated": "escalated it",
+    "agentWorking": "still working",
+    "agentFinished": "finished",
+    "agentIdle": "went quiet"
+  },
+  "count": "Showing {shown} of {total}",
+  "window": "Open a task to change it: the same card as on the day.",
+  "noMatch": "Nothing matches these filters.",
+  "empty": "No work yet. It arrives from your connections, or add it from the day."
+}

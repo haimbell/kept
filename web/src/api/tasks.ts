@@ -1,4 +1,5 @@
 import { query, request } from './http'
+import type { Source } from './plan'
 
 export type TaskStatus = 'open' | 'done' | 'dropped' | 'waiting'
 export type Horizon = 'today' | 'thisWeek' | 'whenThereIsRoom'
@@ -68,6 +69,48 @@ export interface NewTask extends TaskFields {
   pinAnyway?: boolean
 }
 
+/** The latest run of your coding agents on a task (issue #142). */
+export interface TaskRowAgent {
+  state: 'working' | 'idle' | 'finished'
+  client: string | null
+  repo: string
+  lastSeenAt: string
+  finishedAt: string | null
+  pullRequestUrl: string | null
+}
+
+/**
+ * The last thing that happened to a task: a history kind ("created", "completed", "missed", "waiting"…) or "agent", and who
+ * did it: you, your agent, Kept (the planner) or a person, with their name.
+ */
+export interface TaskRowActivity {
+  at: string
+  kind: string
+  by: 'you' | 'agent' | 'kept' | 'person'
+  name: string | null
+}
+
+/** A row of the tasks table (GET /api/tasks/table): the task, where it came from, when it's next on the plan, its agent and last activity. */
+export interface TaskRow {
+  id: string
+  title: string
+  status: TaskStatus
+  timeClass: TimeClass
+  horizon: Horizon
+  deadlineAt: string | null
+  targetAt: string | null
+  waitingUntil: string | null
+  /** Someone gave it to you and you haven't accepted it yet. */
+  awaitingReply: boolean
+  sources: Source[]
+  /** The start of its next block on your plan; null when it has none. */
+  plannedAt: string | null
+  agent: TaskRowAgent | null
+  activity: TaskRowActivity
+  createdAt: string
+  completedAt: string | null
+}
+
 export const tasksApi = {
   list: (scope: 'mine' | 'unassigned' | 'all' = 'mine', status?: TaskStatus | 'all') => request<Task[]>('GET', `/api/tasks${query({ scope, status })}`),
   get: (id: string) => request<Task>('GET', `/api/tasks/${id}`),
@@ -75,4 +118,6 @@ export const tasksApi = {
   update: (id: string, body: TaskFields) => request<Task>('PUT', `/api/tasks/${id}`, body),
   setStatus: (id: string, status: TaskStatus, reason?: string) => request<Task>('POST', `/api/tasks/${id}/status`, { status, reason }),
   claim: (id: string) => request<Task>('POST', `/api/tasks/${id}/claim`),
+  /** All your own tasks for the All work view: open and waiting ones, and those closed in the last 30 days. */
+  table: () => request<TaskRow[]>('GET', '/api/tasks/table'),
 }
