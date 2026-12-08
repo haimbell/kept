@@ -57,6 +57,9 @@ const overdue: TaskRow[] = cleanup.tasks.filter((t) => t.deadlineAt).map((t) => 
 const others: TaskRow[] = [
   { ...base, id: '01a22bdf-0000-7000-8000-00000000f1f1', title: 'Check SSO pricing', status: 'open', deadlineAt: null, plannedAt: '2026-12-01T13:00:00Z', awaitingReply: true,
     sources: [{ kind: 'fireflies', label: 'Routy + Blexr Weekly Catch-up', url: null }], activity: act(minutes(-95), 'created', 'person', 'Fireflies'), createdAt: minutes(-95) },
+  { ...base, id: 'tt-s1', title: 'Reply to Abby on R2D Partners deal terms for 96 Leads', status: 'open', deadlineAt: '2026-12-06T15:00:00Z', plannedAt: '2026-12-01T13:40:00Z',
+    sources: [{ kind: 'slack', label: 'Hey @Dana @Brendon quick question regarding R2D Partners (Quints) for 96 Leads. Their upstream deal is $240 CPA with a 30-day window, can we match it?', url: 'https://slack.com/archives/3' }],
+    activity: act(minutes(-3 * 60), 'created', 'person', 'Abby'), createdAt: minutes(-3 * 60) },
   { ...base, id: 'tt-w1', title: 'Ostra: new postback URL for the January campaign', status: 'waiting', deadlineAt: '2026-12-04T15:00:00Z', plannedAt: null,
     waitingUntil: '2026-12-03T07:00:00Z', sources: [{ kind: 'gmail', label: null, url: 'https://mail.google.com/mail/u/0/#inbox/7' }],
     activity: act(minutes(-20 * 60), 'waiting'), createdAt: minutes(-4 * 24 * 60) },
