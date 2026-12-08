@@ -23,7 +23,7 @@ public sealed record ClaimResult(ClaimOutcome Outcome, FitSummaryDto? Fit);
 
 /// <summary>
 /// The one claiming rule, for every way of claiming (Needs attention, the tasks API): only someone with room in the
-/// mission's window may take it, and the first claim wins. The claimer's plan is replanned.
+/// mission's window may take it (once the window has passed, room from now), and the first claim wins. The claimer's plan is replanned.
 /// </summary>
 public static class MissionClaim
 {
@@ -41,8 +41,8 @@ public static class MissionClaim
             return new ClaimResult(ClaimOutcome.Taken, null);
         }
 
-        // Capacity first: only someone with room in the window may take it.
-        var fit = await MemberWork.FitAsync(planning, me.Id, me.Today(clock), MemberWork.Candidate(item, now), ct);
+        // Capacity first: only someone with room in the window (or, once it has passed, from now) may take it.
+        var fit = await MemberWork.FitAsync(planning, me.Id, me.Today(clock), MemberWork.ClaimCandidate(item, now), ct);
         if (!fit.Fits)
         {
             return new ClaimResult(ClaimOutcome.NoRoom, fit);

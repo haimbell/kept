@@ -4,6 +4,7 @@ using Kept.Api.Planning;
 using Kept.Api.Platform;
 using Kept.Api.Routines;
 using Kept.Core.Planning;
+using Kept.Core.Scheduling;
 using Kept.Infrastructure.Identity;
 using Kept.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
@@ -76,13 +77,14 @@ public sealed class AttentionModule : IEndpointModule
 
             // The dry run for the first few of each kind: "you could take it at 11:00".
             var fits = 0;
-            async Task<FitSummaryDto?> Fit(WorkItem item, int? effort = null) =>
-                fits++ < FitLimit * 3 ? await MemberWork.FitAsync(planning, me.Id, today, MemberWork.Candidate(item, now, effort), ct) : null;
+            async Task<FitSummaryDto?> Fit(SchedTask candidate) =>
+                fits++ < FitLimit * 3 ? await MemberWork.FitAsync(planning, me.Id, today, candidate, ct) : null;
 
+            // A mission whose window has passed is checked from now, the way taking it would place it.
             var unassignedDtos = new List<UnassignedDto>();
             foreach (var item in unassigned)
             {
-                unassignedDtos.Add(new UnassignedDto(Brief(item), unassignedDtos.Count < FitLimit ? await Fit(item) : null));
+                unassignedDtos.Add(new UnassignedDto(Brief(item), unassignedDtos.Count < FitLimit ? await Fit(MemberWork.ClaimCandidate(item, now)) : null));
             }
 
             // Already in the plan, tentatively: Accept takes that time; the dry run is only for what isn't placed.
@@ -96,7 +98,7 @@ public sealed class AttentionModule : IEndpointModule
             {
                 var spans = held.GetValueOrDefault(item.Id) ?? [];
                 acceptDtos.Add(new ToAcceptDto(Brief(item), item.CreatedById == me.Id ? null : people.GetValueOrDefault(item.CreatedById),
-                    spans.Count == 0 && acceptDtos.Count < FitLimit ? await Fit(item) : null, spans, sources.GetValueOrDefault(item.Id)));
+                    spans.Count == 0 && acceptDtos.Count < FitLimit ? await Fit(MemberWork.Candidate(item, now)) : null, spans, sources.GetValueOrDefault(item.Id)));
             }
 
             var missedDtos = new List<MissedDto>();
@@ -105,7 +107,7 @@ public sealed class AttentionModule : IEndpointModule
                 // When instead: a fresh slot from now, ignoring the passed deadline.
                 var task = missedTasks[c.WorkItemId];
                 var probe = new WorkItem { Id = task.Id, Title = task.Title, OrgId = task.OrgId, CreatedById = task.CreatedById, EffortSeconds = c.EstimateSeconds > 0 ? c.EstimateSeconds : task.EffectiveEffortSeconds, MinBlockMinutes = task.MinBlockMinutes, Splittable = task.Splittable, ContextId = task.ContextId, Horizon = Horizon.Today, Rank = task.Rank };
-                missedDtos.Add(new MissedDto(c.Id, Brief(task), c.DueAt, missedDtos.Count < FitLimit ? await Fit(probe) : null));
+                missedDtos.Add(new MissedDto(c.Id, Brief(task), c.DueAt, missedDtos.Count < FitLimit ? await Fit(MemberWork.Candidate(probe, now)) : null));
             }
 
             var teamDtos = team.Where(e => teamTitles.ContainsKey(e.WorkItemId!.Value)).Select(e => new TeamItemDto(e.Id, e.Kind, e.WorkItemId!.Value, teamTitles[e.WorkItemId!.Value],

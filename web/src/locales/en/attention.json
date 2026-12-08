@@ -13,6 +13,7 @@
   "loadFailed": "Couldn't load what needs attention.",
   "policyLine": "Policy: {name} · {target}, at most {deadline}",
   "noRoom": "There's no room for it in your week before its deadline without moving a meeting.",
+  "noRoomLate": "There's no free time for it in your week without moving a meeting.",
   "wouldMove": "{title} would move to {when}.",
   "moreMoves": "One more block would move. | {n} more blocks would move.",
   "fitsClean": "It fits {when} without moving anything.",

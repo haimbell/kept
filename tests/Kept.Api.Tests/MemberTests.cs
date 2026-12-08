@@ -188,6 +188,28 @@ public sealed class MemberTests(KeptApiFactory factory) : IClassFixture<KeptApiF
     }
 
     [Fact]
+    public async Task A_mission_past_its_deadline_can_still_be_taken_at_the_first_free_time()
+    {
+        var lea = await TeamMemberAsync("lea.claim@example.com");
+        var reply = await CreateAsync(lea.Manager, new { title = "Reply to Michael · Hotmail", effortSeconds = 1800, targetAt = Local("10:00"), deadlineAt = Local("11:00"), unassigned = true });
+        factory.Clock.Set(Local("13:00").ToUniversalTime());
+
+        // Nothing is left before 11:00, so the check looks from now instead of saying "no room" for good.
+        var list = await lea.Client.GetFromJsonAsync<JsonElement>("/api/attention", Ct);
+        var item = Assert.Single(list.GetProperty("unassigned").EnumerateArray(), u => u.GetProperty("task").GetProperty("id").GetGuid() == reply);
+        Assert.True(item.GetProperty("fit").GetProperty("fits").GetBoolean());
+        Assert.True(item.GetProperty("fit").GetProperty("placement")[0].GetProperty("start").GetDateTimeOffset() >= Local("13:00"));
+
+        var claimed = await Json(await lea.Client.PostAsync($"/api/attention/missions/{reply}/claim", null, Ct), HttpStatusCode.OK);
+        Assert.NotEmpty(claimed.GetProperty("placement").EnumerateArray());
+        await factory.AsOrgAsync(async (db, _) =>
+        {
+            Assert.Equal(lea.Id, (await db.WorkItems.SingleAsync(i => i.Id == reply, Ct)).OwnerId);
+            Assert.True(await db.ScheduledBlocks.AnyAsync(b => b.UserId == lea.Id && b.WorkItemId == reply && b.Start >= Local("13:00"), Ct));
+        });
+    }
+
+    [Fact]
     public async Task Claiming_without_room_in_the_window_is_refused_and_not_me_sets_it_aside()
     {
         var noa = await TeamMemberAsync("noa.claim@example.com");

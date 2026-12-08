@@ -69,12 +69,14 @@ watch([toAccept, () => route.query.pick], ([items, pick]) => {
             <span v-if="a.policyLine(u.task)" class="s">{{ a.policyLine(u.task) }}</span>
           </div>
           <div class="t big-t">{{ u.task.title }}</div>
-          <div v-if="a.fitLine(u.fit)" class="s">{{ a.fitLine(u.fit) }}</div>
+          <div v-if="u.task.trigger?.summary" class="s quote">{{ u.task.trigger.summary }}</div>
+          <div v-if="a.fitLine(u.fit, a.windowPassed(u.task))" class="s">{{ a.fitLine(u.fit, a.windowPassed(u.task)) }}</div>
           <div class="line">
             <button class="btn pri" type="button" :disabled="a.busy.value === `u:${u.task.id}` || (u.fit !== null && !u.fit.fits)" @click="a.claim(u.task.id)">
               {{ u.fit?.fits && u.fit.placement[0] ? t('attention.takeAt', { time: a.when(u.fit.placement[0].start) }) : t('attention.take') }}
             </button>
             <button class="btn" type="button" :disabled="a.busy.value === `u:${u.task.id}`" @click="a.run(`u:${u.task.id}`, () => memberApi.dismiss({ workItemId: u.task.id }))">{{ t('attention.notMe') }}</button>
+            <a v-if="u.task.trigger?.url" class="btn" :href="u.task.trigger.url" target="_blank" rel="noopener noreferrer">{{ t(u.task.trigger.source === 'webhook' ? 'task.openSource' : 'task.openThread') }} ↗</a>
             <span v-if="a.messages[`u:${u.task.id}`]" class="error s" role="alert">{{ a.messages[`u:${u.task.id}`] }}</span>
           </div>
         </article>
@@ -211,6 +213,7 @@ watch([toAccept, () => route.query.pick], ([items, pick]) => {
 .item-card.urgent { border-color: var(--shoulder-line); border-inline-start: 3px solid var(--risk); }
 .item-card .s { font-size: 13px; }
 .big-t { font-size: 16px; }
+.quote { color: var(--ink-2); border-inline-start: 2px solid var(--line-2); padding-inline-start: 10px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .line.bottom { align-items: flex-end; }
 .fld { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 500; color: var(--ink-2); }

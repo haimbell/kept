@@ -76,9 +76,13 @@ export function useAttention() {
     const p = task.policy
     return p ? t('attention.policyLine', { name: p.name, target: fmt(p.targetMinutes), deadline: fmt(p.deadlineMinutes) }) : null
   }
-  function fitLine(fit: FitSummary | null) {
+  /** Its deadline (or, without one, its target) has passed: the fit was checked from now instead. */
+  function windowPassed(task: AttentionTask) {
+    return (minutesTo(task.deadlineAt ?? task.targetAt) ?? 1) <= 0
+  }
+  function fitLine(fit: FitSummary | null, late = false) {
     if (!fit) return null
-    if (!fit.fits || !fit.placement[0]) return t('attention.noRoom')
+    if (!fit.fits || !fit.placement[0]) return t(late ? 'attention.noRoomLate' : 'attention.noRoom')
     const moves = fit.moves.filter((m) => m.title && m.after[0]).slice(0, 2).map((m) => t('attention.wouldMove', { title: m.title!, when: when(m.after[0]!.start) }))
     const unnamed = fit.moves.length - moves.length
     if (fit.moves.length === 0) return t('attention.fitsClean', { when: when(fit.placement[0].start) })
@@ -191,7 +195,7 @@ export function useAttention() {
 
   return {
     list, failed, busy, messages, entries, count, accept, missed, routineAccept,
-    load, set, fmt, time, when, minutesTo, policyLine, fitLine, run, claim, commit, cantByThen, notRelevant, markSeen, acceptRoutine, pastWindow, reschedule,
+    load, set, fmt, time, when, minutesTo, windowPassed, policyLine, fitLine, run, claim, commit, cantByThen, notRelevant, markSeen, acceptRoutine, pastWindow, reschedule,
     changed: (fn: () => void) => (onChanged = fn),
   }
 }
