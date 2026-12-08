@@ -82,7 +82,9 @@ public sealed class TaskTableTests(KeptApiFactory factory) : IClassFixture<KeptA
     [Fact]
     public async Task Planned_for_is_the_next_stored_block()
     {
-        factory.Clock.Set(DateTimeOffset.UtcNow); // tasks stamp CreatedAt from the real clock
+        // Tasks stamp CreatedAt from the real clock. Whole seconds: Postgres keeps microseconds, the clock has 100 ns ticks.
+        var now = DateTimeOffset.UtcNow;
+        factory.Clock.Set(now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond)));
         var (maya, mayaId) = await factory.MemberAsync("maya.planned@example.com");
         var task = await CreateAsync(maya, new { title = "Table · planned one", effortSeconds = 3600 });
         var at = factory.Clock.GetUtcNow().AddHours(3);
