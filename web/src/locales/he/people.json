@@ -44,7 +44,11 @@
     "countryFromZone": "לפי אזור הזמן",
     "countryFromZoneShort": "המדינה של אזור הזמן",
     "countryUnknown": "לא נקבע",
-    "countryNoHolidays": "אין חגים רשמיים"
+    "countryNoHolidays": "אין חגים רשמיים",
+    "timeZone": "אזור זמן",
+    "zoneSame": "אותה שעה כמו אצלך",
+    "zoneBehind": "{gap} אחרי השעון שלך",
+    "zoneAhead": "{gap} לפני השעון שלך"
   },
   "access": {
     "member": "חבר/ה",

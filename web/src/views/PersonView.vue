@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { shownTitle } from '../lib/privateTitle'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { teamApi, type PersonHistory, type PersonWeek } from '../api/team'
@@ -24,6 +24,8 @@ import RoutineList from '../components/routines/RoutineList.vue'
 import { routinesApi, type Routine } from '../api/routines'
 import { weekNumber, percent, statusChip, workingSummary } from '../lib/load'
 import { formatTime } from '../lib/time'
+import { gapMinutes, gapSize, periodsOnYourClock, zoneCity } from '../lib/zones'
+import { countryName, flag } from '../api/holidays'
 import { useLive } from '../lib/live'
 
 /**
@@ -34,6 +36,8 @@ import { useLive } from '../lib/live'
  * routines: monthly or weekly work with a due day, how each cycle went, and giving them a new one. Clicking a task opens
  * its priority (horizon and rank) to change; meetings hold other people's time and private work is theirs alone. The manager also
  * sets how persistently Kept reminds them about work waiting for their reply (never shown to them).
+ * Someone in another time zone: where they are, how far ahead or behind you, their hours on both clocks, and every
+ * time on the page on your clock (or theirs, with the switch).
  */
 const props = defineProps<{ userId: string }>()
 const { t, locale } = useI18n()
@@ -88,7 +92,36 @@ async function setLevel(value: string) {
   }
 }
 
-const zone = computed(() => week.value?.timeZone ?? 'UTC')
+// Their zone, and the one times are shown in: yours by default (?clock=theirs for theirs).
+const theirZone = computed(() => week.value?.timeZone ?? 'UTC')
+const yourZone = computed(() => currentUser.value?.timeZone ?? theirZone.value)
+const clock = computed<'yours' | 'theirs'>(() => (route.query.clock === 'theirs' ? 'theirs' : 'yours'))
+const setClock = (c: 'yours' | 'theirs') => void router.replace({ query: { ...route.query, clock: c === 'theirs' ? 'theirs' : undefined } })
+const zone = computed(() => (clock.value === 'theirs' ? theirZone.value : yourZone.value))
+
+// Their clock now, a minute at a time.
+const now = ref(new Date())
+const tick = setInterval(() => (now.value = new Date()), 60_000)
+onBeforeUnmount(() => clearInterval(tick))
+const firstName = computed(() => week.value?.person.name.split(' ')[0] ?? '')
+const gap = computed(() => gapMinutes(theirZone.value, yourZone.value, now.value))
+const place = computed(() => {
+  const c = week.value?.person.country
+  return c ? `${flag(c)} ${countryName(c, locale.value)}` : zoneCity(theirZone.value)
+})
+const gapText = computed(() =>
+  gap.value === 0 ? t('person.zone.same') : t(gap.value < 0 ? 'person.zone.behind' : 'person.zone.ahead', { gap: gapSize(gap.value, locale.value) }))
+const clockShort = (hhmm: string) => hhmm.slice(0, 5).replace(/^0(\d)/, '$1')
+const hours = computed(() => {
+  const periods = week.value?.person.workingHours ?? []
+  if (!periods.length || gap.value === 0) return null
+  const yours = periodsOnYourClock(periods, gap.value)
+  const same = yours.every((p) => p.start === yours[0]!.start && p.end === yours[0]!.end)
+  return {
+    theirs: workingSummary(periods, locale.value),
+    yours: same ? `${clockShort(yours[0]!.start)}–${clockShort(yours[0]!.end)}` : workingSummary(yours, locale.value),
+  }
+})
 const pct = (v: number | null) => percent(v, locale.value)
 const shortDate = (date: string) => new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
 const when = (iso: string) =>
@@ -193,7 +226,7 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
   <template v-if="week">
     <div class="top">
       <h1 class="h1">{{ week.person.name }}</h1>
-      <span class="muted">{{ [week.person.jobRole, workingSummary(week.person.workingHours, locale)].filter(Boolean).join(' · ') }}</span>
+      <span class="muted">{{ [week.person.jobRole, gap === 0 ? workingSummary(week.person.workingHours, locale) : ''].filter(Boolean).join(' · ') }}</span>
       <span v-if="!week.person.connected.mailbox" class="chip warn">{{ t('person.mailboxNotConnected') }}</span>
       <span v-if="!week.person.connected.calendar" class="chip warn">{{ t('person.calendarNotConnected') }}</span>
       <PersonToday v-if="isAdmin(currentUser)" class="setup" :user-id="userId" :person-name="week.person.name" />
@@ -202,8 +235,19 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
 
 
 
+    <div class="zone" :aria-label="t('person.zone.label')">
+      <span class="where">{{ place }}</span>
+      <span>{{ gapText }}</span>
+      <span v-if="gap !== 0">{{ t('person.zone.now', { time: formatTime(now, theirZone, locale), name: firstName }) }}</span>
+      <span v-if="hours" class="hrs">{{ t('person.zone.hours', { theirs: hours.theirs, yours: hours.yours, name: firstName }) }}</span>
+      <div v-if="gap !== 0" class="seg" role="group" :aria-label="t('person.zone.clock')">
+        <button type="button" :class="{ on: clock === 'yours' }" :aria-pressed="clock === 'yours'" @click="setClock('yours')">{{ t('person.zone.yourTime') }}</button>
+        <button type="button" :class="{ on: clock === 'theirs' }" :aria-pressed="clock === 'theirs'" @click="setClock('theirs')">{{ t('person.zone.theirTime', { name: firstName }) }}</button>
+      </div>
+    </div>
+
     <div class="cols">
-      <PersonPlan ref="planRef" class="wide" :user-id="userId" :person-name="week.person.name" :time-zone="zone" :hidden="hidden" :selected-key="selKey"
+      <PersonPlan ref="planRef" class="wide" :user-id="userId" :person-name="week.person.name" :time-zone="theirZone" :view-zone="zone" :hidden="hidden" :selected-key="selKey"
         @task="onTask" @group="onGroup" @loaded="(p) => { planFromYou = p.fromYou; planPastWindow = p.pastWindow }">
         <template #filter><WeekFilter v-model="hidden" class="week-filter" /></template>
       </PersonPlan>
@@ -235,7 +279,7 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
         <section class="card" :aria-label="t('personFind.timeOff.title')">
           <p class="ch">{{ t('personFind.timeOff.title') }}</p>
           <p class="s hint">{{ t('personFind.timeOff.hint') }}</p>
-          <PersonTimeOff :user-id="userId" :person-name="week.person.name" />
+          <PersonTimeOff :user-id="userId" :person-name="week.person.name" :view-zone="zone" />
         </section>
 
         <section class="card" :aria-label="t('person.fit.title')">
@@ -348,6 +392,10 @@ const historyMax = computed(() => Math.max(100, ...(history.value?.weeks.map((w)
 .rl select { block-size: 32px; border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding-inline: 8px; font: inherit; font-size: 13px; background: var(--surface); }
 .reminders .hint { flex-basis: 100%; color: var(--faint); }
 :global([dir='rtl']) .arr { display: inline-block; transform: scaleX(-1); }
+.zone { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: -4px 0 16px; font-size: 13px; color: var(--muted); }
+.zone .where { font-weight: 600; color: var(--ink-2); }
+.zone .hrs { color: var(--ink-2); }
+.zone .seg { margin-inline-start: auto; }
 .crumb { font-size: 13px; color: var(--muted); margin-block-end: 8px; }
 .crumb a { color: var(--muted); }
 .note { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: var(--radius); background: #fff7ed; border: 1px solid #fed7aa; color: #7c2d12; margin-block-end: 16px; }

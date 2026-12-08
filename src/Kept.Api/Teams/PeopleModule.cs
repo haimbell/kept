@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Kept.Api.Auth;
+using Kept.Api.Holidays;
 using Kept.Api.Mcp;
 using Kept.Api.Platform;
 using Kept.Infrastructure.Identity;
@@ -13,12 +14,15 @@ namespace Kept.Api.Teams;
 /// <param name="LastActiveAt">Null: they haven't signed in yet (an invite is out).</param>
 /// <param name="Country">The country an admin set for public holidays; null: their time zone's.</param>
 /// <param name="CountryInUse">The country whose public holidays they get; null: none (their time zone doesn't say).</param>
+/// <param name="TimeZone">Their IANA time zone: their working hours and days are in it.</param>
 public sealed record PersonDto(Guid Id, string Name, string Email, string? JobRole, string Access, IReadOnlyList<Guid> TeamIds, DateTimeOffset? LastActiveAt,
-    string? Country = null, string? CountryInUse = null);
+    string? Country = null, string? CountryInUse = null, string TimeZone = "UTC");
 
 public sealed record CreatePersonRequest(string DisplayName, string Email, string? JobRole, string? Access);
 
 public sealed record UpdatePersonRequest(string? JobRole, string? Access);
+
+public sealed record PersonTimeZoneRequest(string? TimeZone);
 
 /// <summary>The new person and their invite: emailed when SMTP is set up, and the link either way.</summary>
 public sealed record CreatedPersonDto(PersonDto Person, InviteDto Invite);
@@ -28,7 +32,8 @@ public sealed record ResetPasswordDto(string TemporaryPassword);
 
 /// <summary>
 /// The org's people, for team and target pickers (managers and admins), plus minimal admin: invite a person, send
-/// their invite again, set their job role (used by role targets) and their access level, and reset a lost password.
+/// their invite again, set their job role (used by role targets), their access level and their time zone (an invite
+/// gets the org's, which is wrong for someone abroad until they change it), and reset a lost password.
 /// An invited person gets a sign-in link by email (see <see cref="Invites"/>); a reset gives a one-time password they
 /// replace on first sign-in. Never any salary: Kept doesn't store it.
 /// </summary>
@@ -160,6 +165,35 @@ public sealed class PeopleModule : IEndpointModule
             return Results.Ok((await LoadAsync(db, me.OrgId, id, ct)).Single());
         });
 
+        // Their time zone, for someone who works abroad. Their working hours stay the same clock times, now in this zone,
+        // and their public holidays follow it unless an admin picked a country.
+        people.MapPut("/{id:guid}/time-zone", async (Guid id, PersonTimeZoneRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db,
+            HolidayService holidays, CancellationToken ct) =>
+        {
+            var me = await Actor.LoadAsync(principal, users, db);
+            if (!me.IsAdmin)
+            {
+                return Results.Forbid();
+            }
+
+            var user = await db.Users.SingleOrDefaultAsync(u => u.Id == id && u.OrgId == me.OrgId, ct);
+            if (user is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (!TimeZoneInfo.TryFindSystemTimeZoneById(request.TimeZone ?? "", out _))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["timeZone"] = ["Must be an IANA time zone, e.g. Europe/Malta."] });
+            }
+
+            user.TimeZone = request.TimeZone!;
+            await db.SaveChangesAsync(ct);
+            await holidays.RefreshAsync(ct);
+            await holidays.ApplyAsync(ct);
+            return Results.Ok((await LoadAsync(db, me.OrgId, id, ct)).Single());
+        });
+
         // A new one-time password in place of a lost one. It also lifts a lockout from too many wrong tries; the
         // person's other sessions end when their cookie is next checked (the security stamp changes).
         people.MapPost("/{id:guid}/reset-password", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
@@ -243,6 +277,6 @@ public sealed class PeopleModule : IEndpointModule
         }
 
         return [.. people.Select(p => new PersonDto(p.Id, p.DisplayName, p.Email ?? "", p.JobRole, Access(p.Id),
-            [.. teams.Where(t => t.UserId == p.Id).Select(t => t.TeamId)], p.LastActiveAt, p.Country, Holidays.HolidayService.CountryOf(p.Country, p.TimeZone)))];
+            [.. teams.Where(t => t.UserId == p.Id).Select(t => t.TeamId)], p.LastActiveAt, p.Country, HolidayService.CountryOf(p.Country, p.TimeZone), p.TimeZone))];
     }
 }

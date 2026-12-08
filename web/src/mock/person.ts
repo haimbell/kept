@@ -216,3 +216,21 @@ export const personPlan: PersonPlan = {
   pastWindow: [taskId('Catch-up call with Blexr')],
   rooms: Object.fromEntries(week.days.map((d) => [d.date, d.constants])),
 }
+
+/**
+ * Brendon works from Malta, an hour behind Dana: his sample week on the same clock times, moved into his zone, so the
+ * Person page shows his hours on both clocks.
+ */
+export const MALTA = 'Europe/Malta'
+const shiftedIso = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/
+export function inMalta<T>(value: T): T {
+  const walk = (v: unknown, key?: string): unknown => {
+    if (typeof v === 'string') return key === 'timeZone' ? MALTA : shiftedIso.test(v) ? new Date(Date.parse(v) + 3_600_000).toISOString() : v
+    if (Array.isArray(v)) return v.map((x) => walk(x))
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]))
+    return v
+  }
+  return walk(value) as T
+}
+export const brendonWeek: PersonWeek = inMalta({ ...week, person: { ...week.person, country: 'MT' } })
+export const brendonPlan: PersonPlan = inMalta(personPlan)

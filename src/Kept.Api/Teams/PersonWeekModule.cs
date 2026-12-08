@@ -27,7 +27,9 @@ public sealed record ManagerDayDto(
 
 public sealed record PeriodDto(DayOfWeek Day, TimeOnly Start, TimeOnly End);
 
-public sealed record PersonHeaderDto(Guid Id, string Name, string? JobRole, IReadOnlyList<PeriodDto> WorkingHours, ConnectedDto Connected, IReadOnlyList<TeamNameDto> Teams);
+/// <param name="Country">The country they work from (for their public holidays); null: their time zone doesn't say.</param>
+public sealed record PersonHeaderDto(Guid Id, string Name, string? JobRole, IReadOnlyList<PeriodDto> WorkingHours, ConnectedDto Connected, IReadOnlyList<TeamNameDto> Teams,
+    string? Country = null);
 
 public sealed record PersonWeekDto(PersonHeaderDto Person, DateOnly WeekStart, string TimeZone, IReadOnlyList<ManagerDayDto> Days, int KnownRoomMinutes, LoadSummaryDto Load);
 
@@ -62,7 +64,8 @@ public sealed class PersonWeekModule : IEndpointModule
                 .Select(t => new TeamNameDto(t.Id, t.Name)).ToListAsync(ct);
             var connected = (await loads.ConnectionsAsync([id], ct))[id];
             var header = new PersonHeaderDto(user.Id, user.DisplayName, user.JobRole,
-                [.. periods.OrderBy(p => ((int)p.Day + 6) % 7).ThenBy(p => p.Start).Select(p => new PeriodDto(p.Day, p.Start, p.End))], connected, teams);
+                [.. periods.OrderBy(p => ((int)p.Day + 6) % 7).ThenBy(p => p.Start).Select(p => new PeriodDto(p.Day, p.Start, p.End))], connected, teams,
+                Holidays.HolidayService.CountryOf(user));
 
             return Results.Ok(new PersonWeekDto(header, outcome.Inputs.WeekStart, user.TimeZone, days,
                 days.Sum(d => d.Constants.Sum(c => c.Minutes)), ManagerReports.Summary(load, TeamLoadService.Range(load, label))));

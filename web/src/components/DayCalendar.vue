@@ -42,6 +42,8 @@ const props = withDefaults(
     label?: string
     /** Drag to move and resize, through the page's drag controller. */
     editable?: boolean
+    /** Grey the hours outside workingHours: when the person can't be reached (Person page). */
+    shadeOffHours?: boolean
   }>(),
   {
     now: null,
@@ -55,6 +57,7 @@ const props = withDefaults(
     selectedKey: null,
     label: undefined,
     editable: false,
+    shadeOffHours: false,
   },
 )
 
@@ -84,6 +87,20 @@ const gridHours = computed(() => Array.from({ length: hours.value[1] - hours.val
 function top(instant: string) {
   return (minutesFrom(props.dayStart, instant) - hours.value[0] * 60) * pxPerMinute.value
 }
+
+/** The stretches of the drawn hours outside their working hours, as pixel bands. */
+const offBands = computed(() => {
+  if (!props.shadeOffHours) return []
+  const working = [...props.workingHours].map((w) => [Math.max(0, top(w.start)), Math.min(height.value, top(w.end))] as const).filter(([a, b]) => b > a).sort((a, b) => a[0] - b[0])
+  const out: { top: number; height: number }[] = []
+  let cursor = 0
+  for (const [a, b] of working) {
+    if (a > cursor) out.push({ top: cursor, height: a - cursor })
+    cursor = Math.max(cursor, b)
+  }
+  if (cursor < height.value) out.push({ top: cursor, height: height.value - cursor })
+  return out
+})
 
 // Free slots sit behind everything and shoulders are thin strips: neither gets a column. Every other block is drawn at
 // least MIN_BLOCK_PX tall so its title is legible, and blocks that then overlap on screen go side by side; in a narrow
@@ -272,6 +289,8 @@ const liveChanged = useLiveChanges(() => positioned.value, (p) => motionKey.valu
         <div class="gl" :style="{ insetBlockStart: `${(h - hours[0]) * hourHeight}px` }"></div>
         <div v-if="!compact" class="hl" :style="{ insetBlockStart: `${(h - hours[0]) * hourHeight}px` }">{{ hourLabel(h) }}</div>
       </template>
+
+      <div v-for="(b, i) in offBands" :key="`off${i}`" class="offh" :style="{ insetBlockStart: `${b.top}px`, blockSize: `${b.height}px` }" aria-hidden="true"></div>
 
       <!-- With selectable, everything drawn is a button: a block opens its task, anything else its own panel (today/SchedulePanel). -->
       <TransitionGroup name="live" :css="liveMotion">

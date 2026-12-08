@@ -34,6 +34,8 @@ export interface Person extends Named {
   country?: string | null
   /** The country whose public holidays they get; null: Kept can't tell from their time zone. */
   countryInUse?: string | null
+  /** Their IANA time zone: their working hours and days are in it. */
+  timeZone?: string
 }
 
 /** An invite: emailed when the install can send email; the link always, to pass on another way. */
@@ -196,7 +198,8 @@ export interface ManagerDay {
 export type Weekday = 'sunday' | 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday'
 
 export interface PersonWeek {
-  person: { id: string; name: string; jobRole: string | null; workingHours: { day: Weekday; start: string; end: string }[]; connected: Connected; teams: Named[] }
+  /** country: where they work from (their public holidays); null when their time zone doesn't say. */
+  person: { id: string; name: string; jobRole: string | null; workingHours: { day: Weekday; start: string; end: string }[]; connected: Connected; teams: Named[]; country?: string | null }
   weekStart: string
   timeZone: string
   days: ManagerDay[]
@@ -327,6 +330,7 @@ export const teamApi = {
   /** A new invite for someone who hasn't signed in yet; their last link stops working. */
   invite: (id: string) => request<Invite>('POST', `/api/people/${id}/invite`),
   updatePerson: (id: string, body: { jobRole: string | null; access?: Access }) => request<Person>('PUT', `/api/people/${id}`, body),
+  setTimeZone: (id: string, timeZone: string) => request<Person>('PUT', `/api/people/${id}/time-zone`, { timeZone }),
   resetPassword: (id: string) => request<{ temporaryPassword: string }>('POST', `/api/people/${id}/reset-password`),
 
   /** teamId is a team's id, or "all" for everyone you manage. */

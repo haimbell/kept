@@ -10,7 +10,7 @@ import { countryName, flag } from '../../api/holidays'
  * public holiday Kept gives them (named, with the country; it wins over their calendar that day) or their own
  * calendar (dates only: the server never sends the reason, and back-to-back entries arrive as one stretch).
  */
-const props = defineProps<{ userId: string; personName: string }>()
+const props = defineProps<{ userId: string; personName: string; viewZone?: string | null }>()
 const { t, locale } = useI18n()
 
 const data = ref<PersonTimeOff | null>(null)
@@ -32,7 +32,8 @@ const upcoming = computed(() => data.value?.periods.filter((p) => p.to >= today.
 const past = computed(() => (data.value?.periods.filter((p) => p.to < today.value) ?? []).reverse())
 
 const date = (d: string) => new Intl.DateTimeFormat(locale.value, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))
-const time = (iso: string) => formatTime(iso, zone.value, locale.value)
+// Dates are theirs (a holiday is on their date); a part of a day reads on the page's clock.
+const time = (iso: string) => formatTime(iso, props.viewZone ?? zone.value, locale.value)
 function range(p: TimeOff) {
   if (!p.wholeDays && p.from === p.to) return t('personFind.timeOff.hours', { date: date(p.from), from: time(p.start), to: time(p.end) })
   return p.from === p.to ? date(p.from) : t('personFind.timeOff.range', { from: date(p.from), to: date(p.to) })
