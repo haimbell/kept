@@ -20,6 +20,8 @@ public sealed class SourcesServicesModule : IServiceModule
         services.AddScoped<GmailConnector>();
         services.AddScoped<TwentyConnector>();
         services.AddScoped<TwentyTasks>();
+        services.Configure<TwentyWebhookOptions>(configuration.GetSection(TwentyWebhookOptions.Section));
+        services.AddScoped<IConnectionRevoker, TwentyWebhookRevoker>();
 
         services.AddScoped<ClientResolver>();
         services.AddScoped<PolicyPeople>();

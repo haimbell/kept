@@ -1,6 +1,6 @@
 import { ApiError } from '../api/http'
 import type { SourceStatus } from '../api/incoming'
-import type { ProviderInfo, TwentyTasks } from '../api/sources'
+import type { ProviderInfo, TwentyTasks, TwentyWebhook } from '../api/sources'
 
 /** What a source's card or strip item shows: one of four states, each with its chip. */
 export type ConnectionState = 'connected' | 'error' | 'needsAttention' | 'notConnected'
@@ -75,6 +75,13 @@ export function twentyTasksLine(tasks: TwentyTasks | null | undefined): { key: s
   if (tasks.error) return { key: 'connections.tasksError', values: { error: tasks.error } }
   if (tasks.open == null) return { key: 'connections.tasksPending', values: {} }
   return { key: 'connections.tasksFound', values: { open: tasks.open, assigned: tasks.assigned ?? 0 } }
+}
+
+/** Twenty's webhook line: live (and when it last heard), waiting for its first change, or to be added by hand. */
+export function twentyWebhookLine(hook: TwentyWebhook | null | undefined): { key: string; live: boolean } {
+  if (!hook) return { key: 'connections.twentyHook.unknown', live: false }
+  if (!hook.registered && !hook.lastEventAt) return { key: 'connections.twentyHook.manual', live: false }
+  return { key: hook.lastEventAt ? 'connections.twentyHook.live' : 'connections.twentyHook.waiting', live: true }
 }
 
 /**

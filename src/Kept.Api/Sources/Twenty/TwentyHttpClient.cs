@@ -47,4 +47,34 @@ public sealed class TwentyHttpClient(HttpClient http) : ITwentyClient
 
         return null;
     }
+
+    public async Task<string> CreateWebhookAsync(TwentySettings settings, string targetUrl, IReadOnlyList<string> operations, string secret, CancellationToken ct)
+    {
+        const string mutation = "mutation($input: CreateWebhookInput!) { createWebhook(input: $input) { id } }";
+        var data = await MetadataAsync(settings, mutation, new { input = new { targetUrl, operations, secret, description = "Kept: work changes as they happen" } }, ct);
+        return data.GetProperty("createWebhook").GetProperty("id").GetString()!;
+    }
+
+    public async Task DeleteWebhookAsync(TwentySettings settings, string id, CancellationToken ct) =>
+        await MetadataAsync(settings, "mutation($id: UUID!) { deleteWebhook(id: $id) { id } }", new { id }, ct);
+
+    /// <summary>POST {base}/metadata: Twenty's GraphQL API for workspace settings. Its data, or an error with Twenty's message.</summary>
+    private async Task<JsonElement> MetadataAsync(TwentySettings settings, string query, object variables, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{settings.BaseUrl.TrimEnd('/')}/metadata")
+        {
+            Content = System.Net.Http.Json.JsonContent.Create(new { query, variables }),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.ApiKey);
+        using var response = await http.SendAsync(request, ct);
+        using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+        var root = doc.RootElement;
+        if (root.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array && errors.GetArrayLength() > 0)
+        {
+            throw new HttpRequestException(errors[0].TryGetProperty("message", out var m) ? m.GetString() : "Twenty refused it", null, response.StatusCode);
+        }
+
+        response.EnsureSuccessStatusCode();
+        return root.GetProperty("data").Clone();
+    }
 }

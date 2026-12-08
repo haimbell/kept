@@ -60,6 +60,8 @@ services:
       Atlassian__RedirectUri: ${ATLASSIAN_REDIRECT_URI:-}
       # GitHub App: created from Settings → Connections in one click; the public URL GitHub reaches Kept at (optional).
       GitHub__PublicUrl: ${GITHUB_PUBLIC_URL:-}
+      # Twenty CRM: the public URL Twenty reaches Kept at, for its webhook (optional; else the address the admin uses).
+      Twenty__PublicUrl: ${TWENTY_PUBLIC_URL:-}
       # Web Push contact for push services (optional, "mailto:ops@example.com"); push itself needs HTTPS, see .env.example.
       Push__Subject: ${PUSH_SUBJECT:-}
       # SMTP for invite emails (optional); without it the admin gets each invite link to pass on. See .env.example.
