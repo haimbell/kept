@@ -34,11 +34,11 @@ const pages = [
   { name: 'today-agents-empty', path: '/today?date=2026-12-03', only: 'desktop' },
   { name: 'today-agents-monday', path: '/today?date=2026-11-30', only: 'desktop' },
   // All work (#145): every task by status, with saved filters, search and sort; a row opens the same task card.
-  { name: 'all-work', path: '/today?view=all' },
-  { name: 'all-work-overdue', path: '/today?view=all&filter=overdue', only: 'desktop' },
-  { name: 'all-work-search', path: '/today?view=all', only: 'desktop', act: (p) => p.getByLabel('Search your work').fill('ticket') },
-  { name: 'all-work-task', path: '/today?view=all', act: (p) => p.getByRole('button', { name: 'Onboard TrafficKnights brands onto the platform' }).filter({ visible: true }).first().click() },
-  { name: 'all-work-filters', path: '/today?view=all', only: 'phone', act: (p) => p.getByRole('button', { name: 'Filters' }).click() },
+  { name: 'all-work', path: '/work' },
+  { name: 'all-work-overdue', path: '/work?filter=overdue', only: 'desktop' },
+  { name: 'all-work-search', path: '/work', only: 'desktop', act: (p) => p.getByLabel('Search your work').fill('ticket') },
+  { name: 'all-work-task', path: '/work', act: (p) => p.getByRole('button', { name: 'Onboard TrafficKnights brands onto the platform' }).filter({ visible: true }).first().click() },
+  { name: 'all-work-filters', path: '/work', only: 'phone', act: (p) => p.getByRole('button', { name: 'Filters' }).click() },
   // The morning cleanup: the line in the morning message, the run-through with some picks made, and after saving.
   { name: 'cleanup', path: '/today', act: async (p) => {
     await p.getByRole('button', { name: /^Cleanup:/ }).click()

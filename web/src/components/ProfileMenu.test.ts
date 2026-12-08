@@ -55,10 +55,11 @@ describe('ProfileMenu', () => {
 })
 
 describe('AppNav', () => {
-  it('shows Today (current) and search to everyone, Team only to managers', async () => {
+  it('shows Today (current), All work and search to everyone, Team only to managers', async () => {
     currentUser.value = user(['member'])
     const member = await render(AppNav, {})
     expect(member).toMatch(/<a aria-current="page" href="\/today" class="[^"]*\bon">Today<\/a>/)
+    expect(member).toMatch(/href="\/work"[^>]*>All work<\/a>/)
     expect(text(member)).not.toContain('Team')
     expect(member).toContain('placeholder="Search work, people, clients"')
 

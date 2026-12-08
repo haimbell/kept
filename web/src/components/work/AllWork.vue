@@ -19,7 +19,7 @@ import MoveDialog from '../member/MoveDialog.vue'
 import TaskPanel from '../member/TaskPanel.vue'
 
 /**
- * Today's All work mode (design: TasksTable; issue #145), at /today?view=all: every task you own by status, with saved
+ * All work (design: TasksTable; issue #145), its own page at /work in the top bar: every task you own by status, with saved
  * filters, search and sort, all in the page. A window onto the work, not a second place to manage it: a row opens the
  * same task card as on the day (?task=, so it's linkable), and order stays the planner's. On a phone the rows are cards.
  */
@@ -147,11 +147,7 @@ function moved() {
     <h1 class="h1">{{ t('allWork.title') }}</h1>
     <LiveDot />
     <p class="lede">{{ t('allWork.lede') }}</p>
-    <div class="spacer"></div>
-    <slot name="toggle" />
   </div>
-
-  <slot name="attention" />
 
   <p v-if="failed" class="card error" role="alert">{{ t('allWork.failed') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
   <p v-else-if="!rows" class="muted">{{ t('common.loading') }}</p>
