@@ -79,6 +79,9 @@ const pages = [
   { name: 'person-group', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: '14 tasks' }).first().click() },
   { name: 'person-group-open', path: `/team/${brendon}`, act: async (p) => { await p.locator('.pp .blk', { hasText: '14 tasks' }).first().click(); await p.locator('.tgl-item').nth(1).click() } },
   { name: 'person-search', path: `/team/${brendon}`, act: async (p) => { await p.getByPlaceholder('Task title').fill('follow'); await p.getByPlaceholder('Task title').press('Enter') } },
+  // Twenty sends its changes as they happen (#163): the webhook Kept registered, and one to add by hand.
+  { name: 'twenty-webhook-live', path: '/settings/connector-apps', cookie: 'kept-mock-twenty=live', act: (p) => p.locator('.app-tile[data-key="twenty"]').first().click() },
+  { name: 'twenty-webhook-manual', path: '/settings/connector-apps', cookie: 'kept-mock-twenty=manual', act: (p) => p.locator('.app-tile[data-key="twenty"]').first().click() },
   { name: 'notifications', path: '/settings/notifications' },
   { name: 'chatbot', path: '/settings/chatbot' },
   // Connect Claude Code: the one-paste command for agent reporting.
@@ -115,6 +118,10 @@ try {
       page.on('console', (m) => m.type() === 'error' && problems.push(`${where}: console error: ${m.text()}`))
       page.on('pageerror', (e) => problems.push(`${where}: page error: ${e.message}`))
       page.on('response', (r) => r.headers()['x-kept-mock'] === 'missing' && problems.push(`${where}: no mock for ${r.request().method()} ${new URL(r.url()).pathname}`))
+      if (s.cookie) {
+        const [name, value] = s.cookie.split('=')
+        await context.addCookies([{ name, value, url: base }])
+      }
       await page.goto(base + s.path)
       await settle(page)
       if (s.act) {

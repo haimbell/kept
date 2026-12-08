@@ -143,6 +143,26 @@ internal sealed class FakeTwenty : ITwentyClient
     /// <summary>Every list call: the object and its extra query.</summary>
     public ConcurrentQueue<(string Object, string? Query)> Calls { get; } = new();
 
+    /// <summary>Webhooks registered in the fake workspace: id → (url, operations, secret). <see cref="RefuseWebhooks"/>
+    /// plays an API key whose role may not manage webhooks.</summary>
+    public ConcurrentDictionary<string, (string Url, IReadOnlyList<string> Operations, string Secret)> Webhooks { get; } = new();
+
+    public bool RefuseWebhooks { get; set; }
+
+    public Task<string> CreateWebhookAsync(TwentySettings settings, string targetUrl, IReadOnlyList<string> operations, string secret, CancellationToken ct)
+    {
+        if (RefuseWebhooks) throw new HttpRequestException("Forbidden resource", null, System.Net.HttpStatusCode.Forbidden);
+        var id = Guid.NewGuid().ToString();
+        Webhooks[id] = (targetUrl, operations, secret);
+        return Task.FromResult(id);
+    }
+
+    public Task DeleteWebhookAsync(TwentySettings settings, string id, CancellationToken ct)
+    {
+        Webhooks.TryRemove(id, out _);
+        return Task.CompletedTask;
+    }
+
     public Task<TwentyPage> ListAsync(TwentySettings settings, string objectName, string? cursor, CancellationToken ct, string? query = null)
     {
         ApiKeysUsed.Add(settings.ApiKey);

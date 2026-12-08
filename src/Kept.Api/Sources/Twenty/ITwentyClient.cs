@@ -12,6 +12,13 @@ public interface ITwentyClient
 
     /// <summary>One record ("companies", id) for the task panel, read live; null when it is gone.</summary>
     Task<JsonElement?> GetAsync(TwentySettings settings, string objectName, string id, CancellationToken ct) => Task.FromResult<JsonElement?>(null);
+
+    /// <summary>Registers a webhook in the workspace (Twenty's metadata API); its id. Kept's only write to Twenty, a
+    /// workspace setting, never a record. Throws when the API key's role may not manage webhooks.</summary>
+    Task<string> CreateWebhookAsync(TwentySettings settings, string targetUrl, IReadOnlyList<string> operations, string secret, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    Task DeleteWebhookAsync(TwentySettings settings, string id, CancellationToken ct) => Task.CompletedTask;
 }
 
 /// <summary>Links people open in Twenty (not the API). The app address comes from <see cref="TwentySettings.AppUrl"/>.</summary>
@@ -42,8 +49,11 @@ public sealed record TwentyPage(IReadOnlyList<JsonElement> Records, string? Next
 /// turns it on: that sync adds everyone anyone wrote to or met (vendors, events, cold outreach), so such a record counts
 /// only once it has an account owner or a tier, or a person's company counts.
 /// </param>
+/// <param name="WebhookSecret">Signs the webhook Twenty sends Kept (<see cref="TwentyWebhooks"/>); kept across reconnects.</param>
+/// <param name="WebhookId">The webhook Kept registered in Twenty; null when it couldn't (then an admin adds it by hand).</param>
+/// <param name="WebhookError">Why registering it failed, for the admin.</param>
 public sealed record TwentySettings(string BaseUrl, string ApiKey, string? TierField, IReadOnlyDictionary<string, string>? TierMap, string? DetectedTierField = null,
-    bool TasksEnabled = true, string? LinkUrl = null, bool IncludeAutoCreated = false)
+    bool TasksEnabled = true, string? LinkUrl = null, bool IncludeAutoCreated = false, string? WebhookSecret = null, string? WebhookId = null, string? WebhookError = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 

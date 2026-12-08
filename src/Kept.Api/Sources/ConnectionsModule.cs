@@ -43,8 +43,14 @@ public sealed record ConnectionUpdate(string? Label = null, bool? Private = null
 /// <param name="Tasks">Whether Twenty tasks become work in Kept, and what the last read found.</param>
 /// <param name="LinkUrl">Where people open Twenty, when it differs from <paramref name="BaseUrl"/>; null when links follow it.</param>
 /// <param name="IncludeAutoCreated">Records Twenty added from its email and calendar sync count as clients.</param>
+/// <param name="Webhook">Whether Twenty tells Kept its changes as they happen (issue #163).</param>
 public sealed record TwentySettingsDto(string BaseUrl, string? TierField, IReadOnlyDictionary<string, string>? TierMap, string? DetectedTierField, TwentyTasksDto Tasks, string? LinkUrl,
-    bool IncludeAutoCreated = false);
+    bool IncludeAutoCreated = false, TwentyWebhookDto? Webhook = null);
+
+/// <summary>Twenty's webhook to Kept. Url and Secret only while it isn't registered: the admin adds it in Twenty by hand.</summary>
+/// <param name="LastEventAt">When Twenty last sent a change; null: never.</param>
+/// <param name="Error">Why Kept couldn't register it.</param>
+public sealed record TwentyWebhookDto(bool Registered, DateTimeOffset? LastEventAt, string? Error, string? Url, string? Secret);
 
 /// <summary>Twenty tasks for the admin. The counts are null until tasks were read (or while tasks are off).</summary>
 /// <param name="Open">Open tasks found in the workspace, assigned or not.</param>
@@ -84,7 +90,8 @@ public sealed class ConnectionsModule : IEndpointModule
     {
         var group = app.MapGroup("/api/connections").RequireAuthorization();
 
-        group.MapGet("/", async (ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, ISecretProtector protector, IOptions<GoogleOptions> google, CancellationToken ct) =>
+        group.MapGet("/", async (ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, ISecretProtector protector, IOptions<GoogleOptions> google,
+            IOptions<TwentyWebhookOptions> hooks, HttpContext http, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(p, users, db);
             var all = await db.Connections.AsNoTracking().Where(c => c.Status != ConnectionStatus.Disconnected).OrderBy(c => c.ConnectedAt).ToListAsync(ct);
@@ -93,7 +100,7 @@ public sealed class ConnectionsModule : IEndpointModule
             ConnectionDto Dto(Connection c, bool details) => new(
                 c.Id, c.Provider, c.Scope, c.DisplayName, c.Status, c.ConnectedAt, c.LastSyncedAt,
                 details ? errors.GetValueOrDefault(c.Id) : null,
-                details && c.Provider == Providers.Twenty && c.CredentialsCiphertext is { } cipher ? TwentyDto(protector.Unprotect(cipher), c.SyncCursor) : null,
+                details && c.Provider == Providers.Twenty && c.CredentialsCiphertext is { } cipher ? TwentyDto(protector.Unprotect(cipher), c.SyncCursor, c.Id, c.LastEventAt, hooks.Value.PublicBase(http)) : null,
                 c.Label, c.Private, c.IsSample,
                 details && c.Provider == Kept.Core.Intake.SignalProviders.Fireflies && c.CredentialsCiphertext is { } key ? Fireflies.FirefliesModule.Status(protector.Unprotect(key), c.SyncCursor) : null);
 
@@ -208,7 +215,8 @@ public sealed class ConnectionsModule : IEndpointModule
             return result.Ran ? Results.Ok(new { error = result.Error }) : Results.Conflict(new { error = "busy" });
         });
 
-        group.MapPut("/twenty", async (TwentyInput input, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, ISecretProtector protector, TimeProvider clock, CancellationToken ct) =>
+        group.MapPut("/twenty", async (TwentyInput input, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, ISecretProtector protector, TimeProvider clock,
+            ITwentyClient twenty, IOptions<TwentyWebhookOptions> hooks, HttpContext http, ILogger<ConnectionsModule> log, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(p, users, db);
             if (!me.IsAdmin) return Results.Forbid();
@@ -229,13 +237,18 @@ public sealed class ConnectionsModule : IEndpointModule
             if (tierField?.Length > 100) errors["tierField"] = ["Use the field's API name, at most 100 characters, or leave it empty."];
             if (errors.Count > 0) return Results.ValidationProblem(errors);
 
+            // The same workspace keeps its webhook; another workspace (or key) registers its own.
+            var sameWorkspace = previous is not null && previous.BaseUrl == baseUrl && previous.ApiKey == apiKey;
             var settings = new TwentySettings(baseUrl, apiKey!, tierField, input.TierMap is { Count: > 0 } map ? map : null, previous?.DetectedTierField,
-                input.Tasks ?? previous?.TasksEnabled ?? true, linkUrl, input.IncludeAutoCreated ?? previous?.IncludeAutoCreated ?? false);
+                input.Tasks ?? previous?.TasksEnabled ?? true, linkUrl, input.IncludeAutoCreated ?? previous?.IncludeAutoCreated ?? false,
+                previous?.WebhookSecret, sameWorkspace ? previous!.WebhookId : null);
             if (existing is null)
             {
                 existing = new Connection { Provider = Providers.Twenty, Scope = ConnectionScope.Org, ConnectedById = me.Id, DisplayName = "Twenty CRM", ConnectedAt = clock.GetUtcNow() };
                 db.Connections.Add(existing);
             }
+
+            settings = await TwentyWebhooks.RegisterAsync(twenty, settings, existing.Id, hooks.Value.PublicBase(http), log, ct);
 
             existing.CredentialsCiphertext = protector.Protect(settings.ToJson());
             existing.Status = ConnectionStatus.Active;
@@ -243,7 +256,8 @@ public sealed class ConnectionsModule : IEndpointModule
             // The first sync runs on the runner's next pass; after that it repeats on its own.
             await Schedule(db, existing.Id, clock.GetUtcNow(), ct);
             await db.SaveChangesAsync(ct);
-            return Results.Ok(new ConnectionDto(existing.Id, existing.Provider, existing.Scope, existing.DisplayName, existing.Status, existing.ConnectedAt, existing.LastSyncedAt, null, TwentyDto(settings.ToJson(), null)));
+            return Results.Ok(new ConnectionDto(existing.Id, existing.Provider, existing.Scope, existing.DisplayName, existing.Status, existing.ConnectedAt, existing.LastSyncedAt, null,
+                TwentyDto(settings.ToJson(), null, existing.Id, null, hooks.Value.PublicBase(http))));
         });
 
         // Tasks on or off for the org, without touching the key or the tier field. Turning them on reads them at once.
@@ -259,7 +273,7 @@ public sealed class ConnectionsModule : IEndpointModule
             if (input.Enabled) await Schedule(db, existing.Id, clock.GetUtcNow(), ct);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new ConnectionDto(existing.Id, existing.Provider, existing.Scope, existing.DisplayName, existing.Status, existing.ConnectedAt, existing.LastSyncedAt, null,
-                TwentyDto(settings.ToJson(), existing.SyncCursor)));
+                TwentyDto(settings.ToJson(), existing.SyncCursor, existing.Id, existing.LastEventAt, null)));
         });
     }
 
@@ -280,14 +294,18 @@ public sealed class ConnectionsModule : IEndpointModule
         }
     }
 
-    private static TwentySettingsDto TwentyDto(string json, string? cursor)
+    private static TwentySettingsDto TwentyDto(string json, string? cursor, Guid connectionId, DateTimeOffset? lastEventAt, string? publicBase)
     {
         var s = TwentySettings.FromJson(json);
         var state = TwentySyncState.Parse(cursor);
         var tasks = s.TasksEnabled
             ? new TwentyTasksDto(true, state.OpenTasks, state.AssignedTasks, state.TasksAt, state.TasksError)
             : new TwentyTasksDto(false, null, null, null, null);
+        // Registered: only whether and when. Not registered: what the admin pastes into Twenty's Webhooks settings.
+        var webhook = new TwentyWebhookDto(s.WebhookId is not null, lastEventAt, s.WebhookError,
+            s.WebhookId is null && publicBase is not null ? publicBase.TrimEnd('/') + TwentyWebhooks.Path(connectionId) : null,
+            s.WebhookId is null ? s.WebhookSecret : null);
         return new TwentySettingsDto(s.BaseUrl, string.IsNullOrWhiteSpace(s.TierField) ? null : s.TierField, s.TierMap, string.IsNullOrWhiteSpace(s.TierField) ? s.DetectedTierField : null, tasks,
-            string.IsNullOrWhiteSpace(s.LinkUrl) ? null : s.LinkUrl, s.IncludeAutoCreated);
+            string.IsNullOrWhiteSpace(s.LinkUrl) ? null : s.LinkUrl, s.IncludeAutoCreated, webhook);
     }
 }

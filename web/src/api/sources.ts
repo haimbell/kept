@@ -107,6 +107,8 @@ export interface Connection {
     /** Companies and people Twenty added from its email and calendar sync count as clients. */
     includeAutoCreated: boolean
     tasks: TwentyTasks
+    /** Whether Twenty tells Kept its changes as they happen (#163). */
+    webhook?: TwentyWebhook | null
   } | null
   /** Fireflies (admins): whose key it is and what the last read found; counts are null until the first read. */
   fireflies?: { account: string | null; meetings: number | null; items: number | null; assigned: number | null; readAt: string | null } | null
@@ -140,6 +142,17 @@ export interface TwentyTasks {
   readAt: string | null
   /** Why the last tasks read failed; clients still synced. */
   error: string | null
+}
+
+/** Twenty's webhook to Kept. url and secret only while it isn't registered: the admin adds it in Twenty by hand. */
+export interface TwentyWebhook {
+  registered: boolean
+  /** When Twenty last sent a change; null: never. */
+  lastEventAt: string | null
+  /** Why Kept couldn't register it. */
+  error: string | null
+  url: string | null
+  secret: string | null
 }
 
 export interface WebhookKey {

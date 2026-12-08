@@ -182,7 +182,7 @@ public sealed class ProviderCatalog : IServiceModule
                 new("Companies and people, their tier and account owner", "חברות ואנשים, הדרגה ובעל התיק שלהם"),
                 new("A company's record when someone opens a task about it, never stored", "הרשומה של חברה כשמישהו פותח משימה עליה, ואף פעם לא נשמרת"),
             ],
-            [new("Change anything in the CRM", "משנה משהו ב-CRM")],
+            [new("Change your records in the CRM; it only adds a webhook, so changes reach Kept as they happen", "משנה את הרשומות שלכם ב-CRM; הוא רק מוסיף webhook, כדי ששינויים יגיעו ל-Kept ברגע שהם קורים")],
             [ReadOnly], null),
         new(SignalProviders.Webhook, new("Inbound webhooks", "Webhooks נכנסים"), "webhook",
             new("Signed with a shared secret", "חתומים בסוד משותף"),

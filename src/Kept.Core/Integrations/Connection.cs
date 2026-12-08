@@ -39,6 +39,9 @@ public sealed class Connection : IOrgScoped
     public DateTimeOffset ConnectedAt { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? LastSyncedAt { get; set; }
 
+    /// <summary>When the provider last told Kept something changed (a webhook), for the connection's status line.</summary>
+    public DateTimeOffset? LastEventAt { get; set; }
+
     /// <summary>
     /// A sample source ("Try with sample data"): a generator stands in for the provider, and everything Kept made from
     /// it is removed with one click. Shown with a Sample badge wherever the connection appears.

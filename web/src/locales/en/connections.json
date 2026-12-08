@@ -65,7 +65,7 @@
   "tasksPending": "Tasks: on · read on the next sync",
   "tasksFound": "Tasks: on · {open} open tasks found, {assigned} assigned to people in Kept",
   "tasksError": "Tasks: on · couldn't read them ({error}). Clients still synced.",
-  "tasksHint": "Each open Twenty task assigned to someone in Kept becomes their work, with its due date, client and a link back. Done, deleted or reassigned in Twenty: Kept suggests done. Kept never writes to Twenty.",
+  "tasksHint": "Each open Twenty task assigned to someone in Kept becomes their work, with its due date, client and a link back. Done, deleted or reassigned in Twenty: Kept suggests done. Kept never changes your records in Twenty.",
   "tasksTurnOff": "Turn tasks off",
   "tasksTurnOn": "Turn tasks on",
   "tasksOnSaved": "Tasks on. Kept reads them within a minute.",
@@ -89,5 +89,14 @@
     "privateOff": "Treated like work: your manager sees it as they see the rest of your work.",
     "reconnect": "Reconnect {account}",
     "signInAgain": "Google ended Kept's access to {account} (revoked, or a test app's 7-day limit). Reconnect to keep it syncing."
+  },
+  "twentyHook": {
+    "unknown": "Changes: read every 5 minutes",
+    "live": "Live: Twenty sends changes as they happen · last {when}",
+    "waiting": "Live: Twenty will send changes as they happen · none yet",
+    "manual": "Changes: read every 5 minutes · add the webhook below to get them at once",
+    "howTo": "In Twenty: Settings → APIs & Webhooks → Create webhook. Paste this address, choose zendeskTicket, task, company, person and workspaceMember (all events), and set the secret below.",
+    "why": "Kept couldn't add it itself: {error}",
+    "secret": "Secret:"
   }
 }

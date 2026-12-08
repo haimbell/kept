@@ -1,6 +1,7 @@
 import type { NotificationsInfo, PushDevice } from '../api/notifications'
 import { agentRunsOn } from './agents'
 import { afterLive } from './live'
+import { withTwenty } from './twenty'
 import { firefliesFeed } from './connectionFeed'
 import { cleanup } from './cleanup'
 import { BRENDON, me, MOCK_NOW } from './org'
@@ -174,7 +175,7 @@ export function answer(method: string, url: string, body: unknown, cookie = ''):
   const { pathname, searchParams } = new URL(url, 'http://mock')
   for (const [m, pattern, respond] of routes) {
     const match = m === method ? pathname.match(pattern) : null
-    if (match) return afterLive(cookie, pathname, searchParams, respond(match, searchParams, body))
+    if (match) return withTwenty(cookie, pathname, afterLive(cookie, pathname, searchParams, respond(match, searchParams, body)))
   }
   return null
 }

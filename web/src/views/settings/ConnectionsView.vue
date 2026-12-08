@@ -22,7 +22,7 @@ import SlackSettingsForm from '../../components/sources/SlackSettingsForm.vue'
 import SourcePanel from '../../components/sources/SourcePanel.vue'
 import TwentyForm from '../../components/sources/TwentyForm.vue'
 import { providerIcon, useProviders } from '../../composables/useProviders'
-import { actionFailure, twentyTasksLine, ago, sourceRows, stateChip, type SourceRow } from '../../lib/connections'
+import { actionFailure, twentyTasksLine, twentyWebhookLine, ago, sourceRows, stateChip, type SourceRow } from '../../lib/connections'
 import { accountName, countKey, groupOrder, orgInstances, sourceTile, tileChip, tileState, twentyKeysUrl, userInstances, type Instance, type Tile, callbackOutcome, scopeGroups } from '../../lib/gallery'
 import { currentUser } from '../../session'
 import { useLive } from '../../lib/live'
@@ -255,6 +255,7 @@ const twentyTierLine = computed(() => {
 })
 const twentyTasks = computed(() => twentyConnection.value?.twenty?.tasks ?? null)
 const twentyTasksText = computed(() => twentyTasksLine(twentyTasks.value))
+const twentyHook = computed(() => twentyWebhookLine(twentyConnection.value?.twenty?.webhook))
 const toggleTwentyTasks = () =>
   act('twenty', async () => {
     const enabled = !twentyTasks.value?.enabled
@@ -477,6 +478,21 @@ async function copy(text: string) {
           <template v-if="!twentyConnection.sample">
             <div class="s tasks" :class="{ err: twentyTasks?.error }" data-testid="twenty-tasks">{{ t(twentyTasksText.key, twentyTasksText.values) }}</div>
             <p v-if="twentyTasks?.enabled" class="s">{{ t('connections.tasksHint') }}</p>
+            <div class="s hook" :class="{ live: twentyHook.live }" data-testid="twenty-webhook">
+              <span class="dot" aria-hidden="true"></span>{{ t(twentyHook.key, { when: twentyConnection.twenty?.webhook?.lastEventAt ? ago(twentyConnection.twenty.webhook.lastEventAt, now, locale) : '' }) }}
+            </div>
+            <template v-if="twentyConnection.twenty?.webhook?.url && twentyConnection.twenty.webhook.secret">
+              <p class="s">{{ t('connections.twentyHook.howTo') }}</p>
+              <p v-if="twentyConnection.twenty.webhook.error" class="s err">{{ t('connections.twentyHook.why', { error: twentyConnection.twenty.webhook.error }) }}</p>
+              <div class="code-row">
+                <div class="code" dir="ltr">{{ twentyConnection.twenty.webhook.url }}</div>
+                <button class="btn sm" type="button" :aria-label="t('connections.copy')" :title="t('connections.copy')" @click="copy(twentyConnection.twenty.webhook.url)"><Icon name="copy" /></button>
+              </div>
+              <div class="code-row">
+                <div class="code" dir="ltr">{{ t('connections.twentyHook.secret') }} {{ twentyConnection.twenty.webhook.secret }}</div>
+                <button class="btn sm" type="button" :aria-label="t('connections.copy')" :title="t('connections.copy')" @click="copy(twentyConnection.twenty.webhook.secret)"><Icon name="copy" /></button>
+              </div>
+            </template>
           </template>
           <div v-if="!twentyOpen && twentyConnection.sample" class="acts">
             <button class="btn sm" type="button" :disabled="busy === 'sample:twenty'" @click="removeSample('twenty')">{{ t('sample.removeOne', { name: catalog.name('twenty') }) }}</button>
@@ -586,6 +602,10 @@ async function copy(text: string) {
 </template>
 
 <style scoped>
+/* Twenty's webhook line: a green dot while Twenty sends changes as they happen, grey while Kept only polls. */
+.hook { display: flex; align-items: center; gap: 6px; }
+.hook .dot { flex: none; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--faint); }
+.hook.live .dot { background: var(--ok); }
 /* Each heading is its section's first child, so the global .sec:first-child rule zeroes its top margin; the gap spaces them instead. */
 .conn { display: flex; flex-direction: column; gap: 32px; }
 .conn > .banner { margin: 0; }
