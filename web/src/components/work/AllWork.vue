@@ -212,7 +212,7 @@ function moved() {
               <td class="c-on"><span class="who">{{ on(r).who }}</span><span v-if="on(r).what" class="s">{{ on(r).what }}</span></td>
               <td class="c-planned" :class="{ muted: !r.plannedAt }">{{ planned(r) }}</td>
               <td class="c-due" :class="`due-${dueBucket(r, now, zone)}`">{{ due(r) }}</td>
-              <td class="c-source"><a v-if="r.sources[0]?.url" class="sr" :href="r.sources[0].url" target="_blank" rel="noopener noreferrer" @click.stop><ProviderIcon :provider="r.sources[0].kind" :icon="r.sources[0].kind === 'person' ? 'person' : 'link'" size="xs" />{{ source(r) }}</a><span v-else class="sr"><ProviderIcon v-if="r.sources[0]" :provider="r.sources[0].kind" :icon="r.sources[0].kind === 'person' ? 'person' : 'link'" size="xs" />{{ source(r) }}</span></td>
+              <td class="c-source"><a v-if="r.sources[0]?.url" class="sr" :href="r.sources[0].url" target="_blank" rel="noopener noreferrer" :title="source(r)" @click.stop><ProviderIcon :provider="r.sources[0].kind" :icon="r.sources[0].kind === 'person' ? 'person' : 'link'" size="xs" /><span class="st">{{ source(r) }}</span></a><span v-else class="sr" :title="source(r)"><ProviderIcon v-if="r.sources[0]" :provider="r.sources[0].kind" :icon="r.sources[0].kind === 'person' ? 'person' : 'link'" size="xs" /><span class="st">{{ source(r) }}</span></span></td>
               <td class="c-activity"><span>{{ ago(r.activity.at) }}</span><span class="s">{{ activity(r) }}</span></td>
             </tr>
           </tbody>
@@ -281,6 +281,11 @@ function moved() {
 .tt td > .s, .tt td > .who { display: block; }
 .tt .s { margin-block-start: 2px; }
 .c-title { inline-size: 27%; font-weight: 400; }
+/* A source label can be a whole Slack message: one line, cut short, the rest on hover. */
+.c-title { min-inline-size: 240px; }
+.c-source { max-inline-size: 220px; }
+.c-source .sr { max-inline-size: 100%; }
+.st { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .c-planned, .c-due { white-space: nowrap; }
 .c-activity { min-inline-size: 170px; }
 /* A task card open beside it: only what tells the rows apart, so nothing is cut off. */
