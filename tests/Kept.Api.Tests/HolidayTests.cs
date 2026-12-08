@@ -29,6 +29,8 @@ public sealed class HolidayTests(KeptApiFactory factory) : IClassFixture<KeptApi
         ];
         factory.Holidays.Lists[("UA", 2026)] = [new(new DateOnly(2026, 12, 25), "Christmas Day", "Різдво Христове", true)];
         factory.Holidays.Lists[("PH", 2026)] = [new(new DateOnly(2026, 12, 30), "Rizal Day", null, true)];
+        // Every list from the start: a year fetched empty isn't fetched again that day, whichever test runs first.
+        factory.Holidays.Lists[("MT", 2027)] = [new(new DateOnly(2027, 1, 1), "New Year's Day", null, true), new(new DateOnly(2027, 3, 19), "Feast of St Joseph", null, true)];
     }
 
     private static async Task<JsonElement> Page(HttpClient admin) => await admin.GetFromJsonAsync<JsonElement>("/api/admin/holidays", Ct);
@@ -166,7 +168,6 @@ public sealed class HolidayTests(KeptApiFactory factory) : IClassFixture<KeptApi
     public async Task The_page_opens_on_the_next_60_days_and_a_year_on_request()
     {
         Lists();
-        factory.Holidays.Lists[("MT", 2027)] = [new(new DateOnly(2027, 1, 1), "New Year's Day", null, true), new(new DateOnly(2027, 3, 19), "Feast of St Joseph", null, true)];
         var admin = await factory.ManagerAsync();
         await factory.MemberAsync("ruth.holidays@example.com");
 
