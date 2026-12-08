@@ -1,3 +1,4 @@
+using Kept.Api.Live;
 using System.Security.Claims;
 using Kept.Api.Cleanup;
 using Kept.Api.Platform;
@@ -32,12 +33,13 @@ public sealed class MorningModule : IEndpointModule
                 : Results.Ok(message with { Cleanup = await cleanup.PastDeadline(me.Id, CleanupService.StartOfToday(me, clock)).CountAsync(ct) });
         }).RequireAuthorization();
 
-        app.MapPost("/api/morning/{id:guid}/dismiss", async (Guid id, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
+        app.MapPost("/api/morning/{id:guid}/dismiss", async (Guid id, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, ILiveNotifier live, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(p, users, db);
             var now = clock.GetUtcNow();
             var n = await db.MorningMessages.Where(m => m.Id == id && m.UserId == me.Id)
                 .ExecuteUpdateAsync(s => s.SetProperty(m => m.DismissedAt, m => m.DismissedAt ?? now), ct);
+            if (n > 0) live.Changed(me.OrgId, LiveTopics.Attention, me.Id);
             return n == 0 ? Results.NotFound() : Results.NoContent();
         }).RequireAuthorization();
     }

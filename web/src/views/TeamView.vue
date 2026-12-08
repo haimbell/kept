@@ -11,6 +11,7 @@ import WaitingReplies from '../components/team/WaitingReplies.vue'
 import { dayBar, weekNumber, percent, rangeBar, statusChip } from '../lib/load'
 import { addDays, formatMinutes, formatTime } from '../lib/time'
 import { currentUser } from '../session'
+import { useLive } from '../lib/live'
 
 /**
  * Team (design: Team): each member's load per day and for the week against their expected range, moves past the
@@ -47,6 +48,8 @@ async function load() {
   }
 }
 watch([teamId, start], load, { immediate: true })
+// Anyone's change can move the team's load.
+useLive(['plan', 'team', 'attention'], load)
 
 function go(query: Record<string, string | undefined>) {
   void router.replace({ query: { ...route.query, ...query } })

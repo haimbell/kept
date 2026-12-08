@@ -61,6 +61,10 @@ const pages = [
   // Two coding agents on it: one working, one finished and waiting for review.
   { name: 'task-agents', path: '/today', act: (p) => p.getByText('Onboard TrafficKnights').filter({ visible: true }).first().click() },
   { name: 'task-change', path: '/today', only: 'desktop', act: async (p) => { await p.getByText('Onboard TrafficKnights').filter({ visible: true }).first().click(); await p.getByRole('button', { name: 'Change' }).click() } },
+  // Live updates (#156): the server says something changed; a task arrives from Gmail and pushes a block later, an agent
+  // starts, the message shows in Incoming. Caught mid-way (glow, glide) and once it has landed.
+  { name: 'live-landing', path: '/today', keep: true, act: (p) => liveChange(p, 650) },
+  { name: 'live-landed', path: '/today', act: (p) => liveChange(p, 2600) },
   { name: 'team-everyone', path: '/team' },
   { name: 'team-one', path: '/team?team=team-support' },
   { name: 'person', path: `/team/${brendon}` },
@@ -109,7 +113,8 @@ try {
       await settle(page)
       if (s.act) {
         await s.act(page)
-        await settle(page)
+        // A shot of something in motion is taken as it is, not once it has settled.
+        if (!s.keep) await settle(page)
       }
       const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       if (sideways > 0) problems.push(`${where}: the page scrolls sideways by ${sideways}px`)
@@ -143,6 +148,13 @@ function fakePush({ endpoint, key }) {
   Object.defineProperty(navigator, 'serviceWorker', {
     value: { getRegistration: async () => registration, register: async () => registration, ready: Promise.resolve(registration), addEventListener() {}, removeEventListener() {} },
   })
+}
+
+/** The mock's world a moment later (src/mock/live.ts), then the event the live stream would send; waits `ms` after it. */
+async function liveChange(page, ms) {
+  await page.context().addCookies([{ name: 'kept-mock-live', value: '1', url: page.url() }])
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('kept:live', { detail: { topics: ['plan', 'incoming', 'agents'], users: null } })))
+  await page.waitForTimeout(ms)
 }
 
 /** Invites someone from People and teams. */

@@ -1,3 +1,4 @@
+using Kept.Api.Live;
 using Kept.Api.Sources;
 using Kept.Api.Sources.Sync;
 using Kept.Api.Sources.Twenty;
@@ -24,7 +25,7 @@ public sealed record SampleStatusDto(bool On, IReadOnlyList<string> Providers, I
 /// source made is found through its connection (signals, the tasks and response-policy triggers they made, calendar
 /// events, CRM records, alerts, notifications), so removing touches nothing the person made themselves.
 /// </summary>
-public sealed class SampleDataService(KeptDbContext db, ISecretProtector protector, SyncService sync, TimeProvider clock)
+public sealed class SampleDataService(KeptDbContext db, ISecretProtector protector, SyncService sync, TimeProvider clock, ILiveNotifier live)
 {
     /// <summary>The personal sample sources, in the order they first sync (calendar first, so meetings are known).</summary>
     public static readonly string[] PersonalProviders = [Providers.GoogleCalendar, Providers.Gmail, SignalProviders.Slack, SignalProviders.GitHub];
@@ -152,6 +153,11 @@ public sealed class SampleDataService(KeptDbContext db, ISecretProtector protect
         // Calendar events, CRM records, thread links and sync jobs cascade with their connection.
         await db.Connections.Where(c => plan.Connections.Contains(c.Id)).ExecuteDeleteAsync(ct);
         await tx.CommitAsync(ct);
+        // Most of it went in bulk, past the live interceptor: every page in the org reloads.
+        if (await db.Users.Where(u => u.Id == userId).Select(u => (Guid?)u.OrgId).SingleOrDefaultAsync(ct) is { } org)
+        {
+            live.Changed(new LiveChange(org, [LiveTopics.Plan, LiveTopics.Incoming, LiveTopics.Attention, LiveTopics.Sources], null));
+        }
         return counts;
     }
 

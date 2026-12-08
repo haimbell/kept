@@ -6,6 +6,7 @@ import { directionOf } from '../../i18n'
 import { memberApi, type TaskPanel as Panel } from '../../api/member'
 import DayCalendar from '../DayCalendar.vue'
 import DateHeading from '../DateHeading.vue'
+import LiveDot from '../LiveDot.vue'
 import TaskGroupList from '../TaskGroupList.vue'
 import { groupBlocks } from '../../lib/managerCalendar'
 import type { Block } from '../../api/plan'
@@ -40,6 +41,7 @@ import { visibleSources } from '../../lib/connections'
 import { dayItems, hourRange, type CalendarItem } from '../../lib/planCalendar'
 import { canSpeak, daySpeech, speak } from '../../lib/readAloud'
 import { addDays, formatDay, formatMinutes, formatTime, minutesFrom } from '../../lib/time'
+import { useLive } from '../../lib/live'
 
 /**
  * Today's day mode (design: Main; D · Today only). The day is a calendar, never a list; at phone width the same items
@@ -206,6 +208,8 @@ async function reload() {
   panelRef.value?.reload()
 }
 defineExpose({ reload })
+// Live: an agent starting, a task arriving from a connector, a teammate's hand-off: the day reloads quietly (lib/live.ts).
+useLive(['plan', 'incoming', 'agents', 'attention'], reload, { person: () => currentUser.value?.id })
 
 // ---- Now card: Done, Not done, Move ----
 const nowItem = computed(() => day.value?.now ?? null)
@@ -263,6 +267,7 @@ function readAloud() {
 <template>
   <div class="top today-top">
     <DateHeading class="h1" :text="isToday ? t('today.heading', { date: formatDay(date, locale) }) : formatDay(date, locale)" :value="date" @pick="(d) => router.replace({ query: { ...route.query, date: d } })" />
+    <LiveDot />
     <div class="chips day-nav">
       <RouterLink class="btn sm" :to="{ query: { date: addDays(date, -1) } }" :aria-label="t('today.previousDay')">{{ rtl ? '›' : '‹' }}</RouterLink>
       <RouterLink class="btn sm" :to="{ query: { date: addDays(date, 1) } }" :aria-label="t('today.nextDay')">{{ rtl ? '‹' : '›' }}</RouterLink>

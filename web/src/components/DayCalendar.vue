@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { liveMotion, useLiveChanges } from '../lib/live'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Span } from '../api/plan'
@@ -247,25 +248,41 @@ function tooltip(p: { item: CalendarItem; oneline: boolean }): string {
 }
 /** Shoulders and free slots say everything in their title; nothing is hidden. */
 const plain = (item: CalendarItem) => item.variant === 'shoulder' || item.variant === 'free'
+/** Blocks a live reload changed in place pulse once (lib/live.ts); new ones glow, moved ones glide (styles.css). */
+/** A task's block keeps its identity when a replan moves it (its item key has its start in it), so it glides, not blinks. */
+const motionKey = computed(() => {
+  const keys = new Map<string, string>()
+  const used = new Set<string>()
+  for (const p of positioned.value) {
+    const task = p.item.source.type === 'block' ? p.item.source.block.task : null
+    let k = task && p.item.source.type === 'block' ? `t:${task.id}:${p.item.source.block.part}` : p.item.key
+    if (used.has(k)) k = p.item.key
+    used.add(k)
+    keys.set(p.item.key, k)
+  }
+  return keys
+})
+const liveChanged = useLiveChanges(() => positioned.value, (p) => motionKey.value.get(p.item.key)!, (p) => `${p.item.start}|${p.item.end}|${p.item.variant}|${title(p.item)}`)
 </script>
 
 <template>
   <div>
-    <div ref="grid" class="cal" :class="{ compact, editable: !!drag }" :style="{ blockSize: `${height}px` }" role="list" :aria-label="label ?? t('calendar.label')">
+    <div ref="grid" class="cal" :class="{ compact, editable: !!drag, 'live-on': liveMotion }" :style="{ blockSize: `${height}px` }" role="list" :aria-label="label ?? t('calendar.label')">
       <template v-for="h in gridHours" :key="h">
         <div class="gl" :style="{ insetBlockStart: `${(h - hours[0]) * hourHeight}px` }"></div>
         <div v-if="!compact" class="hl" :style="{ insetBlockStart: `${(h - hours[0]) * hourHeight}px` }">{{ hourLabel(h) }}</div>
       </template>
 
       <!-- With selectable, everything drawn is a button: a block opens its task, anything else its own panel (today/SchedulePanel). -->
+      <TransitionGroup name="live" :css="liveMotion">
       <component
         :is="selectable ? 'button' : 'div'"
         v-for="p in positioned"
-        :key="p.item.key"
+        :key="motionKey.get(p.item.key)"
         :type="selectable ? 'button' : undefined"
         role="listitem"
         class="blk"
-        :class="[p.item.variant, { overlapping: !!overlapNote(p.item), oneline: p.oneline || plain(p.item), bare: p.bare, tight: p.tight && !plain(p.item), col: p.cols > 1, tentative: isTentative(p.item), selected: p.item.key === selectedKey, movable: !!drag && resizable(p.item), dragging: p.item.key === draggingKey }]"
+        :class="[p.item.variant, { overlapping: !!overlapNote(p.item), oneline: p.oneline || plain(p.item), bare: p.bare, tight: p.tight && !plain(p.item), col: p.cols > 1, tentative: isTentative(p.item), selected: p.item.key === selectedKey, 'live-changed': liveChanged.has(motionKey.get(p.item.key)!), movable: !!drag && resizable(p.item), dragging: p.item.key === draggingKey }]"
         :aria-pressed="selectable ? p.item.key === selectedKey : undefined"
         :style="{ insetBlockStart: `${p.top}px`, blockSize: `${p.height}px`, ...(p.cols > 1 ? { '--c': p.col, '--n': p.cols } : {}) }"
         :title="tooltip(p)"
@@ -304,6 +321,7 @@ const plain = (item: CalendarItem) => item.variant === 'shoulder' || item.varian
         <template v-if="overlapNote(p.item)"><span class="ov" aria-hidden="true"></span><span class="sr-only">, {{ overlapNote(p.item) }}</span></template>
         <span v-if="drag && resizable(p.item)" class="grip" aria-hidden="true" @pointerdown.stop="press($event, p.item, 'resize')"></span>
       </component>
+      </TransitionGroup>
 
       <div v-if="ghost" class="blk ghost" :class="ghost.variant" :style="{ insetBlockStart: `${ghost.top}px`, blockSize: `${ghost.height}px` }" aria-hidden="true">
         <span class="t"><bdi dir="ltr">{{ ghost.label }}</bdi></span>

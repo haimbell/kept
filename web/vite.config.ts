@@ -7,7 +7,7 @@ import vue from '@vitejs/plugin-vue'
  * or login. For looking at screens with realistic data and for scripts/ui-check.mjs.
  */
 // The bits of Node's request and response the mock uses (this config is type-checked without Node's types).
-type MockRequest = { method?: string; url?: string; on(event: 'data' | 'end', listener: (chunk: Uint8Array) => void): void }
+type MockRequest = { method?: string; url?: string; headers?: { cookie?: string }; on(event: 'data' | 'end', listener: (chunk: Uint8Array) => void): void }
 type MockResponse = { writeHead(status: number, headers: Record<string, string>): void; end(body?: string): void }
 
 function mockApi(): Plugin {
@@ -22,7 +22,7 @@ function mockApi(): Plugin {
           req.on('end', () => done(body + text.decode()))
         })
         const { answer } = (await server.ssrLoadModule('/src/mock/api.ts')) as typeof import('./src/mock/api')
-        const found = answer(req.method ?? 'GET', `/api${req.url ?? ''}`, raw ? JSON.parse(raw) : undefined)
+        const found = answer(req.method ?? 'GET', `/api${req.url ?? ''}`, raw ? JSON.parse(raw) : undefined, req.headers?.cookie ?? '')
         if (!found) {
           server.config.logger.warn(`[mock] no answer for ${req.method} /api${req.url}`)
           res.writeHead(501, { 'Content-Type': 'application/json', 'X-Kept-Mock': 'missing' })

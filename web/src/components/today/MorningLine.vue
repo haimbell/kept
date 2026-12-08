@@ -4,6 +4,8 @@ import { useI18n } from 'vue-i18n'
 import { morningApi, type MorningMessage } from '../../api/morning'
 import Icon from '../Icon.vue'
 import CleanupDialog from './CleanupDialog.vue'
+import { useLive } from '../../lib/live'
+import { currentUser } from '../../session'
 
 /**
  * The morning message at the top of Today, once: what changed since the person last looked ("Since yesterday: Acme
@@ -16,13 +18,15 @@ const { t } = useI18n()
 const message = ref<MorningMessage | null>(null)
 const cleaning = ref(false)
 
-onMounted(async () => {
+async function load() {
   try {
     message.value = await morningApi.today()
   } catch {
     // A missing morning line is not worth an error on Today.
   }
-})
+}
+onMounted(load)
+useLive(['attention'], load, { person: () => currentUser.value?.id })
 
 /** After saving the cleanup the line counts only what was skipped, and Today reloads with the rebuilt plan. */
 function cleaned(left: number) {

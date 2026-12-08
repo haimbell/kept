@@ -8,6 +8,8 @@ import MorningLine from '../components/today/MorningLine.vue'
 import WeekPlan from '../components/today/WeekPlan.vue'
 import { useAttention } from '../composables/useAttention'
 import { modeQuery, todayMode, type TodayMode } from '../lib/todayView'
+import { useLive } from '../lib/live'
+import { currentUser } from '../session'
 
 /**
  * Today (design: D · Today only), the one main page: the day's plan or, with ?view=week&start=, the week's, switched by
@@ -23,6 +25,8 @@ const plan = ref<{ reload: () => unknown } | null>(null)
 const attention = useAttention()
 onMounted(attention.load)
 attention.changed(() => void plan.value?.reload())
+// The strip follows what can put something in it; the plan under it follows its own (DayPlan, WeekPlan).
+useLive(['attention', 'plan', 'incoming'], attention.load, { person: () => currentUser.value?.id })
 
 function switchTo(next: TodayMode) {
   if (next !== mode.value) void router.push({ name: 'today', query: modeQuery(route.query, next) })

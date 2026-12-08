@@ -1,3 +1,4 @@
+using Kept.Api.Live;
 using Kept.Api.Intake;
 using Kept.Api.Notifications;
 using Kept.Api.Sources.Google;
@@ -250,8 +251,12 @@ public sealed class SyncService(
         // A fresh context: the failed one may hold half-applied changes.
         await using var scope = sp.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<KeptDbContext>();
-        using var _ = scope.ServiceProvider.GetRequiredService<ICurrentOrg>().Use(sp.GetRequiredService<ICurrentOrg>().OrgId!.Value);
-        await db.Connections.Where(c => c.Id == connectionId).ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, status.Value), ct);
+        var org = sp.GetRequiredService<ICurrentOrg>().OrgId!.Value;
+        using var _ = scope.ServiceProvider.GetRequiredService<ICurrentOrg>().Use(org);
+        if (await db.Connections.Where(c => c.Id == connectionId).ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, status.Value), ct) > 0)
+        {
+            sp.GetRequiredService<ILiveNotifier>().Changed(org, LiveTopics.Sources);
+        }
     }
 }
 

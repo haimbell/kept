@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { liveMotion, useLiveChanges } from '../../lib/live'
 import { useI18n } from 'vue-i18n'
 import type { AgentBar } from '../../lib/agentDay'
 import { formatTime } from '../../lib/time'
@@ -8,11 +9,12 @@ import { barRange, barState, carriedFrom, prLabel, threadLabel } from './agentTe
 const props = defineProps<{ bars: AgentBar[]; timeZone: string; now: string | null; selectedTaskId?: string | null }>()
 const emit = defineEmits<{ open: [taskId: string] }>()
 const { t, locale } = useI18n()
+const liveChanged = useLiveChanges(() => props.bars, (b) => b.run.id, (b) => `${b.run.state}|${b.run.finishedAt}|${b.run.pullRequestUrl}`)
 </script>
 
 <template>
-  <ol class="agenda" :aria-label="t('today.agents.label')">
-    <li v-for="b in bars" :key="b.run.id" class="ag">
+  <TransitionGroup tag="ol" name="live" :css="liveMotion" class="agenda" :aria-label="t('today.agents.label')">
+    <li v-for="b in bars" :key="b.run.id" class="ag" :class="{ 'live-changed': liveChanged.has(b.run.id) }">
       <span class="tm" :class="{ now: b.live }">{{ b.live ? t('today.agents.now') : formatTime(b.start, props.timeZone, locale) }}</span>
       <button type="button" class="ev agent" :class="[barState(b, now, timeZone, locale, t).cls, { selected: b.run.taskId === selectedTaskId }]" @click="emit('open', b.run.taskId)">
         <b dir="auto">{{ b.run.taskTitle }}</b>
@@ -25,7 +27,7 @@ const { t, locale } = useI18n()
         </span>
       </button>
     </li>
-  </ol>
+  </TransitionGroup>
 </template>
 
 <style scoped>

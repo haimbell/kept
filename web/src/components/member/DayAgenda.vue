@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { liveMotion, useLiveChanges } from '../../lib/live'
 import { useI18n } from 'vue-i18n'
 import { isTentative, type CalendarItem } from '../../lib/planCalendar'
 import { formatDue, formatMinutes, formatTime, minutesFrom } from '../../lib/time'
@@ -11,6 +12,7 @@ const { t, locale } = useI18n()
 const time = (i: string) => formatTime(i, props.timeZone, locale.value)
 const isNow = (item: CalendarItem) => !!props.now && Date.parse(item.start) <= Date.parse(props.now) && Date.parse(props.now) < Date.parse(item.end)
 
+const liveChanged = useLiveChanges(() => props.items, (i) => i.key, (i) => `${i.start}|${i.end}|${i.variant}|${title(i)}`)
 function title(item: CalendarItem) {
   const s = item.source
   if (s.type === 'event') return s.event.title
@@ -36,8 +38,8 @@ function sub(item: CalendarItem) {
 </script>
 
 <template>
-  <ol class="agenda" :aria-label="t('calendar.label')">
-    <li v-for="item in items.filter((i) => i.variant !== 'shoulder')" :key="item.key" class="ag">
+  <TransitionGroup tag="ol" name="live" :css="liveMotion" class="agenda" :aria-label="t('calendar.label')">
+    <li v-for="item in items.filter((i) => i.variant !== 'shoulder')" :key="item.key" class="ag" :class="{ 'live-changed': liveChanged.has(item.key) }">
       <span class="tm" :class="{ now: isNow(item) }">{{ isNow(item) ? t('calendar.now') : time(item.start) }}</span>
       <button type="button" class="ev" :class="[item.variant, { selected: item.key === selectedKey, tentative: isTentative(item) }]" :aria-pressed="item.key === selectedKey" @click="emit('select', item)">
         <b v-if="item.variant !== 'free'">{{ title(item) }}</b><template v-else>{{ title(item) }}</template>
@@ -45,7 +47,7 @@ function sub(item: CalendarItem) {
         <span v-if="sub(item)" class="s">{{ sub(item) }}</span>
       </button>
     </li>
-  </ol>
+  </TransitionGroup>
 </template>
 
 <style scoped>
