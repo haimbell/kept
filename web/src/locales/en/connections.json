@@ -27,6 +27,7 @@
   },
   "mailboxPolicies": "Your company uses client-email policies. Connecting is your choice.",
   "yourChoice": "Connecting is your choice, and you can disconnect at any time.",
+  "busy": "A sync is already running. Its result shows here in a minute.",
   "notSetUp": "This source isn't set up on this Kept yet. Ask your admin.",
   "failed": "That didn't work. Try again.",
   "synced": "Synced.",

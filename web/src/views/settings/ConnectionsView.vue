@@ -22,7 +22,7 @@ import SlackSettingsForm from '../../components/sources/SlackSettingsForm.vue'
 import SourcePanel from '../../components/sources/SourcePanel.vue'
 import TwentyForm from '../../components/sources/TwentyForm.vue'
 import { providerIcon, useProviders } from '../../composables/useProviders'
-import { twentyTasksLine, ago, sourceRows, stateChip, type SourceRow } from '../../lib/connections'
+import { actionFailure, twentyTasksLine, ago, sourceRows, stateChip, type SourceRow } from '../../lib/connections'
 import { accountName, countKey, groupOrder, orgInstances, sourceTile, tileChip, tileState, twentyKeysUrl, userInstances, type Instance, type Tile, callbackOutcome, scopeGroups } from '../../lib/gallery'
 import { currentUser } from '../../session'
 
@@ -185,7 +185,8 @@ async function act(key: string, work: () => Promise<void>) {
   try {
     await work()
   } catch (e) {
-    message.value = { text: e instanceof ApiError && e.status === 409 ? t('connections.notSetUp') : t('connections.failed'), bad: true }
+    const failed = actionFailure(e)
+    message.value = { text: t(failed.key), bad: failed.bad }
   } finally {
     busy.value = null
   }

@@ -38,6 +38,6 @@ public sealed class GitHubOptions
     /// <summary>Listing installations needs the App id and private key.</summary>
     public bool CanSignJwt => !string.IsNullOrWhiteSpace(AppId) && !string.IsNullOrWhiteSpace(PrivateKey);
 
-    /// <summary>"https://github.com/apps/{slug}/installations/new": install on another account or pick more repositories.</summary>
+    /// <summary>"https://github.com/apps/{slug}/installations/new": pick more repositories (a private app installs only on its owner).</summary>
     public string? InstallUrl => string.IsNullOrWhiteSpace(Slug) ? null : $"https://github.com/apps/{Uri.EscapeDataString(Slug)}/installations/new";
 }

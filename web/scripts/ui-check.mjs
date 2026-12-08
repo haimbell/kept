@@ -50,6 +50,7 @@ const pages = [
   // An install without SMTP (the mock's no-smtp.example): the admin gets the link to pass on.
   { name: 'people-no-email', path: '/settings/people', act: (p) => invitePerson(p, 'yael@no-smtp.example') },
   { name: 'welcome', path: '/welcome?user=p-lior&token=mock-invite-token' },
+  { name: 'github-app-setup', path: '/settings/connector-apps', act: (p) => p.getByText('GitHub App').filter({ visible: true }).first().click() },
   { name: 'connection-feed', path: '/settings/connector-apps/01a23295-aa8f-7801-8c6a-57af79e8ff01/feed' },
   { name: 'connection-feed-late', path: '/settings/connector-apps/01a23295-aa8f-7801-8c6a-57af79e8ff01/feed', act: (p) => p.locator('.fchip[data-filter="late"]').click() },
 ].filter((s) => !only || s.name.startsWith(only))

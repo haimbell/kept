@@ -1,3 +1,4 @@
+import { ApiError } from '../api/http'
 import type { SourceStatus } from '../api/incoming'
 import type { ProviderInfo, TwentyTasks } from '../api/sources'
 
@@ -74,4 +75,13 @@ export function twentyTasksLine(tasks: TwentyTasks | null | undefined): { key: s
   if (tasks.error) return { key: 'connections.tasksError', values: { error: tasks.error } }
   if (tasks.open == null) return { key: 'connections.tasksPending', values: {} }
   return { key: 'connections.tasksFound', values: { open: tasks.open, assigned: tasks.assigned ?? 0 } }
+}
+
+/**
+ * The message key for a connection action that failed. A 409 says why: "busy" is a sync already running (not a
+ * failure); any other 409 means the source isn't set up on this Kept.
+ */
+export function actionFailure(e: unknown): { key: string; bad: boolean } {
+  if (!(e instanceof ApiError) || e.status !== 409) return { key: 'connections.failed', bad: true }
+  return (e.body as { error?: string } | undefined)?.error === 'busy' ? { key: 'connections.busy', bad: false } : { key: 'connections.notSetUp', bad: true }
 }
