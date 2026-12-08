@@ -3,7 +3,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import type { TaskPanel as Panel } from '../../api/member'
+import { isManager } from '../../api/auth'
 import { tasksApi, type TaskRow } from '../../api/tasks'
+import { teamApi, type Team } from '../../api/team'
 import { useLive } from '../../lib/live'
 import { providerName } from '../../lib/providerNames'
 import {
@@ -22,24 +24,55 @@ import TaskPanel from '../member/TaskPanel.vue'
  * All work (design: TasksTable; issue #145), its own page at /work in the top bar: every task you own by status, with saved
  * filters, search and sort, all in the page. A window onto the work, not a second place to manage it: a row opens the
  * same task card as on the day (?task=, so it's linkable), and order stays the planner's. On a phone the rows are cards.
+ * A manager can pick whose work (design: TasksTableTeam; issue #173, ?who=): their teams', one team's or one person's,
+ * with an Owner column; someone else's task opens as on their Person page.
  */
 const { t, te, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const zone = computed(() => currentUser.value?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
 
+// ---- Whose work: yours, or a manager's teams (the teams and people they see on Team) ----
+const managing = computed(() => isManager(currentUser.value))
+const teams = ref<Team[]>([])
+const who = computed(() => managing.value && typeof route.query.who === 'string' ? route.query.who : 'me')
+const team = computed(() => who.value !== 'me')
+const myId = computed(() => currentUser.value?.id)
+/** Everyone on the teams you manage but you, each once, by name. */
+const teamPeople = computed(() => [...new Map(teams.value.flatMap((x) => x.members).filter((m) => m.id !== myId.value).map((m) => [m.id, m])).values()]
+  .sort((a, b) => a.name.localeCompare(b.name, locale.value)))
+const whoName = computed(() => teams.value.find((x) => x.id === who.value)?.name ?? teamPeople.value.find((p) => p.id === who.value)?.name ?? '')
+const setWho = (w: string) => void router.replace({ query: { ...route.query, who: w === 'me' ? undefined : w, task: undefined } })
+onMounted(async () => {
+  if (!managing.value) return
+  try {
+    teams.value = await teamApi.teams()
+  } catch {
+    // The picker keeps You and My teams; the table says if the work can't load.
+  }
+})
+
 const rows = ref<TaskRow[] | null>(null)
 const failed = ref(false)
+let asked = 0
 async function load() {
+  const ask = ++asked
   try {
-    rows.value = await tasksApi.table()
+    const got = await tasksApi.table(who.value)
+    if (ask !== asked) return
+    rows.value = got
     failed.value = false
   } catch {
-    failed.value = true
+    if (ask === asked) failed.value = true
   }
 }
 onMounted(load)
-useLive(['plan', 'incoming', 'agents', 'attention'], load, { person: () => currentUser.value?.id })
+watch(who, () => {
+  rows.value = null
+  void load()
+})
+// Your own work follows your changes; a team's follows everyone's.
+useLive(['plan', 'incoming', 'agents', 'attention'], load, { person: () => team.value ? null : currentUser.value?.id })
 defineExpose({ reload: load })
 const emit = defineEmits<{ changed: [] }>()
 
@@ -77,7 +110,10 @@ function source(r: TaskRow): string {
 }
 const filtersOpen = ref(false)
 
-const columns: SortKey[] = ['title', 'status', 'on', 'planned', 'due', 'source', 'activity']
+// Someone else's work: Owner instead of Who's on it, which would only repeat their name; their agent shows under it.
+const columns = computed<SortKey[]>(() => team.value
+  ? ['title', 'owner', 'status', 'planned', 'due', 'source', 'activity']
+  : ['title', 'status', 'on', 'planned', 'due', 'source', 'activity'])
 const ariaSort = (key: SortKey) => sort.value.key === key ? (sort.value.dir === 1 ? 'ascending' : 'descending') : undefined
 const sortBy = (key: SortKey) => (sort.value = nextSort(sort.value, key))
 
@@ -85,15 +121,27 @@ const sortBy = (key: SortKey) => (sort.value = nextSort(sort.value, key))
 const statusClass: Record<RowStatus, string> = { open: '', running: 'ok', review: 'accent', waiting: 'warn', done: 'info', dropped: '' }
 const time = (i: string) => formatTime(i, zone.value, locale.value)
 const isToday = (i: string) => todayIn(zone.value, new Date(i)) === todayIn(zone.value, now.value)
+/** "TB" for Tom Bar. */
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toLocaleUpperCase()).join('')
+const mine = (r: TaskRow) => r.owner.id === myId.value
+/** "You", or their name on someone else's task. */
+const owner = (r: TaskRow) => mine(r) ? t('allWork.on.you') : r.owner.name
+const statusLabel = (r: TaskRow) => rowStatus(r) === 'review' && !mine(r) ? t('allWork.rowStatus.reviewOf') : t(`allWork.rowStatus.${rowStatus(r)}`)
 
 /** "Running now" on the chip; who's on it says the rest. */
 function on(r: TaskRow): { who: string; what: string | null } {
   const a = r.agent
-  if (!a || r.status !== 'open') return { who: t('allWork.on.you'), what: r.awaitingReply ? t('allWork.on.notAccepted') : null }
+  if (!a || r.status !== 'open') return { who: owner(r), what: r.awaitingReply ? t('allWork.on.notAccepted') : null }
   const who = a.client ?? t('allWork.on.agent')
   if (a.state === 'working') return { who, what: t('allWork.on.working', { ago: ago(a.lastSeenAt) }) }
   if (a.state === 'idle') return { who, what: t('allWork.on.idle', { time: when(a.lastSeenAt) }) }
-  return { who, what: t('allWork.on.finished') }
+  return { who, what: t(mine(r) ? 'allWork.on.finished' : 'allWork.on.finishedOf') }
+}
+
+/** Under the owner on a team's work: their agent and what it's doing, or that they haven't accepted it yet. */
+function ownerNote(r: TaskRow): string | null {
+  const o = on(r)
+  return r.agent && r.status === 'open' ? `${o.who} · ${o.what}` : o.what
 }
 
 /** "Today 15:00", "Wed 10:40" within a week, "9 Dec" further off. */
@@ -105,7 +153,7 @@ function planned(r: TaskRow): string {
   if (r.plannedAt) return when(r.plannedAt)
   if (r.status === 'done' || r.status === 'dropped') return '—'
   if (r.status === 'waiting') return r.waitingUntil ? t('allWork.planned.waitingUntil', { date: when(r.waitingUntil) }) : t('allWork.planned.waiting')
-  return r.agent && r.agent.state !== 'idle' ? t('allWork.planned.agent') : t('allWork.planned.none')
+  return r.agent && r.agent.state !== 'idle' ? t(mine(r) ? 'allWork.planned.agent' : 'allWork.planned.agentOf') : t('allWork.planned.none')
 }
 
 function due(r: TaskRow): string {
@@ -132,6 +180,11 @@ function activity(r: TaskRow): string {
 
 // ---- The task card, as on the day ----
 const selected = computed(() => typeof route.query.task === 'string' ? route.query.task : null)
+/** Whose the open card is when it isn't yours: the card then reads as on their Person page. */
+const selectedOf = computed(() => {
+  const r = rows.value?.find((x) => x.id === selected.value)
+  return r && !mine(r) ? r.owner.name : null
+})
 const open = (id: string) => void router.replace({ query: { ...route.query, task: id } })
 const close = () => void router.replace({ query: { ...route.query, task: undefined } })
 const moving = ref<Panel | null>(null)
@@ -144,12 +197,24 @@ function moved() {
 
 <template>
   <div class="top">
-    <h1 class="h1">{{ t('allWork.title') }}</h1>
+    <h1 class="h1">{{ who === 'me' ? t('allWork.title') : who === 'all' ? t('allWork.titleTeams') : t('allWork.titleOf', { name: whoName }) }}</h1>
+    <label v-if="managing" class="whose">{{ t('allWork.whose') }}
+      <select :value="who" :aria-label="t('allWork.whoseLabel')" @change="setWho(($event.target as HTMLSelectElement).value)">
+        <option value="me">{{ t('allWork.who.me') }}</option>
+        <option value="all">{{ t('allWork.who.all') }}</option>
+        <optgroup v-if="teams.length > 1" :label="t('allWork.who.teams')">
+          <option v-for="x in teams" :key="x.id" :value="x.id">{{ x.name }}</option>
+        </optgroup>
+        <optgroup v-if="teamPeople.length" :label="t('allWork.who.people')">
+          <option v-for="p in teamPeople" :key="p.id" :value="p.id">{{ p.name }}</option>
+        </optgroup>
+      </select>
+    </label>
     <LiveDot />
-    <p class="lede">{{ t('allWork.lede') }}</p>
+    <p class="lede">{{ who === 'me' ? t('allWork.lede') : who === 'all' ? t('allWork.ledeTeams') : t('allWork.ledeOf') }}</p>
   </div>
 
-  <p v-if="failed" class="card error" role="alert">{{ t('allWork.failed') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
+  <p v-if="failed" class="card error" role="alert">{{ team ? t('allWork.failedTeam') : t('allWork.failed') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
   <p v-else-if="!rows" class="muted">{{ t('common.loading') }}</p>
   <div v-else class="layout">
     <section class="primary aw" :aria-label="t('allWork.title')">
@@ -162,7 +227,7 @@ function moved() {
       <div class="bar">
         <label class="search">
           <Icon name="search" />
-          <input v-model="filters.q" type="search" :placeholder="t('allWork.search')" :aria-label="t('allWork.searchLabel')" />
+          <input v-model="filters.q" type="search" :placeholder="team ? t('allWork.searchTeam') : t('allWork.search')" :aria-label="t('allWork.searchLabel')" />
         </label>
         <button type="button" class="btn more" :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen"><Icon name="filter" />{{ t('allWork.filters') }}</button>
       </div>
@@ -208,11 +273,12 @@ function moved() {
               <th scope="row" class="c-title">
                 <button type="button" class="ttl" :class="{ dropped: r.status === 'dropped' }" dir="auto" @click.stop="open(r.id)">{{ r.title }}</button>
               </th>
-              <td class="c-status"><span class="chip" :class="statusClass[rowStatus(r)]">{{ t(`allWork.rowStatus.${rowStatus(r)}`) }}</span></td>
-              <td class="c-on"><span class="who">{{ on(r).who }}</span><span v-if="on(r).what" class="s">{{ on(r).what }}</span></td>
+              <td v-if="team" class="c-owner"><span class="own" :class="{ me: mine(r) }"><span class="av" aria-hidden="true">{{ initials(r.owner.name) }}</span>{{ owner(r) }}</span><span v-if="ownerNote(r)" class="s">{{ ownerNote(r) }}</span></td>
+              <td class="c-status"><span class="chip" :class="statusClass[rowStatus(r)]">{{ statusLabel(r) }}</span></td>
+              <td v-if="!team" class="c-on"><span class="who">{{ on(r).who }}</span><span v-if="on(r).what" class="s">{{ on(r).what }}</span></td>
               <td class="c-planned" :class="{ muted: !r.plannedAt }">{{ planned(r) }}</td>
               <td class="c-due" :class="`due-${dueBucket(r, now, zone)}`">{{ due(r) }}</td>
-              <td class="c-source"><a v-if="r.sources[0]?.url" class="sr" :href="r.sources[0].url" target="_blank" rel="noopener noreferrer" @click.stop><ProviderIcon :provider="r.sources[0].kind" :icon="r.sources[0].kind === 'person' ? 'person' : 'link'" size="xs" />{{ source(r) }}</a><span v-else class="sr"><ProviderIcon v-if="r.sources[0]" :provider="r.sources[0].kind" :icon="r.sources[0].kind === 'person' ? 'person' : 'link'" size="xs" />{{ source(r) }}</span></td>
+              <td class="c-source"><a v-if="r.sources[0]?.url" class="sr" :href="r.sources[0].url" target="_blank" rel="noopener noreferrer" :title="source(r)" @click.stop><ProviderIcon :provider="r.sources[0].kind" :icon="r.sources[0].kind === 'person' ? 'person' : 'link'" size="xs" /><span class="st">{{ source(r) }}</span></a><span v-else class="sr" :title="source(r)"><ProviderIcon v-if="r.sources[0]" :provider="r.sources[0].kind" :icon="r.sources[0].kind === 'person' ? 'person' : 'link'" size="xs" /><span class="st">{{ source(r) }}</span></span></td>
               <td class="c-activity"><span>{{ ago(r.activity.at) }}</span><span class="s">{{ activity(r) }}</span></td>
             </tr>
           </tbody>
@@ -222,9 +288,10 @@ function moved() {
             <button type="button" class="rc" :class="{ sel: r.id === selected }" @click="open(r.id)">
               <span class="rc-top">
                 <span class="ttl" :class="{ dropped: r.status === 'dropped' }" dir="auto">{{ r.title }}</span>
-                <span class="chip" :class="statusClass[rowStatus(r)]">{{ t(`allWork.rowStatus.${rowStatus(r)}`) }}</span>
+                <span class="chip" :class="statusClass[rowStatus(r)]">{{ statusLabel(r) }}</span>
               </span>
               <span class="s">
+                <b v-if="team" class="own-s">{{ owner(r) }} · </b>
                 <span v-if="r.deadlineAt" :class="`due-${dueBucket(r, now, zone)}`">{{ t('allWork.dueShort', { due: due(r) }) }} · </span>
                 <template v-if="r.agent && r.status === 'open'">{{ on(r).who }} · {{ on(r).what }}</template>
                 <template v-else>{{ planned(r) }}</template>
@@ -238,10 +305,10 @@ function moved() {
         </p>
       </div>
 
-      <p class="foot"><span>{{ t('allWork.count', { shown: shown.length, total: rows.length }) }}</span><span>{{ t('allWork.window') }}</span></p>
+      <p class="foot"><span>{{ t('allWork.count', { shown: shown.length, total: rows.length }) }}</span><span>{{ team ? t('allWork.windowTeam') : t('allWork.window') }}</span></p>
     </section>
 
-    <TaskPanel v-if="selected" :key="selected" :task-id="selected" :time-zone="zone" :now="now.toISOString()" @close="close" @changed="load(); emit('changed')" @move="moving = $event" />
+    <TaskPanel v-if="selected" :key="selected" :task-id="selected" :time-zone="zone" :now="selectedOf ? null : now.toISOString()" :person-name="selectedOf" @close="close" @changed="load(); emit('changed')" @move="moving = $event" />
   </div>
 
   <MoveDialog v-if="moving" :panel="moving" :time-zone="zone" @close="moving = null" @moved="moved" />
@@ -281,6 +348,19 @@ function moved() {
 .tt td > .s, .tt td > .who { display: block; }
 .tt .s { margin-block-start: 2px; }
 .c-title { inline-size: 27%; font-weight: 400; }
+/* A source label can be a whole Slack message: one line, cut short, the rest on hover. */
+.c-title { min-inline-size: 240px; }
+.c-owner { min-inline-size: 150px; }
+.c-owner > .s { display: block; margin-block-start: 4px; padding-inline-start: 32px; }
+.own { display: inline-flex; white-space: nowrap; align-items: center; gap: 8px; font-weight: 500; }
+.own.me { color: var(--muted); font-weight: 400; }
+.av { display: inline-grid; place-items: center; inline-size: 24px; block-size: 24px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: 10.5px; font-weight: 600; }
+.own-s { font-weight: 600; color: var(--ink); }
+.whose { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.whose select { block-size: 36px; padding-inline: 10px; border-radius: var(--radius-sm); border: 1px solid var(--accent-line); background: var(--accent-soft); font: inherit; font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.c-source { max-inline-size: 220px; }
+.c-source .sr { max-inline-size: 100%; }
+.st { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .c-planned, .c-due { white-space: nowrap; }
 .c-activity { min-inline-size: 170px; }
 /* A task card open beside it: only what tells the rows apart, so nothing is cut off. */

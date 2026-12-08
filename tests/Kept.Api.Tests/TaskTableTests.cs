@@ -3,13 +3,18 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Kept.Core.Agents;
 using Kept.Core.Planning;
+using Kept.Infrastructure.Identity;
+using Kept.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Kept.Api.Tests;
 
 /// <summary>
 /// The tasks table (issue #145): all of the person's own tasks with where they came from, when they're next planned, their
 /// latest agent run and last activity. Open and waiting tasks all, closed ones only from the last 30 days, nobody else's.
+/// A manager can ask for their teams' work (issue #173): who they see on the Team page, never anyone's private tasks.
 /// </summary>
 public sealed class TaskTableTests(KeptApiFactory factory) : IClassFixture<KeptApiFactory>
 {
@@ -22,8 +27,37 @@ public sealed class TaskTableTests(KeptApiFactory factory) : IClassFixture<KeptA
         return (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
     }
 
-    private static async Task<Dictionary<string, JsonElement>> TableAsync(HttpClient client) =>
-        (await client.GetFromJsonAsync<JsonElement[]>("/api/tasks/table", Ct))!.ToDictionary(r => r.GetProperty("title").GetString()!);
+    private static async Task<Dictionary<string, JsonElement>> TableAsync(HttpClient client, string? who = null) =>
+        (await client.GetFromJsonAsync<JsonElement[]>(who is null ? "/api/tasks/table" : $"/api/tasks/table?who={who}", Ct))!
+            .ToDictionary(r => r.GetProperty("title").GetString()!);
+
+    private async Task<(HttpClient Client, Guid Id)> ManagerOnlyAsync(string email)
+    {
+        await factory.ManagerAsync();
+        Guid id;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<KeptUser>>();
+            var org = await scope.ServiceProvider.GetRequiredService<KeptDbContext>().Organisations.FirstAsync(Ct);
+            var user = new KeptUser { OrgId = org.Id, UserName = email, Email = email, DisplayName = email, Language = "en", TimeZone = "Europe/Malta" };
+            Assert.True((await users.CreateAsync(user, TestPeople.Password)).Succeeded);
+            await users.AddToRolesAsync(user, [Roles.Manager, Roles.Member]);
+            id = user.Id;
+        }
+
+        var client = factory.CreateClient();
+        (await client.PostAsJsonAsync("/api/auth/login", new { email, password = TestPeople.Password }, Ct)).EnsureSuccessStatusCode();
+        return (client, id);
+    }
+
+    private static async Task<Guid> CreateTeamAsync(HttpClient admin, string name, Guid? managerId, params Guid[] members)
+    {
+        var created = await admin.PostAsJsonAsync("/api/teams", new { name, managerId }, Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        (await admin.PutAsJsonAsync($"/api/teams/{id}/members", new { userIds = members }, Ct)).EnsureSuccessStatusCode();
+        return id;
+    }
 
     [Fact]
     public async Task Lists_my_tasks_with_source_agent_and_activity_and_leaves_out_old_closed_work_and_others()
@@ -97,6 +131,56 @@ public sealed class TaskTableTests(KeptApiFactory factory) : IClassFixture<KeptA
 
         var row = (await TableAsync(maya))["Table · planned one"];
         Assert.Equal(at, row.GetProperty("plannedAt").GetDateTimeOffset());
+    }
+
+    [Fact]
+    public async Task A_manager_sees_their_teams_work_with_owners_but_never_private_work_or_another_team()
+    {
+        factory.Clock.Set(DateTimeOffset.UtcNow);
+        var dana = await factory.ManagerAsync();
+        var oren = await ManagerOnlyAsync("oren.table@example.com");
+        var (lea, leaId) = await factory.MemberAsync("lea.table@example.com");
+        var (tom, tomId) = await factory.MemberAsync("tom.table@example.com");
+        var (_, mayaId) = await factory.MemberAsync("maya.team-table@example.com");
+        var partners = await CreateTeamAsync(dana, "Partners table", oren.Id, leaId, tomId);
+        var sales = await CreateTeamAsync(dana, "Sales table", null, mayaId);
+
+        await CreateAsync(lea, new { title = "Team table · Lea's ticket", effortSeconds = 1800 });
+        await CreateAsync(oren.Client, new { title = "Team table · for Tom", ownerId = tomId, effortSeconds = 1800 });
+        await CreateAsync(oren.Client, new { title = "Team table · Oren's own", effortSeconds = 1800 });
+        await factory.AsOrgAsync((db, org) =>
+        {
+            db.WorkItems.Add(new WorkItem { OrgId = org, OwnerId = leaId, CreatedById = leaId, Title = "Team table · Lea's private", EffortSeconds = 900, Private = true });
+            db.WorkItems.Add(new WorkItem { OrgId = org, OwnerId = mayaId, CreatedById = mayaId, Title = "Team table · Maya's", EffortSeconds = 900 });
+            return Task.CompletedTask;
+        });
+
+        var all = await TableAsync(oren.Client, "all");
+        Assert.Contains("Team table · Lea's ticket", all.Keys);
+        Assert.Contains("Team table · for Tom", all.Keys);
+        Assert.DoesNotContain("Team table · Lea's private", all.Keys);
+        Assert.DoesNotContain("Team table · Maya's", all.Keys);
+        Assert.DoesNotContain("Team table · Oren's own", all.Keys);
+
+        var forTom = all["Team table · for Tom"];
+        Assert.Equal((tomId, "tom.table@example.com"), (forTom.GetProperty("owner").GetProperty("id").GetGuid(), forTom.GetProperty("owner").GetProperty("name").GetString()));
+        Assert.True(forTom.GetProperty("awaitingReply").GetBoolean());
+        Assert.Contains(forTom.GetProperty("sources").EnumerateArray(), s => s.GetProperty("kind").GetString() == "person");
+        Assert.Equal(("created", "you"), (forTom.GetProperty("activity").GetProperty("kind").GetString(), forTom.GetProperty("activity").GetProperty("by").GetString()));
+        var leas = all["Team table · Lea's ticket"];
+        Assert.False(leas.GetProperty("awaitingReply").GetBoolean());
+        Assert.DoesNotContain(leas.GetProperty("sources").EnumerateArray(), s => s.GetProperty("kind").GetString() == "person");
+
+        Assert.Equal(["Team table · Lea's ticket"], (await TableAsync(oren.Client, leaId.ToString())).Keys.Where(k => k.StartsWith("Team table")));
+        Assert.Equal(2, (await TableAsync(oren.Client, partners.ToString())).Keys.Count(k => k.StartsWith("Team table")));
+        Assert.Contains("Team table · Oren's own", (await TableAsync(oren.Client)).Keys);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await oren.Client.GetAsync($"/api/tasks/table?who={sales}", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await oren.Client.GetAsync($"/api/tasks/table?who={mayaId}", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await oren.Client.GetAsync($"/api/tasks/table?who={Guid.NewGuid()}", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lea.GetAsync("/api/tasks/table?who=all", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lea.GetAsync($"/api/tasks/table?who={tomId}", Ct)).StatusCode);
+        Assert.Contains("Team table · Maya's", (await TableAsync(dana, "all")).Keys);
     }
 
     [Fact]

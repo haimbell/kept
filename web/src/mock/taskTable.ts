@@ -1,7 +1,8 @@
 import type { TaskRow, TaskRowActivity } from '../api/tasks'
 import { agentRuns } from './agents'
 import { cleanup } from './cleanup'
-import { MOCK_NOW } from './org'
+import { BRENDON as BRENDON_ID, DANA, MOCK_NOW } from './org'
+import { people, teams } from './people'
 import { personPlan } from './person'
 
 /**
@@ -11,7 +12,7 @@ import { personPlan } from './person'
  */
 const minutes = (n: number) => new Date(Date.parse(MOCK_NOW) + n * 60_000).toISOString()
 const act = (at: string, kind: string, by: TaskRowActivity['by'] = 'you', name: string | null = null): TaskRowActivity => ({ at, kind, by, name })
-const base = { timeClass: 'flexible', horizon: 'thisWeek', targetAt: null, waitingUntil: null, awaitingReply: false, agent: null, completedAt: null } as const
+const base = { owner: { id: DANA, name: 'Dana Levi' }, timeClass: 'flexible', horizon: 'thisWeek', targetAt: null, waitingUntil: null, awaitingReply: false, agent: null, completedAt: null } as const
 
 const blocks = personPlan.week.days.flatMap((d) => d.blocks).filter((b) => b.task)
 const byTitle = new Map(blocks.map((b) => [b.task!.title, b.task!.id]))
@@ -57,6 +58,9 @@ const overdue: TaskRow[] = cleanup.tasks.filter((t) => t.deadlineAt).map((t) => 
 const others: TaskRow[] = [
   { ...base, id: '01a22bdf-0000-7000-8000-00000000f1f1', title: 'Check SSO pricing', status: 'open', deadlineAt: null, plannedAt: '2026-12-01T13:00:00Z', awaitingReply: true,
     sources: [{ kind: 'fireflies', label: 'Routy + Blexr Weekly Catch-up', url: null }], activity: act(minutes(-95), 'created', 'person', 'Fireflies'), createdAt: minutes(-95) },
+  { ...base, id: 'tt-s1', title: 'Reply to Abby on R2D Partners deal terms for 96 Leads', status: 'open', deadlineAt: '2026-12-06T15:00:00Z', plannedAt: '2026-12-01T13:40:00Z',
+    sources: [{ kind: 'slack', label: 'Hey @Dana @Brendon quick question regarding R2D Partners (Quints) for 96 Leads. Their upstream deal is $240 CPA with a 30-day window, can we match it?', url: 'https://slack.com/archives/3' }],
+    activity: act(minutes(-3 * 60), 'created', 'person', 'Abby'), createdAt: minutes(-3 * 60) },
   { ...base, id: 'tt-w1', title: 'Ostra: new postback URL for the January campaign', status: 'waiting', deadlineAt: '2026-12-04T15:00:00Z', plannedAt: null,
     waitingUntil: '2026-12-03T07:00:00Z', sources: [{ kind: 'gmail', label: null, url: 'https://mail.google.com/mail/u/0/#inbox/7' }],
     activity: act(minutes(-20 * 60), 'waiting'), createdAt: minutes(-4 * 24 * 60) },
@@ -73,3 +77,44 @@ const others: TaskRow[] = [
 ]
 
 export const taskTable: TaskRow[] = [...planned, ...agentsOnly, ...overdue, ...others]
+
+/** Her teams' work (?who=): a few tasks each for the people she sees as a manager, some late, waiting or with an agent. */
+const of = (id: string) => ({ id, name: people.find((p) => p.id === id)!.name })
+const team = (o: string, id: string, title: string, over: Partial<TaskRow>): TaskRow => ({
+  ...base, owner: of(o), id, title, status: 'open', deadlineAt: null, plannedAt: null, sources: [],
+  activity: act(minutes(-5 * 60), 'updated', 'person', of(o).name), createdAt: minutes(-3 * 24 * 60), ...over,
+})
+export const teamRows: TaskRow[] = [
+  team('p-maya', 'tm-1', 'Ticket #5755 · Netrefer asks for a CPA breakdown', { deadlineAt: minutes(-22 * 60),
+    sources: [{ kind: 'twenty', label: '#5755', url: 'https://crm.example/tickets/5755' }] }),
+  team('p-maya', 'tm-2', 'Blexr report missing November', { status: 'waiting', deadlineAt: minutes(-30), waitingUntil: minutes(2 * 24 * 60),
+    sources: [{ kind: 'twenty', label: '#5702', url: 'https://crm.example/tickets/5702' }] }),
+  team(BRENDON_ID, 'tm-3', 'Send the Q4 deal sheet to Netrefer', { deadlineAt: minutes(-25 * 60),
+    sources: [{ kind: 'gmail', label: 'Re: Q4 deal sheet', url: 'https://mail.google.com/mail/u/0/#inbox/9' }] }),
+  team(BRENDON_ID, 'tm-4', 'Follow up on new lead · Lumen Labs', { plannedAt: minutes(26 * 60), sources: [{ kind: 'twenty', label: null, url: null }] }),
+  team('p-tom', 'tm-5', 'Fix SSO redirect for Blexr', { deadlineAt: minutes(-17 * 60),
+    agent: { state: 'finished', client: 'Claude Code', repo: 'halden/platform-web', lastSeenAt: minutes(-50), finishedAt: minutes(-50), pullRequestUrl: 'https://github.com/halden/platform-web/pull/91' },
+    sources: [{ kind: 'github', label: 'platform-web#84', url: 'https://github.com/halden/platform-web/issues/84' }],
+    activity: act(minutes(-50), 'agent', 'agent', 'Claude Code') }),
+  team('p-tom', 'tm-6', 'Audit export for Halden & Co', { deadlineAt: minutes(5 * 60), plannedAt: minutes(24 * 60), awaitingReply: true,
+    sources: [{ kind: 'person', label: 'Dana Levi', url: null }], activity: act(minutes(-90), 'created', 'you') }),
+  team('p-noa', 'tm-7', 'Rate-limit the affiliate postback endpoint', { deadlineAt: minutes(3 * 24 * 60), plannedAt: minutes(23 * 60),
+    agent: { state: 'working', client: 'Claude Code', repo: 'halden/platform-api', lastSeenAt: minutes(-3), finishedAt: null, pullRequestUrl: null },
+    sources: [{ kind: 'github', label: 'platform-api#219', url: 'https://github.com/halden/platform-api/issues/219' }],
+    activity: act(minutes(-3), 'agent', 'agent', 'Claude Code') }),
+  team('p-sam', 'tm-8', 'Ticket #5741 · Wrong currency on the Blexr report', { deadlineAt: minutes(-2 * 24 * 60),
+    sources: [{ kind: 'twenty', label: '#5741', url: 'https://crm.example/tickets/5741' }] }),
+  team('p-sam', 'tm-9', 'Ostra: new postback URL for January', { status: 'waiting', deadlineAt: minutes(3 * 24 * 60), waitingUntil: minutes(2 * 24 * 60),
+    sources: [{ kind: 'slack', label: '#support', url: 'https://slack.com/archives/5' }] }),
+  team('p-lior', 'tm-10', 'Reply to Animi on #5624 about cloaked links', { plannedAt: minutes(4 * 60),
+    sources: [{ kind: 'twenty', label: '#5624', url: 'https://crm.example/tickets/5624' }] }),
+  team('p-lior', 'tm-11', 'Update the payout FAQ', { status: 'done', completedAt: minutes(-6 * 60), activity: act(minutes(-6 * 60), 'completed', 'person', 'Lior Ben-David') }),
+]
+
+/** GET /api/tasks/table?who=: her own work, everyone she manages ("all": she's an admin), a team, or one person. */
+export function tableFor(who: string | null): TaskRow[] {
+  if (!who || who === 'me') return taskTable
+  const t = teams.find((x) => x.id === who)
+  const ids = who === 'all' ? people.map((p) => p.id).filter((id) => id !== DANA) : t ? t.members.map((m) => m.id) : [who]
+  return [...(t && ids.includes(DANA) ? taskTable : []), ...teamRows.filter((r) => ids.includes(r.owner.id))]
+}

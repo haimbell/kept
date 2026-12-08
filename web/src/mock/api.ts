@@ -6,7 +6,7 @@ import { firefliesFeed } from './connectionFeed'
 import { cleanup } from './cleanup'
 import { BRENDON, me, MOCK_NOW } from './org'
 import { panel } from './panel'
-import { taskTable } from './taskTable'
+import { tableFor } from './taskTable'
 import { teamLoad, teamWaiting } from './teamLoad'
 import * as person from './person'
 import * as org from './people'
@@ -117,7 +117,7 @@ const routes: Route[] = [
   ['GET', /^\/api\/week$/, () => ok(ownWeek)],
   ['GET', /^\/api\/agent-runs$/, (_, q) => ok({ runs: agentRunsOn(q.get('date')) })],
   ['GET', /^\/api\/attention$/, () => ok({ unassigned: missions, toAccept: [meetingItem], missed: [], team: [], handledToday: [], routines: [] })],
-  ['GET', /^\/api\/tasks\/table$/, () => ok(taskTable)],
+  ['GET', /^\/api\/tasks\/table$/, (_, q) => ok(tableFor(q.get('who')))],
   ['POST', /^\/api\/tasks\/[^/]+\/seen$/, () => ok({ seen: true })],
   ['GET', /^\/api\/tasks\/([^/]+)\/panel$/, (m) => { const p = panel(m[1]!); return p ? ok(p) : { status: 404 } }],
   ['PUT', /^\/api\/tasks\/[^/]+\/notes$/, (_, __, body) => ok(body)],
