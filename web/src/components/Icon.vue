@@ -31,6 +31,7 @@ const paths = {
   task: '<rect x="4" y="4" width="16" height="16" rx="3"></rect><path d="m8 12 3 3 5-6"></path>',
   more: '<circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle>',
   check: '<path d="m5 12 5 5L20 7"></path>',
+  back: '<path d="m15 18-6-6 6-6"></path>',
   close: '<path d="M6 6l12 12M18 6 6 18"></path>',
   clock: '<circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path>',
 } as const

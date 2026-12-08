@@ -1,4 +1,5 @@
 import type { TaskPanel } from '../api/member'
+import { cleanup } from './cleanup'
 import { MOCK_NOW } from './org'
 import { agentRuns } from './agents'
 import { personPlan } from './person'
@@ -36,7 +37,7 @@ const extra: Record<string, Partial<TaskPanel>> = {
 export function panel(id: string): TaskPanel | null {
   const blocks = personPlan.week.days.flatMap((d) => d.blocks).filter((b) => b.task?.id === id)
   const first = blocks[0] ?? agentTask(id)
-  if (!first) return null
+  if (!first) return cleanupPanel(id)
   const t = first.task!
   const at = (iso: string, minutes: number) => new Date(new Date(iso).getTime() + minutes * 60_000).toISOString()
   return {
@@ -66,4 +67,31 @@ function agentTask(id: string) {
     start: MOCK_NOW, end: MOCK_NOW,
     task: { id, title: runs[0]!.taskTitle, timeClass: 'flexible', horizon: 'thisWeek', rank: 40, tags: [], sources: [], targetAt: null, deadlineAt: null, effortSeconds: 7200, context: null },
   } as unknown as (typeof personPlan.week.days)[number]['blocks'][number]
+}
+
+/** The card of a task in the morning cleanup: past its deadline, not on the plan, moved a few times already. */
+function cleanupPanel(id: string): TaskPanel | null {
+  const t = cleanup.tasks.find((x) => x.id === id)
+  if (!t) return null
+  const at = (iso: string, minutes: number) => new Date(new Date(iso).getTime() + minutes * 60_000).toISOString()
+  const created = at(t.deadlineAt, -3 * 24 * 60)
+  const entry = (kind: string, when: string, extra: object = {}) =>
+    ({ kind, at: when, actor: null, byMe: false, changed: [], reasonCode: null, reason: null, causeTitle: null, after: [], ...extra })
+  return {
+    id, title: t.title, status: 'open', timeClass: 'deadlineBound', horizon: 'thisWeek', rank: 50, tags: [],
+    notes: t.title.startsWith('Send the Q4') ? 'Netrefer asked for the Q4 sheet with the new CPA tiers before their board meeting. Check the tiers with Oren first.' : null,
+    sources: t.source ? [{ kind: t.source.provider, label: t.source.title ?? '', url: t.source.url }] : [],
+    trigger: null, policy: null, targetAt: null, deadlineAt: t.deadlineAt, windowEnd: t.deadlineAt, commitment: null,
+    effortSeconds: 1800, managerEffortSeconds: null, hintEffortSeconds: null, effectiveEffortSeconds: 1800, remainingMinutes: 30, minBlockMinutes: 15, splittable: false,
+    context: null, planned: [], why: null,
+    history: [
+      entry('created', created, { actor: 'Dana Levi', byMe: true }),
+      entry('moved', at(t.deadlineAt, -24 * 60), { causeTitle: 'Netrefer catch-up' }),
+      entry('moved', at(t.deadlineAt, 60), { reasonCode: 'other', reason: 'Support queue took the afternoon' }),
+    ],
+    startedAt: null, mine: true, canEdit: true, recapAvailable: false, client: null,
+    links: t.source?.url ? [{ provider: t.source.provider, label: t.source.title ?? t.source.provider, url: t.source.url }] : [],
+    people: [{ role: 'assignee', name: 'Dana Levi', detail: null }],
+    detailsAvailable: false, waiting: false, canDismiss: true, origin: t.source ? 'connector' : 'app', createdAt: created, createdBy: null,
+  } as TaskPanel
 }

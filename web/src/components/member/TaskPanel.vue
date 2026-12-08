@@ -24,9 +24,10 @@ import TaskDetailSections from './TaskDetailSections.vue'
  * added, a question to ask it). The brief (recap) is built only on request, and only offered when an AI provider is set up.
  * With personName, a manager reads that person's task (Team / person): the same story without their actions (Start, Done,
  * Move, Not relevant, Add a line, tags); the page's #schedule slot holds what the manager can change, and #chips adds its chips.
+ * With noActions the action row is left out: the morning cleanup asks its own four picks under the card.
  */
 /** agentSide: opened from the My agents lane, so the card leads with the agents' runs: no Start (they run themselves), and Review PR when one is done. */
-const props = defineProps<{ taskId: string; timeZone: string; now: string | null; personName?: string | null; embedded?: boolean; agentSide?: boolean }>()
+const props = defineProps<{ taskId: string; timeZone: string; now: string | null; personName?: string | null; embedded?: boolean; agentSide?: boolean; noActions?: boolean }>()
 const emit = defineEmits<{ close: []; changed: []; move: [panel: TaskPanel] }>()
 const { t, locale } = useI18n()
 const managing = computed(() => !!props.personName)
@@ -353,7 +354,7 @@ function readRecap() {
         </li>
       </ul>
 
-      <div v-if="panel.status === 'open' && (!managing || openSource)" class="chips actions" data-part="actions">
+      <div v-if="!noActions && panel.status === 'open' && (!managing || openSource)" class="chips actions" data-part="actions">
         <template v-if="!managing">
         <button v-if="toReview && !panel.startedAt" class="btn sm pri" type="button" :disabled="busy" @click="review">{{ t('task.agents.review') }} ↗</button>
         <button v-else-if="panel.mine && !panel.startedAt && !agentLed" class="btn sm pri" type="button" :disabled="busy" @click="start">{{ t('task.start') }}</button>

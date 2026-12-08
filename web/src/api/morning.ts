@@ -6,6 +6,8 @@ export interface MorningMessage {
   date: string
   text: string
   changed: boolean
+  /** Open tasks past their deadline, for the cleanup line ("Cleanup: 9 past their deadline"). 0 when there are none. */
+  cleanup: number
 }
 
 export const morningApi = {

@@ -272,7 +272,8 @@ public static class TaskEndpoints
         // One tap: done, back to open, or dropped.
         tasks.MapPost("/{id:guid}/status", async (Guid id, StatusRequest request, ClaimsPrincipal principal, KeptDbContext db, UserManager<KeptUser> users) =>
         {
-            if (!Enum.TryParse<WorkStatus>(request.Status, ignoreCase: true, out var status) || request.Reason?.Length > 1000)
+            // Waiting needs a day to check back: the morning cleanup sets it.
+            if (!Enum.TryParse<WorkStatus>(request.Status, ignoreCase: true, out var status) || !Enum.IsDefined(status) || status == WorkStatus.Waiting || request.Reason?.Length > 1000)
             {
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["status"] = ["Use open, done or dropped."] });
             }
@@ -292,6 +293,7 @@ public static class TaskEndpoints
             if (item.Status != status)
             {
                 item.Status = status;
+                item.WaitingUntil = null;
                 item.CompletedAt = status == WorkStatus.Done ? DateTimeOffset.UtcNow : null;
                 item.UpdatedAt = DateTimeOffset.UtcNow;
                 var kind = status switch

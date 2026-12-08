@@ -58,6 +58,7 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
         ["hours"] = ("{0} h", "{0} ש׳"),
         ["minutes"] = ("{0} min", "{0} דק׳"),
         ["hoursMinutes"] = ("{0} h {1} min", "{0} ש׳ {1} דק׳"),
+        ["cleanup"] = ("Cleanup: {0} past their deadline", "ניקוי: {0} עברו את הדדליין"),
         ["waitingMany"] = ("A few things are waiting for you", "כמה דברים מחכים לך"),
         ["waitingOne"] = ("Still waiting for you · {0}", "עדיין מחכה לך · {0}"),
         ["waitingFrom"] = ("From {0}, whenever you have a moment: accept, pick a time, or say if you can't by then", "מאת {0}, כשיש לך רגע: לקבל, לבחור זמן, או לומר אם לא מספיקים עד אז"),
@@ -233,6 +234,10 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
         var line = Clip($"{Since(lastSeen, now)}: {string.Join(" · ", items)}", MorningMessage.MaxTextLength);
         return (line, S("morning"), line);
     }
+
+    /// <summary>The morning push with the cleanup on it: "… · Cleanup: 9 past their deadline". Today shows it as its own button.</summary>
+    public string WithCleanup(string body, int pastDeadline) =>
+        pastDeadline <= 0 ? body : Clip($"{body} · {S("cleanup", pastDeadline)}", Notification.MaxBodyLength);
 
     private string Change(PlanChange c, DateTimeOffset now)
     {

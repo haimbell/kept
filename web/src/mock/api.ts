@@ -1,6 +1,7 @@
 import type { NotificationsInfo, PushDevice } from '../api/notifications'
 import { agentRunsOn } from './agents'
 import { firefliesFeed } from './connectionFeed'
+import { cleanup } from './cleanup'
 import { BRENDON, me, MOCK_NOW } from './org'
 import { panel } from './panel'
 import { teamLoad, teamWaiting } from './teamLoad'
@@ -88,7 +89,14 @@ const routes: Route[] = [
   ['GET', /^\/api\/tasks\/([^/]+)\/panel$/, (m) => { const p = panel(m[1]!); return p ? ok(p) : { status: 404 } }],
   ['PUT', /^\/api\/tasks\/[^/]+\/notes$/, (_, __, body) => ok(body)],
   ['GET', /^\/api\/incoming$/, () => ok({ items: [], page: 1, pageSize: 20, hasMore: false })],
-  ['GET', /^\/api\/morning$/, () => ({ status: 204 })],
+  ['GET', /^\/api\/morning$/, () => ok({ id: 'morning-1', date: '2026-12-01', text: 'Since yesterday: Netrefer catch-up moved to 14:00 · 2 new from Gmail', changed: true, cleanup: cleanup.tasks.length })],
+  ['POST', /^\/api\/morning\/[^/]+\/dismiss$/, () => ({ status: 204 })],
+  ['GET', /^\/api\/cleanup$/, () => ok(cleanup)],
+  ['POST', /^\/api\/cleanup$/, (_, __, body) => {
+    const answers = (body as { answers: { answer: string }[] }).answers
+    const n = (a: string) => answers.filter((x) => x.answer === a).length
+    return ok({ done: n('done'), moved: n('stillOn'), waiting: n('waiting'), dropped: n('notRelevant'), skipped: cleanup.tasks.length - answers.length })
+  }],
   ['GET', /^\/api\/sources\/status$/, () => ok({ sources: [], team: [] })],
   ['GET', /^\/api\/commitments\/summary$/, () => ok({ kept: 3, due: 5, pastWindowTaskIds: person.personPlan.pastWindow })],
   ['GET', /^\/api\/routines$/, () => ok([])],

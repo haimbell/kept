@@ -92,5 +92,38 @@
     "continued": "went on {day}",
     "widen": "Click a lane to see more of it",
     "even": "Show both lanes evenly"
+  },
+  "cleanup": {
+    "open": "Cleanup: {n} past their deadline",
+    "title": "Morning cleanup",
+    "intro": "No tasks are past their deadline. | 1 task is past its deadline. Settle it, or skip it and it comes back tomorrow. | {n} tasks are past their deadline. Settle what you can; whatever you skip comes back tomorrow.",
+    "close": "Close",
+    "closedInTwenty": "Closed for you: 1 ticket already solved in Twenty | Closed for you: {n} tickets already solved in Twenty",
+    "show": "Show",
+    "hide": "Hide",
+    "due": "Due {when}",
+    "late": "past it today | 1 day late | {n} days late",
+    "lateToday": "past it today",
+    "answerFor": "What about {title}?",
+    "answers": {
+      "done": "Done",
+      "stillOn": "Still on it",
+      "waiting": "Waiting on someone",
+      "notRelevant": "Not relevant"
+    },
+    "newDay": "New day:",
+    "checkBack": "Check back:",
+    "tomorrow": "Tomorrow",
+    "progress": "{n} of {total} settled",
+    "restTomorrow": "the rest come back tomorrow",
+    "later": "Later",
+    "save": "Save and replan",
+    "saveFailed": "Couldn't save. Try again.",
+    "loadFailed": "Couldn't load the cleanup. Try again later.",
+    "settled": "Nothing settled. | 1 task settled. | {n} tasks settled.",
+    "skipped": "0 come back tomorrow. | 1 comes back tomorrow. | {n} come back tomorrow.",
+    "rebuilt": "Your day is rebuilt with the room that freed up.",
+    "backToToday": "Back to Today",
+    "back": "Back to cleanup"
   }
 }

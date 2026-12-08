@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208044900_AgentSessionSpans";
+    public override string LastMigrationId => "20261208050537_WaitingStatus";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -3474,6 +3474,10 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("UpdatedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("updated_at");
+
+                b.Property<DateTimeOffset?>("WaitingUntil")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("waiting_until");
 
                 b.HasKey("Id")
                     .HasName("pk_work_items");

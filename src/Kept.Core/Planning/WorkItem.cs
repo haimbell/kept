@@ -63,6 +63,12 @@ public sealed class WorkItem : IOrgScoped
     /// <summary>Not before this time (a wait: "chase 3 days after reach-out").</summary>
     public DateTimeOffset? NotBefore { get; set; }
 
+    /// <summary>
+    /// While <see cref="WorkStatus.Waiting"/>: when to check back, and the task opens again (the planner reopens it).
+    /// Null: it waits on its source instead (a Twenty ticket, until it is on us again).
+    /// </summary>
+    public DateTimeOffset? WaitingUntil { get; set; }
+
     /// <summary>Open tasks that must be done first.</summary>
     public List<Guid> DependsOn { get; set; } = [];
 

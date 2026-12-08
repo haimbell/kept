@@ -69,7 +69,9 @@ public static class TaskActions
         return new(TaskActionStatus.Ok, now);
     }
 
-    public static async Task<TaskActionResult<WorkItem>> DoneAsync(Actor me, Guid id, KeptDbContext db, PlanningService planning, TimeProvider clock, CancellationToken ct)
+    /// <summary>Marks the task done, closing its clock and commitments. <paramref name="replan"/> false: the caller replans once after several.</summary>
+    public static async Task<TaskActionResult<WorkItem>> DoneAsync(Actor me, Guid id, KeptDbContext db, PlanningService planning, TimeProvider clock, CancellationToken ct,
+        bool replan = true)
     {
         var item = await me.FindVisibleTaskAsync(db, id);
         if (item is null)
@@ -101,7 +103,7 @@ public static class TaskActions
 
             db.PlanEvents.Add(new PlanEvent { OrgId = me.OrgId, WorkItemId = id, UserId = item.OwnerId, ActorId = me.Id, Kind = PlanEventKind.Completed, At = now });
             await db.SaveChangesAsync(ct);
-            if (item.OwnerId == me.Id)
+            if (replan && item.OwnerId == me.Id)
             {
                 await MemberWork.ReplanAsync(planning, me.Id, ct, me.Today(clock));
             }
