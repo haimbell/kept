@@ -39,6 +39,9 @@ const pages = [
   { name: 'all-work-search', path: '/work', only: 'desktop', act: (p) => p.getByLabel('Search your work').fill('ticket') },
   { name: 'all-work-task', path: '/work', act: (p) => p.getByRole('button', { name: 'Onboard TrafficKnights brands onto the platform' }).filter({ visible: true }).first().click() },
   { name: 'all-work-filters', path: '/work', only: 'phone', act: (p) => p.getByRole('button', { name: 'Filters' }).click() },
+  { name: 'all-work-team', path: '/work?who=all&filter=overdue' },
+  { name: 'all-work-person', path: '/work?who=p-tom', only: 'desktop' },
+  { name: 'all-work-team-task', path: '/work?who=all&task=tm-5' },
   // The morning cleanup: the line in the morning message, the run-through with some picks made, and after saving.
   { name: 'cleanup', path: '/today', act: async (p) => {
     await p.getByRole('button', { name: /^Cleanup:/ }).click()

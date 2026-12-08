@@ -45,6 +45,7 @@
   "clear": "Clear filters",
   "col": {
     "title": "Task",
+    "owner": "Owner",
     "status": "Status",
     "on": "Who's on it",
     "planned": "Planned for",
@@ -58,7 +59,8 @@
     "review": "Your review",
     "waiting": "Waiting",
     "done": "Done",
-    "dropped": "Dropped"
+    "dropped": "Dropped",
+    "reviewOf": "Their review"
   },
   "on": {
     "you": "You",
@@ -66,13 +68,15 @@
     "notAccepted": "Not accepted yet",
     "working": "Working · {ago}",
     "idle": "Idle since {time}",
-    "finished": "Finished · needs your review"
+    "finished": "Finished · needs your review",
+    "finishedOf": "Finished · needs their review"
   },
   "planned": {
     "none": "Not placed",
     "agent": "Not on your plan",
     "waiting": "Off the plan while waiting",
-    "waitingUntil": "Back {date}"
+    "waitingUntil": "Back {date}",
+    "agentOf": "Not on their plan"
   },
   "due": {
     "none": "No due date"
@@ -106,5 +110,20 @@
   "count": "Showing {shown} of {total}",
   "window": "Open a task to change it: the same card as on the day.",
   "noMatch": "Nothing matches these filters.",
-  "empty": "No work yet. It arrives from your connections, or add it from the day."
+  "empty": "No work yet. It arrives from your connections, or add it from the day.",
+  "whose": "Whose",
+  "whoseLabel": "Whose work",
+  "who": {
+    "me": "You",
+    "all": "My teams",
+    "teams": "A team",
+    "people": "A person"
+  },
+  "titleTeams": "Your teams’ work",
+  "titleOf": "{name}’s work",
+  "ledeTeams": "Everyone you manage, not you: your own work is under You.",
+  "ledeOf": "What you see as their manager. Order and changes stay in their plan.",
+  "searchTeam": "Search titles, ticket numbers, owners",
+  "failedTeam": "Couldn't load this work.",
+  "windowTeam": "Open a task to read it: the same card as on their Person page."
 }

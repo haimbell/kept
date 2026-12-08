@@ -82,9 +82,9 @@ function inDue(b: DueBucket, f: DueFilter): boolean {
   return b === f
 }
 
-/** The words a search matches: the title and every source's label (ticket numbers, the person who gave it). */
+/** The words a search matches: the title, every source's label (ticket numbers, the person who gave it) and whose it is. */
 function haystack(r: TaskRow): string {
-  return [r.title, ...r.sources.map((s) => s.label ?? ''), r.activity.name ?? ''].join(' ').toLocaleLowerCase()
+  return [r.title, r.owner.name, ...r.sources.map((s) => s.label ?? ''), r.activity.name ?? ''].join(' ').toLocaleLowerCase()
 }
 
 export function matches(r: TaskRow, f: Filters, now: Date, timeZone: string): boolean {
@@ -97,7 +97,7 @@ export function matches(r: TaskRow, f: Filters, now: Date, timeZone: string): bo
     && words.every((w) => text.includes(w))
 }
 
-export type SortKey = 'title' | 'status' | 'on' | 'planned' | 'due' | 'source' | 'activity'
+export type SortKey = 'title' | 'owner' | 'status' | 'on' | 'planned' | 'due' | 'source' | 'activity'
 export interface Sort { key: SortKey; dir: 1 | -1 }
 export const defaultSort: Sort = { key: 'due', dir: 1 }
 
@@ -107,6 +107,7 @@ const statusOrder: RowStatus[] = ['running', 'review', 'open', 'waiting', 'done'
 function sortValue(r: TaskRow, key: SortKey): string | number | null {
   switch (key) {
     case 'title': return r.title.toLocaleLowerCase()
+    case 'owner': return r.owner.name.toLocaleLowerCase()
     case 'status': return statusOrder.indexOf(rowStatus(r))
     case 'on': return r.agent ? 0 : 1
     case 'planned': return r.plannedAt ? Date.parse(r.plannedAt) : null

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { TaskRow } from '../api/tasks'
-import { defaultSort, dueBucket, matches, nextSort, presetCounts, presetOf, presets, rowStatus, shownRows, sourceKind, type Filters } from './taskTable'
+import { defaultSort, dueBucket, matches, nextSort, presetCounts, presetOf, presets, rowStatus, shownRows, sortRows, sourceKind, type Filters } from './taskTable'
 
 const now = new Date('2026-12-08T10:00:00Z')
 const zone = 'Europe/Malta'
 
 function row(over: Partial<TaskRow> & { title: string }): TaskRow {
   return {
-    id: over.title, status: 'open', timeClass: 'flexible', horizon: 'thisWeek', deadlineAt: null, targetAt: null, waitingUntil: null,
+    id: over.title, owner: { id: 'me', name: 'Dana Levi' }, status: 'open', timeClass: 'flexible', horizon: 'thisWeek', deadlineAt: null, targetAt: null, waitingUntil: null,
     awaitingReply: false, sources: [], plannedAt: null, agent: null,
     activity: { at: '2026-12-08T08:00:00Z', kind: 'created', by: 'you', name: null }, createdAt: '2026-12-01T08:00:00Z', completedAt: null,
     ...over,
@@ -98,6 +98,12 @@ describe('sorting', () => {
   it('flips the direction when the same column is clicked again', () => {
     expect(nextSort(defaultSort, 'due')).toEqual({ key: 'due', dir: -1 })
     expect(nextSort(defaultSort, 'title')).toEqual({ key: 'title', dir: 1 })
+  })
+
+  it('sorts and searches by owner on a team’s work', () => {
+    const team = [row({ title: 'x', owner: { id: 'p-tom', name: 'Tom Bar' } }), row({ title: 'y', owner: { id: 'p-maya', name: 'Maya Cohen' } })]
+    expect(sortRows(team, { key: 'owner', dir: 1 }).map((r) => r.title)).toEqual(['y', 'x'])
+    expect(team.filter((r) => matches(r, f({ q: 'tom' }), now, zone)).map((r) => r.title)).toEqual(['x'])
   })
 
   it('files work with no source under Kept', () => {

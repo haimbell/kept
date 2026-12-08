@@ -90,20 +90,24 @@ export interface TaskRowActivity {
   name: string | null
 }
 
-/** A row of the tasks table (GET /api/tasks/table): the task, where it came from, when it's next on the plan, its agent and last activity. */
+/**
+ * A row of the tasks table (GET /api/tasks/table): the task, whose it is, where it came from, when it's next on their plan,
+ * its agent and last activity.
+ */
 export interface TaskRow {
   id: string
   title: string
+  owner: { id: string; name: string }
   status: TaskStatus
   timeClass: TimeClass
   horizon: Horizon
   deadlineAt: string | null
   targetAt: string | null
   waitingUntil: string | null
-  /** Someone gave it to you and you haven't accepted it yet. */
+  /** Someone gave it to its owner and they haven't accepted it yet. */
   awaitingReply: boolean
   sources: Source[]
-  /** The start of its next block on your plan; null when it has none. */
+  /** The start of its next block on its owner's plan; null when it has none. */
   plannedAt: string | null
   agent: TaskRowAgent | null
   activity: TaskRowActivity
@@ -118,6 +122,9 @@ export const tasksApi = {
   update: (id: string, body: TaskFields) => request<Task>('PUT', `/api/tasks/${id}`, body),
   setStatus: (id: string, status: TaskStatus, reason?: string) => request<Task>('POST', `/api/tasks/${id}/status`, { status, reason }),
   claim: (id: string) => request<Task>('POST', `/api/tasks/${id}/claim`),
-  /** All your own tasks for the All work view: open and waiting ones, and those closed in the last 30 days. */
-  table: () => request<TaskRow[]>('GET', '/api/tasks/table'),
+  /**
+   * The tasks on All work: open and waiting ones, and those closed in the last 30 days. Yours ("me"), or for a manager
+   * everyone they manage ("all"), one of their teams or one of their people (an id).
+   */
+  table: (who = 'me') => request<TaskRow[]>('GET', `/api/tasks/table${query({ who: who === 'me' ? undefined : who })}`),
 }

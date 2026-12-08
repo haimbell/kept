@@ -15,15 +15,20 @@ public sealed class TaskSources
     private Dictionary<Guid, TriggerEvent> _triggers = [];
     private Dictionary<Guid, string> _people = [];
     private Dictionary<Guid, string> _accounts = [];
+    private Guid? _ownerId;
 
-    /// <summary>Loads what <paramref name="tasks"/> link to. A task the owner made themselves gets no person chip.</summary>
-    public static async Task<TaskSources> LoadAsync(KeptDbContext db, IReadOnlyCollection<WorkItem> tasks, Guid ownerId, Guid orgId, CancellationToken ct)
+    /// <summary>
+    /// Loads what <paramref name="tasks"/> link to. A task the owner made themselves gets no person chip; the owner is
+    /// <paramref name="ownerId"/> for one person's tasks, or each task's own (null) for several people's.
+    /// </summary>
+    public static async Task<TaskSources> LoadAsync(KeptDbContext db, IReadOnlyCollection<WorkItem> tasks, Guid? ownerId, Guid orgId, CancellationToken ct)
     {
         var externalIds = tasks.Where(t => t.ExternalItemId is not null).Select(t => t.ExternalItemId!.Value).Distinct().ToList();
         var triggerIds = tasks.Where(t => t.TriggerEventId is not null).Select(t => t.TriggerEventId!.Value).Distinct().ToList();
-        var peopleIds = tasks.Select(t => t.CreatedById).Where(id => id != ownerId).Distinct().ToList();
+        var peopleIds = tasks.Where(t => t.CreatedById != (ownerId ?? t.OwnerId)).Select(t => t.CreatedById).Distinct().ToList();
         return new TaskSources
         {
+            _ownerId = ownerId,
             _external = await db.ExternalItems.AsNoTracking().Where(x => externalIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct),
             _triggers = await db.TriggerEvents.AsNoTracking().Where(x => triggerIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct),
             _people = await db.Users.AsNoTracking().Where(u => peopleIds.Contains(u.Id) && u.OrgId == orgId).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct),
@@ -54,7 +59,7 @@ public sealed class TaskSources
             sources.Add(new SourceDto("link", Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : null, url));
         }
 
-        if (_people.TryGetValue(t.CreatedById, out var name))
+        if (t.CreatedById != (_ownerId ?? t.OwnerId) && _people.TryGetValue(t.CreatedById, out var name))
         {
             sources.Add(new SourceDto("person", name, null));
         }
