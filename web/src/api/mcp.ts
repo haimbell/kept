@@ -28,6 +28,12 @@ export interface ConnectedClient {
   lastUsedAt: string | null
 }
 
+/** Connect Claude Code: a command holding a one-time setup code (single use, until expiresAt). */
+export interface AgentSetup {
+  command: string
+  expiresAt: string
+}
+
 export const mcpApi = {
   info: () => request<McpInfo>('GET', '/api/mcp/info'),
   tokens: () => request<AccessToken[]>('GET', '/api/mcp/tokens'),
@@ -37,4 +43,5 @@ export const mcpApi = {
   revokeToken: (id: string) => request<void>('DELETE', `/api/mcp/tokens/${id}`),
   clients: () => request<ConnectedClient[]>('GET', '/api/mcp/clients'),
   revokeClient: (id: string) => request<void>('DELETE', `/api/mcp/clients/${id}`),
+  agentSetup: () => request<AgentSetup>('POST', '/api/mcp/agent-setup'),
 }

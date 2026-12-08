@@ -48,6 +48,9 @@ const pages = [
   { name: 'person-group-open', path: `/team/${brendon}`, act: async (p) => { await p.locator('.pp .blk', { hasText: '14 tasks' }).first().click(); await p.locator('.tgl-item').nth(1).click() } },
   { name: 'person-search', path: `/team/${brendon}`, act: async (p) => { await p.getByPlaceholder('Task title').fill('follow'); await p.getByPlaceholder('Task title').press('Enter') } },
   { name: 'notifications', path: '/settings/notifications' },
+  { name: 'chatbot', path: '/settings/chatbot' },
+  // Connect Claude Code: the one-paste command for agent reporting.
+  { name: 'chatbot-agent', path: '/settings/chatbot', act: (p) => p.locator('[data-agent-setup]').click() },
   // Notifications off: the page Kept shows instead of the app, with the desktop app offered on a computer.
   { name: 'push-gate', path: '/today?mockGate=off' },
   { name: 'push-gate-install', path: '/today?mockGate=off', only: 'desktop', act: (p) => p.getByText('How to install').click() },

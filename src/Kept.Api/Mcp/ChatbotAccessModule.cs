@@ -66,7 +66,7 @@ public sealed class ChatbotAccessModule : IEndpointModule
                 errors["expiresInDays"] = ["From 1 day to a year, or none."];
             }
 
-            if (await db.PersonalAccessTokens.CountAsync(t => t.UserId == me.Id && t.RevokedAt == null) >= 20)
+            if (await db.PersonalAccessTokens.CountAsync(t => t.UserId == me.Id && t.RevokedAt == null) >= MaxTokens)
             {
                 errors["name"] = ["You have 20 tokens; revoke one first."];
             }
@@ -76,17 +76,7 @@ public sealed class ChatbotAccessModule : IEndpointModule
                 return Results.ValidationProblem(errors);
             }
 
-            var token = McpTokens.Random(McpTokens.PatPrefix);
-            var row = new PersonalAccessToken
-            {
-                OrgId = me.OrgId,
-                UserId = me.Id,
-                Name = request.Name.Trim(),
-                TokenHash = McpTokens.Hash(token),
-                Prefix = token[..(McpTokens.PatPrefix.Length + 4)],
-                Scopes = [.. scopes],
-                ExpiresAt = request.ExpiresInDays is { } days ? clock.GetUtcNow().AddDays(days) : null,
-            };
+            var (row, token) = NewToken(me.OrgId, me.Id, request.Name.Trim(), scopes, request.ExpiresInDays is { } days ? clock.GetUtcNow().AddDays(days) : null);
             db.PersonalAccessTokens.Add(row);
             await db.SaveChangesAsync();
             return Results.Created($"/api/mcp/tokens/{row.Id}", new CreatedTokenDto(Dto(row), token));
@@ -117,6 +107,25 @@ public sealed class ChatbotAccessModule : IEndpointModule
                 ? Results.NotFound()
                 : Results.NoContent();
         });
+    }
+
+    /// <summary>A person may hold this many live tokens.</summary>
+    public const int MaxTokens = 20;
+
+    /// <summary>A new personal access token; the caller adds the row. The token itself is returned only here.</summary>
+    public static (PersonalAccessToken Row, string Token) NewToken(Guid orgId, Guid userId, string name, IEnumerable<string> scopes, DateTimeOffset? expiresAt)
+    {
+        var token = McpTokens.Random(McpTokens.PatPrefix);
+        return (new PersonalAccessToken
+        {
+            OrgId = orgId,
+            UserId = userId,
+            Name = name,
+            TokenHash = McpTokens.Hash(token),
+            Prefix = token[..(McpTokens.PatPrefix.Length + 4)],
+            Scopes = [.. scopes],
+            ExpiresAt = expiresAt,
+        }, token);
     }
 
     private static string[] Allowed(Actor me) =>
