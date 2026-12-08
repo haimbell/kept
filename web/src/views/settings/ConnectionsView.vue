@@ -25,6 +25,7 @@ import { providerIcon, useProviders } from '../../composables/useProviders'
 import { actionFailure, twentyTasksLine, ago, sourceRows, stateChip, type SourceRow } from '../../lib/connections'
 import { accountName, countKey, groupOrder, orgInstances, sourceTile, tileChip, tileState, twentyKeysUrl, userInstances, type Instance, type Tile, callbackOutcome, scopeGroups } from '../../lib/gallery'
 import { currentUser } from '../../session'
+import { useLive } from '../../lib/live'
 
 /**
  * Connections (design: Connections) as an app gallery: one brand-coloured tile per app or source, with its state and
@@ -55,6 +56,7 @@ const selected = ref<string | null>(null)
 const admin = computed(() => isAdmin(currentUser.value))
 const manager = computed(() => isManager(currentUser.value))
 
+useLive(['sources', 'incoming'], () => loaded.value && load())
 async function load() {
   now.value = new Date()
   const [s, c, cl, info, a, slack] = await Promise.all([

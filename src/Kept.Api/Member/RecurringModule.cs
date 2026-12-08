@@ -1,3 +1,4 @@
+using Kept.Api.Live;
 using System.Security.Claims;
 using Kept.Api.Platform;
 using Kept.Core.Planning;
@@ -48,10 +49,11 @@ public sealed class RecurringModule : IEndpointModule
             return Results.Ok(Dto(row));
         });
 
-        group.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
+        group.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, ILiveNotifier live, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
             var stopped = await db.RecurringWork.Where(r => r.Id == id && r.OwnerId == me.Id && r.Active).ExecuteUpdateAsync(s => s.SetProperty(r => r.Active, false), ct);
+            if (stopped > 0) live.Changed(me.OrgId, LiveTopics.Plan, me.Id);
             return stopped == 0 ? Results.NotFound() : Results.NoContent();
         });
     }

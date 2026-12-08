@@ -1,0 +1,6 @@
+{
+  "label": "Live",
+  "live": "Live: changes show up by themselves",
+  "connecting": "Reconnecting…",
+  "offline": "Not live right now: changes show when you reload"
+}

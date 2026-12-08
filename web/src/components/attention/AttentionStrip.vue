@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { liveMotion } from '../../lib/live'
 import { shownTitle } from '../../lib/privateTitle'
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -56,15 +57,19 @@ function what(e: AttentionEntry) {
 </script>
 
 <template>
+  <Transition name="live" :css="liveMotion">
   <section v-if="attention.count.value > 0" class="needs" :aria-label="t('today.needs.label')">
     <h2 class="needs-t"><span class="n">{{ attention.count.value }}</span> {{ t('today.needs.line', attention.count.value) }}</h2>
     <div class="needs-acts">
+      <TransitionGroup name="live" :css="liveMotion">
       <button v-for="e in shown" :key="e.key" type="button" class="need" :data-key="e.key" @click="show(e.key)">
         <span class="verb">{{ t(`today.needs.verb.${e.kind}`) }}</span> · {{ what(e) }}
       </button>
+      </TransitionGroup>
       <button v-if="more > 0" type="button" class="need" @click="show('all')"><span class="verb">{{ t('today.needs.more', { n: more }) }}</span></button>
     </div>
   </section>
+  </Transition>
 
   <SideDrawer :open="!!open" :title="t('attention.title')" :subtitle="t('attention.count', { n: attention.count.value }, attention.count.value)" icon="attention" provider="" @close="close">
     <AttentionForms :a="attention" :only="only" />

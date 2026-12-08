@@ -24,6 +24,7 @@ import RoutineList from '../components/routines/RoutineList.vue'
 import { routinesApi, type Routine } from '../api/routines'
 import { weekNumber, percent, statusChip, workingSummary } from '../lib/load'
 import { formatTime } from '../lib/time'
+import { useLive } from '../lib/live'
 
 /**
  * Person (design: Person): one member's week as their manager sees it, on the shared day calendar. Their tasks show by
@@ -58,6 +59,7 @@ async function load() {
   }
 }
 watch(() => [props.userId, start.value], load, { immediate: true })
+useLive(['plan', 'team', 'agents'], () => reloadAll(), { person: () => props.userId })
 
 // Their reminder level: how persistently Kept reminds them about work waiting for their reply. Hidden when it isn't yours to set.
 const levels = ref<ReminderLevel[]>([])

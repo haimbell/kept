@@ -9,6 +9,7 @@ import { counts, daysFrom, feedFilters, groupRows, inFilter, personOf, rowsOf, t
 import { ago } from '../../lib/connections'
 import { formatDay } from '../../lib/time'
 import { currentUser } from '../../session'
+import { useLive } from '../../lib/live'
 
 /**
  * An org connection's feed (Admin → Connector apps → a source → What came in): everything it brought in over a
@@ -29,8 +30,9 @@ const loading = ref(false)
 const filter = ref<FeedFilter>('all')
 const person = ref<string | null>(null)
 
-async function load() {
-  loading.value = true
+/** Quiet: a live reload keeps the feed on screen (no loading state). */
+async function load(quiet = false) {
+  loading.value = !quiet
   error.value = false
   try {
     feed.value = await connectionFeedApi.get(String(route.params.id), days.value)
@@ -40,7 +42,8 @@ async function load() {
     loading.value = false
   }
 }
-watch([() => route.params.id, days], load, { immediate: true })
+watch([() => route.params.id, days], () => load(), { immediate: true })
+useLive(['sources', 'incoming'], () => load(true))
 
 const zone = computed(() => currentUser.value?.timeZone ?? 'UTC')
 const name = computed(() => (feed.value ? providers.name(feed.value.provider) : ''))

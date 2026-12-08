@@ -1,3 +1,4 @@
+using Kept.Api.Live;
 using System.Security.Claims;
 using Kept.Api.Platform;
 using Kept.Core.Organisations;
@@ -85,7 +86,7 @@ public sealed class TeamsModule : IEndpointModule
             return Results.Ok((await LoadAsync(db.Teams.Where(t => t.Id == id), db, ct)).Single());
         });
 
-        teams.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
+        teams.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, ILiveNotifier live, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
             if (!me.IsAdmin)
@@ -94,6 +95,7 @@ public sealed class TeamsModule : IEndpointModule
             }
 
             var deleted = await db.Teams.Where(t => t.Id == id).ExecuteDeleteAsync(ct);
+            if (deleted > 0) live.Changed(me.OrgId, LiveTopics.Team);
             return deleted == 0 ? Results.NotFound() : Results.NoContent();
         });
 

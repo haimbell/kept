@@ -1,3 +1,4 @@
+using Kept.Api.Live;
 using System.Security.Claims;
 using Kept.Api.Platform;
 using Kept.Core.Alerts;
@@ -26,11 +27,12 @@ public sealed class AlertsModule : IEndpointModule
             return Results.Ok(list);
         }).RequireAuthorization();
 
-        app.MapPost("/api/alerts/{id:guid}/read", async (Guid id, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>
+        app.MapPost("/api/alerts/{id:guid}/read", async (Guid id, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, ILiveNotifier live, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(p, users, db);
             var now = clock.GetUtcNow();
             var n = await db.Alerts.Where(a => a.Id == id && a.UserId == me.Id && a.ReadAt == null).ExecuteUpdateAsync(s => s.SetProperty(a => a.ReadAt, now), ct);
+            if (n > 0) live.Changed(me.OrgId, LiveTopics.Attention, me.Id);
             return n == 0 && !await db.Alerts.AnyAsync(a => a.Id == id && a.UserId == me.Id, ct) ? Results.NotFound() : Results.NoContent();
         }).RequireAuthorization();
     }

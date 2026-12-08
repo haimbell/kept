@@ -5,6 +5,7 @@ import { ApiError } from '../../api/http'
 import { teamApi, type Access, type Invite, type Person, type Team } from '../../api/team'
 import { ago } from '../../lib/connections'
 import { currentUser } from '../../session'
+import { useLive } from '../../lib/live'
 
 /**
  * People and teams (Admin; the designs' Users tab). Invite someone: Kept emails them a single-use link to choose a
@@ -28,6 +29,7 @@ async function load() {
   }
 }
 onMounted(load)
+useLive(['team'], load)
 
 async function run(action: () => Promise<unknown>, done = t('people.saved')) {
   try {

@@ -7,6 +7,7 @@ import { memberApi } from '../../api/member'
 import { planApi, type DayView, type WeekView } from '../../api/plan'
 import DayCalendar from '../DayCalendar.vue'
 import DateHeading from '../DateHeading.vue'
+import LiveDot from '../LiveDot.vue'
 import { blockGroupLabel, groupBlocks } from '../../lib/managerCalendar'
 import AllDayEvents from './AllDayEvents.vue'
 import PlanToast from './PlanToast.vue'
@@ -22,6 +23,7 @@ import { weekNumber } from '../../lib/load'
 import { addDays, formatMinutes, formatTime, todayIn } from '../../lib/time'
 import { currentUser } from '../../session'
 import { selectionQuery } from '../../composables/useDaySelection'
+import { useLive } from '../../lib/live'
 
 /**
  * Today's week mode (design: Week; D · Today only), at /today?view=week&start=: the working days side by side on the
@@ -61,6 +63,7 @@ async function load() {
   }
 }
 watch(start, load, { immediate: true })
+useLive(['plan'], load, { person: () => currentUser.value?.id })
 
 async function reload() {
   await load()
@@ -176,6 +179,7 @@ const budgets = computed(() => {
 <template>
   <div class="top">
     <DateHeading class="h1" :text="heading" :value="week?.start ?? start" @pick="(d) => router.replace({ query: { ...route.query, view: 'week', start: d } })" />
+    <LiveDot />
     <div class="chips">
       <RouterLink class="btn sm" :to="{ query: { view: 'week', start: addDays(week?.start ?? start, -7) } }" :aria-label="t('week.previous')">{{ rtl ? '›' : '‹' }}</RouterLink>
       <RouterLink class="btn sm" :to="{ query: { view: 'week', start: addDays(week?.start ?? start, 7) } }" :aria-label="t('week.next')">{{ rtl ? '‹' : '›' }}</RouterLink>

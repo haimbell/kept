@@ -386,3 +386,42 @@ button.blk { cursor: pointer; }
 .field textarea { border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding: 8px 12px; font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); box-sizing: border-box; }
 .chk { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; }
 .chk input { margin-block-start: 3px; inline-size: 16px; block-size: 16px; flex: none; }
+
+/* ---- Live updates (lib/live.ts): only while a change from the server lands, never on the person's own actions ----
+   New things slide in and glow in the accent for a moment; gone things fade (and close their gap in a list); calendar
+   blocks glide to their new time and size; something changed in place pulses once. Reduced motion: a plain fade. */
+.live-enter-from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+.live-enter-active { transition: opacity 0.35s ease, transform 0.35s ease; animation: live-glow 1.8s ease-out; }
+.live-leave-active { transition: opacity 0.35s ease, transform 0.35s ease; }
+.live-leave-to { opacity: 0; transform: scale(0.96); }
+.live-leave-active:not(.blk) { overflow: hidden; animation: live-collapse 0.45s ease forwards; }
+.live-on .blk { transition: inset-block-start 0.5s ease, block-size 0.5s ease, inset-inline-start 0.5s ease, inline-size 0.5s ease; }
+.live-changed { animation: live-pulse 1.4s ease-out; }
+/* In a list (Incoming, the agenda), a ring would hug the text: the row's background lights up and fades instead. */
+.live-enter-active:not(.blk), .live-changed:not(.blk) { animation: live-tint 1.8s ease-out; border-radius: var(--radius-sm); }
+.agenda .live-enter-active, .agenda .live-changed { animation: none; }
+.agenda .live-enter-active > .ev, .agenda .live-changed > .ev { animation: live-tint 1.8s ease-out; }
+/* Free time and shoulders follow the plan around; they don't announce themselves. */
+.live-enter-active.free, .live-enter-active.shoulder, .live-changed.free, .live-changed.shoulder { animation: none; }
+@keyframes live-glow {
+  0%, 35% { box-shadow: 0 0 0 3px var(--accent-mid), 0 0 18px var(--accent-line); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@keyframes live-pulse {
+  0% { box-shadow: 0 0 0 0 var(--accent-mid); }
+  35% { box-shadow: 0 0 0 4px var(--accent-line); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@keyframes live-tint {
+  0%, 35% { background-color: var(--accent-soft); box-shadow: 0 0 0 6px var(--accent-soft); }
+  100% { box-shadow: 0 0 0 6px transparent; }
+}
+@keyframes live-collapse {
+  from { max-block-size: 240px; }
+  to { max-block-size: 0; margin-block: 0; padding-block: 0; border-block-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-enter-from, .live-leave-to { transform: none; }
+  .live-enter-active, .live-changed, .live-leave-active:not(.blk), .agenda .live-enter-active > .ev, .agenda .live-changed > .ev { animation: none; }
+  .live-on .blk { transition: none; }
+}

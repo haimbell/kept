@@ -1,3 +1,4 @@
+using Kept.Api.Live;
 using System.Security.Claims;
 using Kept.Api.Platform;
 using Kept.Core.People;
@@ -228,10 +229,11 @@ public sealed class ConstantsModule : IEndpointModule
             return Results.Ok(Dto(constant, me.Today(clock)));
         });
 
-        group.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
+        group.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, ILiveNotifier live, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
             var deleted = await db.Constants.Where(c => c.Id == id && c.OwnerId == me.Id).ExecuteDeleteAsync(ct);
+            if (deleted > 0) live.Changed(me.OrgId, LiveTopics.Plan, me.Id);
             return deleted == 0 ? Results.NotFound() : Results.NoContent();
         });
     }

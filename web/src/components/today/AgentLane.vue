@@ -5,6 +5,7 @@ import type { AgentBar } from '../../lib/agentDay'
 import { columns, MIN_BLOCK_PX } from '../../lib/calendarLayout'
 import { minutesFrom } from '../../lib/time'
 import Icon from '../Icon.vue'
+import { liveMotion, useLiveChanges } from '../../lib/live'
 import { barRange, barState, carriedFrom, prLabel, threadLabel } from './agentText'
 
 /**
@@ -30,6 +31,8 @@ const positioned = computed(() => {
   columns(drawn.map((p) => ({ top: p.top, bottom: p.top + p.height }))).forEach((c, i) => Object.assign(drawn[i]!, c))
   return drawn
 })
+// A run that started, finished or went idle pulses once (not its heartbeat: the bar just grows).
+const liveChanged = useLiveChanges(() => props.bars, (b) => b.run.id, (b) => `${b.run.state}|${b.run.finishedAt}|${b.run.pullRequestUrl}`)
 const nowTop = computed(() => {
   if (!props.now) return null
   const v = y(props.now)
@@ -38,15 +41,16 @@ const nowTop = computed(() => {
 </script>
 
 <template>
-  <div class="cal compact agent-lane" :style="{ blockSize: `${height}px` }" role="list" :aria-label="t('today.agents.label')">
+  <div class="cal compact agent-lane" :class="{ 'live-on': liveMotion }" :style="{ blockSize: `${height}px` }" role="list" :aria-label="t('today.agents.label')">
     <div v-for="h in gridHours" :key="h" class="gl" :style="{ insetBlockStart: `${(h - range[0]) * hourHeight}px` }"></div>
+    <TransitionGroup name="live" :css="liveMotion">
     <button
       v-for="p in positioned"
       :key="p.bar.run.id"
       type="button"
       role="listitem"
       class="blk agent"
-      :class="[barState(p.bar, now, timeZone, locale, t).cls, { col: p.cols > 1, short: p.height < 64, selected: p.bar.run.taskId === selectedTaskId, live: p.bar.live }]"
+      :class="[barState(p.bar, now, timeZone, locale, t).cls, { col: p.cols > 1, short: p.height < 64, selected: p.bar.run.taskId === selectedTaskId, live: p.bar.live, 'live-changed': liveChanged.has(p.bar.run.id) }]"
       :style="{ insetBlockStart: `${p.top}px`, blockSize: `${p.height}px`, ...(p.cols > 1 ? { '--c': p.col, '--n': p.cols } : {}) }"
       :title="`${barRange(p.bar, timeZone, locale, t)} · ${threadLabel(p.bar.run)}`"
       @click="emit('open', p.bar.run.taskId)"
@@ -60,6 +64,7 @@ const nowTop = computed(() => {
         <span v-if="carriedFrom(p.bar, timeZone, locale, t)" class="chip">{{ carriedFrom(p.bar, timeZone, locale, t) }}</span>
       </span>
     </button>
+    </TransitionGroup>
     <div v-if="nowTop !== null" class="now" :style="{ insetBlockStart: `${nowTop}px` }"></div>
   </div>
 </template>

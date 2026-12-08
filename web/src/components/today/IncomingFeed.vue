@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { liveMotion, useLiveChanges } from '../../lib/live'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { IncomingItem } from '../../api/incoming'
@@ -28,6 +29,8 @@ const line = (item: IncomingItem) => {
   const l = outcomeLine(item, props.timeZone, locale.value, props.now)
   return t(l.key, l.values)
 }
+/** What the item says happened changed (planned, done in the source, assigned): a pulse on a live reload. */
+const liveChanged = useLiveChanges(() => props.items, (i) => i.id, (i) => `${i.outcome}|${i.work?.status}|${i.suggestDone}|${i.feedback}`)
 const canOpen = (item: IncomingItem) => !!item.work && item.work.status === 'open' && !item.assignedElsewhere
 </script>
 
@@ -35,7 +38,8 @@ const canOpen = (item: IncomingItem) => !!item.work && item.work.status === 'ope
   <section class="card feed" :aria-label="t('incoming.title')">
     <p class="ch feed-h"><span>{{ t('incoming.title') }}</span><span v-if="items.length" class="count">{{ t('incoming.today', { n: items.length }) }}</span><slot name="status" /></p>
     <p v-if="!items.length" class="s empty-line">{{ t('incoming.empty') }}</p>
-    <article v-for="item in shown" :key="item.id" class="in" :data-outcome="item.outcome">
+    <TransitionGroup name="live" :css="liveMotion">
+    <article v-for="item in shown" :key="item.id" class="in" :class="{ 'live-changed': liveChanged.has(item.id) }" :data-outcome="item.outcome">
       <div class="chips in-meta">
         <ProviderChip :chip="{ provider: item.provider, title: item.title, url: item.url }" />
         <span class="s">{{ formatTime(item.receivedAt, timeZone, locale) }}</span>
@@ -58,6 +62,7 @@ const canOpen = (item: IncomingItem) => !!item.work && item.work.status === 'ope
       <p v-if="effects[item.id]" class="s effect" role="status">{{ t(`incoming.effects.${effects[item.id]}`) }}</p>
       <p v-else-if="item.feedback !== 'none'" class="s effect">{{ t(`incoming.youSaid.${item.feedback}`) }}</p>
     </article>
+    </TransitionGroup>
     <button v-if="items.length > limit" class="link more" type="button" @click="all = !all">{{ all ? t('incoming.showFewer') : t('incoming.showAll', { n: items.length }) }}</button>
   </section>
 </template>

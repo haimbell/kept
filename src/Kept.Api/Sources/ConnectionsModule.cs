@@ -1,3 +1,4 @@
+using Kept.Api.Live;
 using System.Security.Claims;
 using Kept.Api.Platform;
 using Kept.Api.Sources.Google;
@@ -158,7 +159,7 @@ public sealed class ConnectionsModule : IEndpointModule
         });
 
         // The owner names their account and marks it Private; the account's other connection (Gmail and Calendar) follows.
-        group.MapPatch("/{id:guid}", async (Guid id, ConnectionUpdate input, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, CancellationToken ct) =>
+        group.MapPatch("/{id:guid}", async (Guid id, ConnectionUpdate input, ClaimsPrincipal p, UserManager<KeptUser> users, KeptDbContext db, ILiveNotifier live, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(p, users, db);
             var connection = await db.Connections.SingleOrDefaultAsync(c => c.Id == id, ct);
@@ -189,7 +190,7 @@ public sealed class ConnectionsModule : IEndpointModule
             if (input.Private is { } isPrivate)
             {
                 // Work already created from the account follows the switch.
-                await ConnectionPrivacy.ApplyAsync(db, [.. account.Select(c => c.Id)], isPrivate, ct);
+                if (await ConnectionPrivacy.ApplyAsync(db, [.. account.Select(c => c.Id)], isPrivate, ct) > 0) live.Changed(connection.OrgId, LiveTopics.Plan);
             }
 
             return Results.Ok(new ConnectionDto(connection.Id, connection.Provider, connection.Scope, connection.DisplayName, connection.Status, connection.ConnectedAt,
