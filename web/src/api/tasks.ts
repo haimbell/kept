@@ -1,6 +1,6 @@
 import { query, request } from './http'
 
-export type TaskStatus = 'open' | 'done' | 'dropped'
+export type TaskStatus = 'open' | 'done' | 'dropped' | 'waiting'
 export type Horizon = 'today' | 'thisWeek' | 'whenThereIsRoom'
 export type TimeClass = 'flexible' | 'deadlineBound'
 

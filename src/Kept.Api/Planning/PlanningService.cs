@@ -66,11 +66,31 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
         // Serialise planning per person so two requests never write competing plans.
         var lockKey = BitConverter.ToInt64(userId.ToByteArray(), 0);
         await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({lockKey})", ct);
+        await ReopenWaitingAsync(userId, ct);
 
         var inputs = await LoadAsync(userId, date, mode, ct);
         var plan = await SaveAsync(inputs, scheduler.Plan(inputs.Request), ct);
         await tx.CommitAsync(ct);
         return new PlanOutcome(inputs, plan);
+    }
+
+    /// <summary>Waiting tasks whose check-back time has come are open again, and planned with the rest.</summary>
+    private async Task ReopenWaitingAsync(Guid userId, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var due = await db.WorkItems.Where(i => i.OwnerId == userId && i.Status == WorkStatus.Waiting && i.WaitingUntil != null && i.WaitingUntil <= now).ToListAsync(ct);
+        foreach (var item in due)
+        {
+            item.Status = WorkStatus.Open;
+            item.WaitingUntil = null;
+            item.UpdatedAt = now;
+            db.PlanEvents.Add(new PlanEvent { OrgId = item.OrgId, WorkItemId = item.Id, UserId = userId, Kind = PlanEventKind.Reopened, Reason = "Time to check back", At = now });
+        }
+
+        if (due.Count > 0)
+        {
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     /// <summary>The day the person's weeks start on (<see cref="WeekStarts"/>).</summary>

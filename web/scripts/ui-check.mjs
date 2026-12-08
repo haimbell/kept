@@ -33,6 +33,28 @@ const pages = [
   { name: 'today-agent-working', path: '/today', only: 'desktop', act: (p) => p.locator('.agent-lane .blk.working').click() },
   { name: 'today-agents-empty', path: '/today?date=2026-12-03', only: 'desktop' },
   { name: 'today-agents-monday', path: '/today?date=2026-11-30', only: 'desktop' },
+  // The morning cleanup: the line in the morning message, the run-through with some picks made, and after saving.
+  { name: 'cleanup', path: '/today', act: async (p) => {
+    await p.getByRole('button', { name: /^Cleanup:/ }).click()
+    const row = (title) => p.locator('.row', { hasText: title })
+    await row('Q4 deal sheet').getByRole('button', { name: 'Done' }).click()
+    await row('Reach out to Cipher Ads').getByRole('button', { name: 'Still on it' }).click()
+    await row('SMS rates').getByRole('button', { name: 'Waiting on someone' }).click()
+    await row('payout check').getByRole('button', { name: 'Not relevant' }).click()
+    await p.getByRole('button', { name: /^Closed for you/ }).click()
+    await p.locator('.list').evaluate((l) => l.scrollTo(0, 0))
+  } },
+  { name: 'cleanup-task', path: '/today', act: async (p) => {
+    await p.getByRole('button', { name: /^Cleanup:/ }).click()
+    await p.locator('.row', { hasText: 'Q4 deal sheet' }).getByRole('button', { name: 'Done' }).click()
+    await p.getByRole('button', { name: 'Send the Q4 deal sheet to Netrefer' }).click()
+  } },
+  { name: 'cleanup-saved', path: '/today', act: async (p) => {
+    await p.getByRole('button', { name: /^Cleanup:/ }).click()
+    await p.locator('.row', { hasText: 'Q4 deal sheet' }).getByRole('button', { name: 'Done' }).click()
+    await p.locator('.row', { hasText: 'Cipher Ads' }).getByRole('button', { name: 'Not relevant' }).click()
+    await p.getByRole('button', { name: 'Save and replan' }).click()
+  } },
   // The task card: added by a chat assistant with a title only, with context, and with its time fields open.
   { name: 'task-no-context', path: '/today', act: (p) => p.getByText('Explore new content ideas').filter({ visible: true }).first().click() },
   { name: 'task-context', path: '/today', act: (p) => p.getByText('Find more SMS deals in the UK').filter({ visible: true }).first().click() },

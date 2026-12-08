@@ -252,6 +252,7 @@ public sealed class SearchService(KeptDbContext db, AiGateway ai)
     {
         WorkStatus.Done => "done",
         WorkStatus.Dropped => "dropped",
+        WorkStatus.Waiting => "waiting",
         _ when t.OwnerId is null => "unassigned",
         _ => "open",
     };

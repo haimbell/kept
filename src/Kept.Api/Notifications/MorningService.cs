@@ -1,7 +1,9 @@
+using Kept.Api.Cleanup;
 using Kept.Api.Planning;
 using Kept.Core.Calendar;
 using Kept.Core.Notifications;
 using Kept.Core.People;
+using Kept.Core.Scheduling;
 using Kept.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,10 +14,11 @@ namespace Kept.Api.Notifications;
 /// (their first working period today, in their zone, on a working day, not on leave) and they have no message for
 /// that date yet, it brings their plan up to date as opening Today would, compares it with the snapshot of what they
 /// last saw (<see cref="MorningDiff"/>) and writes one <see cref="MorningMessage"/>: only the changes, or the first
-/// block, or that nothing is planned. It is pushed (or sent as a Slack DM) when the person has Morning on, and Today shows it once.
+/// block, or that nothing is planned; with tasks past their deadline, the cleanup line too (Twenty asked first about
+/// ticket tasks, see <see cref="CleanupService"/>). It is pushed (or sent as a Slack DM) when the person has Morning on, and Today shows it once.
 /// One per person and date (a unique index), so reruns and replicas never send a second.
 /// </summary>
-public sealed class MorningService(KeptDbContext db, PlanningService planning, PlanEntries entries, NotificationService notifications,
+public sealed class MorningService(KeptDbContext db, PlanningService planning, PlanEntries entries, NotificationService notifications, CleanupService cleanup,
     TimeProvider clock, ILogger<MorningService> log)
 {
     public async Task TickAsync(CancellationToken ct)
@@ -74,8 +77,12 @@ public sealed class MorningService(KeptDbContext db, PlanningService planning, P
     private async Task MakeAsync(Guid userId, DateOnly today, DateTimeOffset now, CancellationToken ct)
     {
         var person = await notifications.PersonAsync(userId, ct);
+        // What Twenty already settled is closed (or waits) before the plan is made and the cleanup counted.
+        var startOfToday = PlanningCalendar.At(today, TimeOnly.MinValue, person.Zone);
+        await cleanup.SettleTicketsAsync(userId, startOfToday, ct);
         // As if they opened Today: the week's plan brought up to date (stable) and saved.
         await planning.PlanAsync(userId, today, ReplanMode.Week, ct);
+        var pastDeadline = await cleanup.PastDeadline(userId, startOfToday).CountAsync(ct);
         var current = await entries.ReadAsync(userId, now, ct);
         var snapshot = await db.PlanSnapshots.AsNoTracking().SingleOrDefaultAsync(s => s.UserId == userId, ct);
         var changes = MorningDiff.Compute(snapshot?.Entries, current, today, person.Zone);
@@ -89,7 +96,7 @@ public sealed class MorningService(KeptDbContext db, PlanningService planning, P
             db.Notifications.Add(new Notification
             {
                 UserId = userId, Type = NotificationType.Morning, Key = $"morning:{today:yyyy-MM-dd}",
-                Title = NotificationText.Clip(title, Notification.MaxTitleLength), Body = NotificationText.Clip(body, Notification.MaxBodyLength),
+                Title = NotificationText.Clip(title, Notification.MaxTitleLength), Body = text.WithCleanup(NotificationText.Clip(body, Notification.MaxBodyLength), pastDeadline),
                 Url = "/today", At = now, CreatedAt = now,
             });
         }

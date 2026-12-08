@@ -448,6 +448,7 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
 
         item.Status = next;
         item.CompletedAt = next == WorkStatus.Done ? clock.GetUtcNow() : null;
+        item.WaitingUntil = null;
         item.UpdatedAt = clock.GetUtcNow();
         db.PlanEvents.Add(new PlanEvent { OrgId = c.Me.OrgId, WorkItemId = item.Id, ActorId = c.Me.Id, Kind = kind, Reason = why });
         await db.SaveChangesAsync();

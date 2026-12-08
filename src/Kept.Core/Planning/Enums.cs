@@ -20,4 +20,10 @@ public enum WorkStatus
     Open = 0,
     Done = 1,
     Dropped = 2,
+
+    /// <summary>
+    /// Waiting on someone else: off the plan until <see cref="WorkItem.WaitingUntil"/>, when it opens again. With no
+    /// date it waits on its source (a ticket that is the customer's or the developers' move) until that says it's ours.
+    /// </summary>
+    Waiting = 3,
 }

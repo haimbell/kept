@@ -38,7 +38,7 @@ function switchTo(next: TodayMode) {
       </div>
     </template>
     <template #attention>
-      <MorningLine />
+      <MorningLine @changed="attention.load(); plan?.reload()" />
       <AttentionStrip :a="attention" />
     </template>
   </component>

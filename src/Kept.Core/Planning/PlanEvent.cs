@@ -65,4 +65,7 @@ public enum PlanEventKind
 
     /// <summary>Their manager changed a task's horizon or rank; the person is told (Needs you push).</summary>
     Reprioritised = 19,
+
+    /// <summary>Set waiting on someone (the morning cleanup, or a ticket that is someone else's move in Twenty).</summary>
+    Waiting = 20,
 }

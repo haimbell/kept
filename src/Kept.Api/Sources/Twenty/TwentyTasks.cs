@@ -4,6 +4,7 @@ using Kept.Api.Intake;
 using Kept.Api.Sources.Policies;
 using Kept.Core.Integrations;
 using Kept.Core.Intake;
+using Kept.Core.Planning;
 using Kept.Core.Policies;
 using Kept.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -161,6 +162,17 @@ public sealed class TwentyTasks(ITwentyClient twenty, KeptDbContext db) : ISigna
                     await db.IncomingSignals
                         .Where(s => s.Provider == Providers.Twenty && s.UserId == owner && s.SuggestDone && s.ExternalId.StartsWith(round) && s.ExternalId != signal.ExternalId)
                         .ExecuteUpdateAsync(s => s.SetProperty(x => x.SuggestDone, false), ct);
+
+                    // Someone else's move until now (pending, on hold): its waiting task is planned again, and the
+                    // customer's new message joins it.
+                    var roundTasks = db.WorkItemSources.Where(s => s.Provider == Providers.Twenty && s.ExternalId.StartsWith(round)).Select(s => s.WorkItemId);
+                    foreach (var waitingTask in await db.WorkItems.Where(w => w.OwnerId == owner && w.Status == WorkStatus.Waiting && w.WaitingUntil == null && roundTasks.Contains(w.Id)).ToListAsync(ct))
+                    {
+                        waitingTask.Status = WorkStatus.Open;
+                        waitingTask.UpdatedAt = pull.Now;
+                        db.PlanEvents.Add(new PlanEvent { OrgId = waitingTask.OrgId, WorkItemId = waitingTask.Id, UserId = owner, Kind = PlanEventKind.Reopened, Reason = "On us again in Twenty", At = pull.Now });
+                        await db.SaveChangesAsync(ct);
+                    }
                 }
             }
         }
