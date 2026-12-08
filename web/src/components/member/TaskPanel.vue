@@ -25,7 +25,8 @@ import TaskDetailSections from './TaskDetailSections.vue'
  * With personName, a manager reads that person's task (Team / person): the same story without their actions (Start, Done,
  * Move, Not relevant, Add a line, tags); the page's #schedule slot holds what the manager can change, and #chips adds its chips.
  */
-const props = defineProps<{ taskId: string; timeZone: string; now: string | null; personName?: string | null; embedded?: boolean }>()
+/** agentSide: opened from the My agents lane, so the card leads with the agents' runs: no Start (they run themselves), and Review PR when one is done. */
+const props = defineProps<{ taskId: string; timeZone: string; now: string | null; personName?: string | null; embedded?: boolean; agentSide?: boolean }>()
 const emit = defineEmits<{ close: []; changed: []; move: [panel: TaskPanel] }>()
 const { t, locale } = useI18n()
 const managing = computed(() => !!props.personName)
@@ -109,6 +110,17 @@ async function act(action: () => Promise<unknown>) {
 }
 
 const start = () => act(() => memberApi.start(props.taskId))
+/** From the agents lane: the latest finished run with a pull request, which is your move now. */
+const toReview = computed(() =>
+  props.agentSide ? [...(panel.value?.agents ?? [])].filter((a) => a.state === 'finished' && a.pullRequestUrl).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))[0] ?? null : null)
+const agentLed = computed(() => props.agentSide && !!panel.value?.agents?.length)
+/** Review PR: opens the pull request and starts your clock on the review, your share of the agent's work. */
+function review() {
+  const pr = toReview.value?.pullRequestUrl
+  if (!pr) return
+  window.open(pr, '_blank', 'noopener,noreferrer')
+  if (!panel.value?.startedAt) void start()
+}
 const done = () => act(() => memberApi.done(props.taskId))
 
 // Not relevant: drop it, and with "things like this" Kept ignores similar items from now on.
@@ -343,9 +355,10 @@ function readRecap() {
 
       <div v-if="panel.status === 'open' && (!managing || openSource)" class="chips actions" data-part="actions">
         <template v-if="!managing">
-        <button v-if="panel.mine && !panel.startedAt" class="btn sm pri" type="button" :disabled="busy" @click="start">{{ t('task.start') }}</button>
+        <button v-if="toReview && !panel.startedAt" class="btn sm pri" type="button" :disabled="busy" @click="review">{{ t('task.agents.review') }} ↗</button>
+        <button v-else-if="panel.mine && !panel.startedAt && !agentLed" class="btn sm pri" type="button" :disabled="busy" @click="start">{{ t('task.start') }}</button>
         <span v-else-if="panel.startedAt" class="chip due">{{ t('task.startedAt', { time: time(panel.startedAt) }) }}</span>
-        <button v-if="panel.canEdit" class="btn sm" :class="{ pri: !panel.mine || !!panel.startedAt }" type="button" :disabled="busy" @click="done">{{ t('today.done') }}</button>
+        <button v-if="panel.canEdit" class="btn sm" :class="{ pri: (!panel.mine || !!panel.startedAt) && !agentLed }" type="button" :disabled="busy" @click="done">{{ t('today.done') }}</button>
         <button v-if="panel.mine" class="btn sm" type="button" :disabled="busy" @click="emit('move', panel)">{{ t('task.move') }}</button>
         <button v-if="panel.canDismiss" class="btn sm" type="button" :disabled="busy" :aria-expanded="dismissing" @click="dismissing = !dismissing">{{ t('task.dismiss.button') }}</button>
         </template>

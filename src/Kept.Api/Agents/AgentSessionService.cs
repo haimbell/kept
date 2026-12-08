@@ -117,15 +117,17 @@ public sealed partial class AgentSessionService(KeptDbContext db, AgentService t
 
         if (running is null)
         {
-            db.AgentSessions.Add(new AgentSession
+            var session = new AgentSession
             {
                 UserId = me.Id, WorkItemId = item.Id, Repo = r, Branch = b, Thread = thread, StartedAt = now, LastSeenAt = now,
                 Client = Clip(http.HttpContext?.User.FindFirst(KeptTokenHandler.ClientNameClaim)?.Value, AgentSession.MaxClientLength) is { Length: > 0 } client ? client : null,
-            });
+            };
+            session.Heard(now);
+            db.AgentSessions.Add(session);
         }
         else
         {
-            running.LastSeenAt = now;
+            running.Heard(now);
             running.Thread ??= thread;
         }
 
@@ -152,7 +154,7 @@ public sealed partial class AgentSessionService(KeptDbContext db, AgentService t
         var now = clock.GetUtcNow();
         if (now - session.LastSeenAt >= HeartbeatEvery)
         {
-            session.LastSeenAt = now;
+            session.Heard(now);
             await db.SaveChangesAsync();
         }
 
@@ -187,7 +189,7 @@ public sealed partial class AgentSessionService(KeptDbContext db, AgentService t
 
         var title = await db.WorkItems.AsNoTracking().Where(i => i.Id == session.WorkItemId).Select(i => i.Title).SingleAsync();
         session.FinishedAt = now;
-        session.LastSeenAt = now;
+        session.Heard(now);
         session.Summary = Clip(summary, AgentSession.MaxSummaryLength) is { Length: > 0 } said ? said : null;
         session.PullRequestUrl = Uri.TryCreate(pullRequest?.Trim(), UriKind.Absolute, out var pr) && pr.Scheme is "https" or "http"
             ? Clip(pr.ToString(), AgentSession.MaxUrlLength) : null;

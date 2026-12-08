@@ -1,0 +1,72 @@
+using System.Security.Claims;
+using Kept.Api.Platform;
+using Kept.Core.Agents;
+using Kept.Core.Planning;
+using Kept.Infrastructure.Identity;
+using Kept.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace Kept.Api.Agents;
+
+/// <summary>
+/// One of the person's agents' runs on a day, for My agents on Today (issue #150): the run, its task, and when it was first
+/// and last heard from on that day (null when it was quiet all day). Runs never take room in the plan.
+/// </summary>
+public sealed record AgentDayRunDto(
+    Guid Id, string Repo, string Branch, string? Thread, string? Client, AgentSessionState State,
+    DateTimeOffset StartedAt, DateTimeOffset LastSeenAt, DateTimeOffset? FinishedAt, string? Summary, string? PullRequestUrl,
+    Guid TaskId, string TaskTitle, bool TaskPlanned, DateTimeOffset? DayFrom, DateTimeOffset? DayTo);
+
+public sealed record AgentDayDto(IReadOnlyList<AgentDayRunDto> Runs);
+
+/// <summary>
+/// GET /api/agent-runs?date=yyyy-MM-dd: the signed-in person's own agents' runs on that day (theirs only, never a
+/// teammate's). A run heard from that day shows its part of the day. A run quiet all day shows only while its task is open
+/// and it waits on the person (heard from in the last 30 days): idle since an earlier day, or finished earlier and not yet
+/// reviewed. Once the person marks the task done, later days leave it out.
+/// </summary>
+public sealed class AgentDayModule : IEndpointModule
+{
+    /// <summary>Quiet runs listed at most, most recently heard from first.</summary>
+    public const int MaxQuiet = 20;
+
+    public void Map(IEndpointRouteBuilder app) =>
+        app.MapGet("/api/agent-runs", async (DateOnly? date, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db,
+            TimeProvider clock, CancellationToken ct) =>
+        {
+            var me = await Actor.LoadAsync(principal, users, db);
+            var day = date ?? me.Today(clock);
+            var start = Midnight(day, me.TimeZone);
+            var end = Midnight(day.AddDays(1), me.TimeZone);
+            var now = clock.GetUtcNow();
+
+            var rows = await (
+                from s in db.AgentSessions.AsNoTracking()
+                join w in db.WorkItems.AsNoTracking() on s.WorkItemId equals w.Id
+                where s.UserId == me.Id && s.StartedAt < end && s.LastSeenAt >= start.AddDays(-30)
+                select new { Session = s, w.Title, w.Status, w.CompletedAt })
+                .ToListAsync(ct);
+            // Quiet all day, the task long done or dropped, or done before this day: nothing to show.
+            var heard = rows.Select(r => (r.Session, r.Title, r.Status, r.CompletedAt, Part: r.Session.HeardBetween(start, end))).ToList();
+            var shown = heard.Where(r => r.Part is not null).ToList();
+            shown.AddRange(heard
+                .Where(r => r.Part is null && r.Session.LastSeenAt < start && (r.Status == WorkStatus.Open || r.CompletedAt >= start))
+                .OrderByDescending(r => r.Session.LastSeenAt).Take(MaxQuiet));
+
+            var ids = shown.Select(r => r.Session.WorkItemId).Distinct().ToList();
+            var planned = await db.ScheduledBlocks.AsNoTracking().Where(b => ids.Contains(b.WorkItemId!.Value) && b.End > now)
+                .Select(b => b.WorkItemId!.Value).Distinct().ToListAsync(ct);
+
+            return Results.Ok(new AgentDayDto([.. shown.OrderBy(r => r.Session.StartedAt).Select(r => new AgentDayRunDto(
+                r.Session.Id, r.Session.Repo, r.Session.Branch, r.Session.Thread, r.Session.Client, r.Session.StateAt(now),
+                r.Session.StartedAt, r.Session.LastSeenAt, r.Session.FinishedAt, r.Session.Summary, r.Session.PullRequestUrl,
+                r.Session.WorkItemId, r.Title, planned.Contains(r.Session.WorkItemId), r.Part?.From, r.Part?.To))]));
+        }).RequireAuthorization();
+
+    private static DateTimeOffset Midnight(DateOnly day, TimeZoneInfo zone)
+    {
+        var local = day.ToDateTime(TimeOnly.MinValue);
+        return new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
+    }
+}

@@ -19,6 +19,9 @@ public sealed class AgentSession : IOrgScoped
     /// <summary>Not heard from for this long, an unfinished session is idle.</summary>
     public static readonly TimeSpan IdleAfter = TimeSpan.FromMinutes(15);
 
+    /// <summary>Spans kept per session; past this the two oldest are joined, so a long run stays small.</summary>
+    public const int MaxSpans = 200;
+
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public Guid OrgId { get; init; }
 
@@ -47,11 +50,52 @@ public sealed class AgentSession : IOrgScoped
 
     public string? PullRequestUrl { get; set; }
 
+    /// <summary>
+    /// When it was heard from, as spans: a report within <see cref="IdleAfter"/> of the last one stretches the current
+    /// span, a later one starts a new span. So a day shows the part of the run that happened on it, quiet gaps left out.
+    /// </summary>
+    public List<AgentSpan> Spans { get; set; } = [];
+
+    /// <summary>The agent was heard from now (it started, said it's still at it, or finished).</summary>
+    public void Heard(DateTimeOffset now)
+    {
+        LastSeenAt = now;
+        if (Spans.Count > 0 && now - Spans[^1].To < IdleAfter)
+        {
+            Spans[^1] = Spans[^1] with { To = now };
+            return;
+        }
+
+        Spans.Add(new AgentSpan(now, now));
+        if (Spans.Count > MaxSpans)
+        {
+            Spans[0] = Spans[0] with { To = Spans[1].To };
+            Spans.RemoveAt(1);
+        }
+    }
+
+    /// <summary>
+    /// The part of the run between from and to: when it was first and last heard from in it, or null when it was quiet
+    /// throughout. Sessions from before spans were kept count as one span, from start to last heard.
+    /// </summary>
+    public (DateTimeOffset From, DateTimeOffset To)? HeardBetween(DateTimeOffset from, DateTimeOffset to)
+    {
+        var spans = Spans.Count > 0 ? Spans : [new AgentSpan(StartedAt, LastSeenAt)];
+        var inside = spans.Where(s => s.To >= from && s.From < to).ToList();
+        return inside.Count == 0 ? null : (Max(inside[0].From, from), Min(inside[^1].To, to));
+    }
+
+    private static DateTimeOffset Max(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;
+    private static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a < b ? a : b;
+
     public AgentSessionState StateAt(DateTimeOffset now) =>
         FinishedAt is not null ? AgentSessionState.Finished
         : now - LastSeenAt < IdleAfter ? AgentSessionState.Working
         : AgentSessionState.Idle;
 }
+
+/// <summary>A stretch of time an agent kept reporting, with no gap of <see cref="AgentSession.IdleAfter"/> or more.</summary>
+public sealed record AgentSpan(DateTimeOffset From, DateTimeOffset To);
 
 public enum AgentSessionState
 {

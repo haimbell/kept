@@ -71,5 +71,26 @@
   "moreLabel": "More for this day",
   "actualOff": "Turn off actual time",
   "goToday": "Go to today",
-  "groupHint": "Short tasks back to back, drawn as one block so each stays readable. Open one to see it."
+  "groupHint": "Short tasks back to back, drawn as one block so each stays readable. Open one to see it.",
+  "mine": "Mine",
+  "agents": {
+    "title": "My agents",
+    "label": "What your agents did this day",
+    "lanes": "Your plan and your agents",
+    "hint": "Your agents' runs never take room in your plan.",
+    "empty": "No agent ran this day.",
+    "working": "working",
+    "heard": "working · heard {n} min ago",
+    "idle": "idle since {time}",
+    "idleSince": "idle since {day}",
+    "finished": "finished · review",
+    "finishedOn": "finished {day} · review",
+    "startedOn": "since {day}",
+    "now": "now",
+    "notPlanned": "not in your plan",
+    "pr": "PR #{n}",
+    "continued": "went on {day}",
+    "widen": "Click a lane to see more of it",
+    "even": "Show both lanes evenly"
+  }
 }

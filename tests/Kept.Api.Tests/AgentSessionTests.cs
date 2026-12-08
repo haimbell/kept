@@ -188,6 +188,68 @@ public sealed class AgentSessionTests(KeptApiFactory factory) : IClassFixture<Ke
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/tasks/{fix}/done", null, Ct)).StatusCode);
     }
 
+    private static async Task<List<JsonElement>> AgentDayAsync(HttpClient client, string date) =>
+        [.. (await client.GetFromJsonAsync<JsonElement>($"/api/agent-runs?date={date}", Ct)).GetProperty("runs").EnumerateArray()];
+
+    private static (DateTimeOffset? From, DateTimeOffset? To) PartOf(JsonElement run) => (
+        run.GetProperty("dayFrom").ValueKind == JsonValueKind.Null ? null : run.GetProperty("dayFrom").GetDateTimeOffset(),
+        run.GetProperty("dayTo").ValueKind == JsonValueKind.Null ? null : run.GetProperty("dayTo").GetDateTimeOffset());
+
+    [Fact]
+    public async Task Each_day_shows_the_part_of_a_run_heard_on_it_with_quiet_gaps_left_out()
+    {
+        // Malta: Monday 7 December 09:00 local is 08:00 UTC.
+        var (client, _, token) = await PersonAsync("agent.days@example.com");
+        var fix = await TaskAsync(client, "Fix the broken partner links");
+        await LinkAsync(fix, "acme/api#45");
+        await using var mcp = await factory.McpAsync(token);
+        Assert.False((await mcp.CallAsync("agent_started", new { work = "https://github.com/acme/api/issues/45", repo = "acme/api", branch = "fix-links" })).IsError);
+        factory.Clock.Set(Nine.AddMinutes(10));
+        await HeartbeatAsync(token, "acme/api", "fix-links");
+        // Quiet for 50 minutes, then back: a new span. Tuesday morning it goes on.
+        factory.Clock.Set(Nine.AddMinutes(60));
+        await HeartbeatAsync(token, "acme/api", "fix-links");
+        factory.Clock.Set(Nine.AddDays(1).AddMinutes(30));
+        await HeartbeatAsync(token, "acme/api", "fix-links");
+        var spans = Assert.Single(await SessionsAsync(fix)).Spans;
+        Assert.Equal([new AgentSpan(Nine, Nine.AddMinutes(10)), new AgentSpan(Nine.AddMinutes(60), Nine.AddMinutes(60)), new AgentSpan(Nine.AddDays(1).AddMinutes(30), Nine.AddDays(1).AddMinutes(30))], spans);
+
+        var monday = Assert.Single(await AgentDayAsync(client, "2026-12-07"));
+        Assert.Equal((fix, "Fix the broken partner links"), (monday.GetProperty("taskId").GetGuid(), monday.GetProperty("taskTitle").GetString()));
+        Assert.Equal(((DateTimeOffset?)Nine, (DateTimeOffset?)Nine.AddMinutes(60)), PartOf(monday));
+        var tuesday = Assert.Single(await AgentDayAsync(client, "2026-12-08"));
+        Assert.Equal(((DateTimeOffset?)Nine.AddDays(1).AddMinutes(30), (DateTimeOffset?)Nine.AddDays(1).AddMinutes(30)), PartOf(tuesday));
+        Assert.Equal("working", tuesday.GetProperty("state").GetString());
+        // Before it started: nothing. Only your own agents: a teammate sees none of it.
+        Assert.Empty(await AgentDayAsync(client, "2026-12-06"));
+        var (stranger, _, _) = await PersonAsync("agent.days.other@example.com");
+        Assert.Empty(await AgentDayAsync(stranger, "2026-12-07"));
+    }
+
+    [Fact]
+    public async Task A_quiet_run_shows_without_a_part_until_its_task_is_done()
+    {
+        var (client, _, token) = await PersonAsync("agent.quiet@example.com");
+        var fix = await TaskAsync(client, "Fix the broken partner links");
+        await LinkAsync(fix, "acme/api#45");
+        await using var mcp = await factory.McpAsync(token);
+        Assert.False((await mcp.CallAsync("agent_started", new { work = "https://github.com/acme/api/issues/45", repo = "acme/api", branch = "fix-links" })).IsError);
+        factory.Clock.Set(Nine.AddMinutes(40));
+        Assert.False((await mcp.CallAsync("agent_finished", new { repo = "acme/api", branch = "fix-links", summary = "Done.", pull_request = "https://github.com/acme/api/pull/52" })).IsError);
+
+        // Wednesday: finished Monday, waiting for review. A line: no part of the day.
+        factory.Clock.Set(Nine.AddDays(2));
+        var wednesday = Assert.Single(await AgentDayAsync(client, "2026-12-09"));
+        Assert.Equal(("finished", (DateTimeOffset?)null), (wednesday.GetProperty("state").GetString(), PartOf(wednesday).From));
+
+        // Reviewed and marked done on Wednesday: it still shows that day, never after.
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/tasks/{fix}/done", null, Ct)).StatusCode);
+        Assert.Single(await AgentDayAsync(client, "2026-12-09"));
+        Assert.Empty(await AgentDayAsync(client, "2026-12-10"));
+        // Monday keeps what happened.
+        Assert.Equal(((DateTimeOffset?)Nine, (DateTimeOffset?)Nine.AddMinutes(40)), PartOf(Assert.Single(await AgentDayAsync(client, "2026-12-07"))));
+    }
+
     [Theory]
     [InlineData("https://github.com/Acme/API/issues/45", "acme/api#45")]
     [InlineData("https://github.com/acme/api/pull/12/files", "acme/api#12")]

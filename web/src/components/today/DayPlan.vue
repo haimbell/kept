@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { directionOf } from '../../i18n'
@@ -15,6 +15,11 @@ import DayAgenda from '../member/DayAgenda.vue'
 import MoveDialog from '../member/MoveDialog.vue'
 import TaskPanel from '../member/TaskPanel.vue'
 import AllDayEvents from './AllDayEvents.vue'
+import AgentAgenda from './AgentAgenda.vue'
+import AgentLane from './AgentLane.vue'
+import AgentLines from './AgentLines.vue'
+import { agentsApi, type AgentDayRun } from '../../api/agents'
+import { agentDay } from '../../lib/agentDay'
 import SchedulePanel from './SchedulePanel.vue'
 import PlanToast from './PlanToast.vue'
 import TimeEdit from './TimeEdit.vue'
@@ -32,7 +37,7 @@ import { useIncoming } from '../../composables/useIncoming'
 import type { IncomingItem } from '../../api/incoming'
 import type { FeedbackKind } from '../../lib/incoming'
 import { visibleSources } from '../../lib/connections'
-import { dayItems, type CalendarItem } from '../../lib/planCalendar'
+import { dayItems, hourRange, type CalendarItem } from '../../lib/planCalendar'
 import { canSpeak, daySpeech, speak } from '../../lib/readAloud'
 import { addDays, formatDay, formatMinutes, formatTime, minutesFrom } from '../../lib/time'
 
@@ -46,6 +51,8 @@ import { addDays, formatDay, formatMinutes, formatTime, minutesFrom } from '../.
  * The day is editable: drag a block or your own constant to move it, its bottom edge to resize it, or use the time
  * fields in its panel (TimeEdit); each change replans, and its toast offers Undo (composables/usePlanEdits).
  * All-day events sit above the hour grid as chips (AllDayEvents): each says whether it blocks the day and can be changed.
+ * Beside the plan, My agents (#150): what the person's own coding agents did this day, on the same hours, never taking room
+ * in the plan. Two lanes side by side on a computer; on a phone, two calendars to swipe between (or pick by the tabs).
  * TodayView puts the Day/Week switch in the #toggle slot and the "need you" strip in #attention.
  */
 const emit = defineEmits<{ changed: [] }>()
@@ -88,6 +95,50 @@ function backToGroup() {
 }
 const fmt = (m: number) => formatMinutes(m, locale.value)
 const rtl = computed(() => directionOf(locale.value) === 'rtl')
+
+// ---- My agents: the person's own agents' runs that touch this day, beside the plan ----
+const agentRuns = ref<AgentDayRun[]>([])
+async function loadAgents() {
+  agentRuns.value = await agentsApi.day(date.value).then((r) => r.runs).catch(() => [])
+}
+watch(date, loadAgents, { immediate: true })
+const agents = computed(() => (day.value ? agentDay(agentRuns.value, day.value.dayStart, day.value.dayEnd, now.value) : { bars: [], lines: [] }))
+/** Everyone has the My agents lane, empty on a day no agent ran. */
+const hasAgents = computed(() => !!day.value)
+/** A run's task, opened from the agents lane: its card leads with the agent's state, not your Start. */
+function openAgentTask(id: string) {
+  void router.replace({ query: { ...route.query, item: undefined, task: id, from: 'agents' } })
+}
+const fromAgents = computed(() => route.query.from === 'agents')
+/** One set of hours for both lanes: the plan's, stretched to cover the agents' runs. */
+const range = computed<[number, number]>(() => {
+  if (!day.value) return [8, 18]
+  return hourRange(day.value.dayStart, [...day.value.workingHours, ...grouped.value.items, ...agents.value.bars])
+})
+// On a computer the lanes start even; the one you click (or tab into) widens so it shows more, and its heading evens them again.
+const focused = ref<'mine' | 'agents' | null>(null)
+function focusLane(which: 'mine' | 'agents') {
+  focused.value = which
+}
+function evenLanes(which: 'mine' | 'agents', e: Event) {
+  if (focused.value !== which) return
+  e.stopPropagation()
+  focused.value = null
+}
+// On a phone the lanes are two pages side by side: swipe, or the tabs scroll to one.
+const pager = ref<HTMLElement | null>(null)
+const lane = ref<'mine' | 'agents'>('mine')
+function onPagerScroll() {
+  const el = pager.value
+  if (el) lane.value = Math.abs(el.scrollLeft) > el.clientWidth / 2 ? 'agents' : 'mine'
+}
+function showLane(which: 'mine' | 'agents') {
+  const el = pager.value
+  if (!el) return
+  lane.value = which
+  const still = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  el.scrollTo({ left: which === 'mine' ? 0 : (rtl.value ? -1 : 1) * el.clientWidth, behavior: still ? 'auto' : 'smooth' })
+}
 
 // ---- Panels: a task's (TaskPanel) or anything else's (SchedulePanel) ----
 const { selectedTask, selectedItem, selectedKey, select, close: closePanel } = useDaySelection(items)
@@ -145,13 +196,13 @@ const onDone = (item: IncomingItem) => afterFeedback(incoming.confirmDone(item))
 const onKeepOpen = (item: IncomingItem) => void incoming.keepOpen(item)
 
 async function refresh() {
-  await Promise.all([load(), incoming.load()])
+  await Promise.all([load(), incoming.load(), loadAgents()])
   panelRef.value?.reload()
   emit('changed')
 }
 /** Reloads the day without telling the strip: for when the strip itself changed something. */
 async function reload() {
-  await Promise.all([load(), incoming.load()])
+  await Promise.all([load(), incoming.load(), loadAgents()])
   panelRef.value?.reload()
 }
 defineExpose({ reload })
@@ -232,32 +283,59 @@ function readAloud() {
 
   <p v-if="failed" class="card error" role="alert">{{ t('today.failed') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
   <div v-else-if="day" class="layout">
-    <section class="card primary cal-card" :aria-label="t('calendar.label')">
-      <AllDayEvents :day="day" @changed="refresh" />
-      <div class="wide">
-        <DayCalendar :day-start="day.dayStart" :time-zone="day.timeZone" :items="grouped.items" :now="now" :working-hours="day.workingHours" selectable editable
-          :selected-key="calendarKey" @select="select">
-          <template #legend>
-            <span class="legend-note">{{ t('today.shouldersHidden') }} · <RouterLink :to="{ name: 'today-actual', query: { date: route.query.date } }">{{ t('today.seeActual') }}</RouterLink></span>
-          </template>
-        </DayCalendar>
+    <section class="card primary cal-card" :class="{ split: hasAgents }" :aria-label="hasAgents ? t('today.agents.lanes') : t('calendar.label')">
+      <div v-if="hasAgents" class="seg lane-tabs" role="group" :aria-label="t('today.agents.lanes')">
+        <button type="button" :aria-pressed="lane === 'mine'" @click="showLane('mine')">{{ t('today.mine') }}</button>
+        <button type="button" :aria-pressed="lane === 'agents'" @click="showLane('agents')">{{ t('today.agents.title') }} <span v-if="agentRuns.length" class="count">{{ agentRuns.length }}</span></button>
       </div>
-      <div class="phone">
-        <DayAgenda :items="items" :time-zone="day.timeZone" :now="now" :selected-key="selectedKey" @select="select" />
+      <div ref="pager" class="lanes" :class="focused && `focus-${focused}`" @scroll.passive="onPagerScroll">
+        <div class="lane mine" @pointerdown.capture="focusLane('mine')" @focusin="focusLane('mine')">
+          <p v-if="hasAgents" class="lane-h">
+            <button type="button" class="lane-btn" :aria-pressed="focused === 'mine'" :title="focused === 'mine' ? t('today.agents.even') : t('today.agents.widen')" @click="evenLanes('mine', $event)">{{ t('today.mine') }}</button>
+          </p>
+          <div class="lane-top"><AllDayEvents :day="day" @changed="refresh" /></div>
+          <div class="wide">
+            <DayCalendar :day-start="day.dayStart" :time-zone="day.timeZone" :items="grouped.items" :now="now" :working-hours="day.workingHours" :range="range" :legend="focused !== 'agents'" selectable editable
+              :selected-key="calendarKey" @select="select">
+              <template #legend>
+                <span class="legend-note">{{ t('today.shouldersHidden') }} · <RouterLink :to="{ name: 'today-actual', query: { date: route.query.date } }">{{ t('today.seeActual') }}</RouterLink></span>
+              </template>
+            </DayCalendar>
+          </div>
+          <div class="phone">
+            <DayAgenda :items="items" :time-zone="day.timeZone" :now="now" :selected-key="selectedKey" @select="select" />
+          </div>
+        </div>
+        <div v-if="hasAgents" class="lane agents" @pointerdown.capture="focusLane('agents')" @focusin="focusLane('agents')">
+          <p class="lane-h">
+            <button type="button" class="lane-btn" :aria-pressed="focused === 'agents'" :title="focused === 'agents' ? t('today.agents.even') : t('today.agents.widen')" @click="evenLanes('agents', $event)"><Icon name="bot" class="lane-ic" />{{ t('today.agents.title') }}</button>
+          </p>
+          <div class="lane-top"><AgentLines :lines="agents.lines" :time-zone="day.timeZone" :selected-task-id="selectedTask" @open="openAgentTask" /></div>
+          <div class="wide agent-wide">
+            <p v-if="!agents.bars.length" class="lane-empty">{{ t('today.agents.empty') }}</p>
+            <AgentLane :bars="agents.bars" :day-start="day.dayStart" :time-zone="day.timeZone" :range="range" :hour-height="64" :now="now" :selected-task-id="selectedTask" @open="openAgentTask" />
+            <p class="lane-hint">{{ t('today.agents.hint') }}</p>
+          </div>
+          <div class="phone">
+            <AgentAgenda :bars="agents.bars" :time-zone="day.timeZone" :now="now" :selected-task-id="selectedTask" @open="openAgentTask" />
+            <p v-if="!agents.bars.length" class="muted">{{ t('today.agents.empty') }}</p>
+            <p class="lane-hint">{{ t('today.agents.hint') }}</p>
+          </div>
+        </div>
       </div>
     </section>
 
     <TaskGroupList v-if="shownGroup" class="group-panel" :blocks="shownGroup.blocks" :time-zone="day.timeZone" :hint="t('today.groupHint')" :selected-id="selectedTask"
       @pick="pickInGroup" @close="closePanel">
       <template v-if="selectedTask" #open>
-        <TaskPanel ref="panelRef" embedded :task-id="selectedTask" :time-zone="day.timeZone" :now="now" @close="backToGroup" @changed="refresh" @move="moving = $event">
+        <TaskPanel ref="panelRef" embedded :agent-side="fromAgents" :task-id="selectedTask" :time-zone="day.timeZone" :now="now" @close="backToGroup" @changed="refresh" @move="moving = $event">
           <template v-if="selectedOnCalendar?.source.type === 'block'" #schedule>
             <TimeEdit :item="selectedOnCalendar" :day-start="day.dayStart" :now="now" @save="(s, e, scope) => saveTime(selectedOnCalendar!, s, e, scope)" @unpin="unpinSelected(selectedOnCalendar!)" />
           </template>
         </TaskPanel>
       </template>
     </TaskGroupList>
-    <TaskPanel v-else-if="selectedTask" ref="panelRef" :task-id="selectedTask" :time-zone="day.timeZone" :now="now" @close="closePanel" @changed="refresh" @move="moving = $event">
+    <TaskPanel v-else-if="selectedTask" ref="panelRef" :agent-side="fromAgents" :task-id="selectedTask" :time-zone="day.timeZone" :now="now" @close="closePanel" @changed="refresh" @move="moving = $event">
       <template v-if="selectedOnCalendar?.source.type === 'block'" #schedule>
         <TimeEdit :item="selectedOnCalendar" :day-start="day.dayStart" :now="now" @save="(s, e, scope) => saveTime(selectedOnCalendar!, s, e, scope)" @unpin="unpinSelected(selectedOnCalendar!)" />
       </template>
@@ -307,6 +385,24 @@ function readAloud() {
 
 <style scoped>
 .cal-card { padding-block: 24px 16px; padding-inline: 12px 20px; }
+/* Two lanes, Mine and My agents, on the same hours: their headers, top lines and calendars sit in shared rows. */
+.lane-tabs { display: none; }
+.split .lanes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto; column-gap: 12px; transition: grid-template-columns .25s ease; }
+.split .lanes.focus-mine { grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); }
+.split .lanes.focus-agents { grid-template-columns: minmax(0, 3fr) minmax(0, 7fr); }
+@media (prefers-reduced-motion: reduce) { .split .lanes { transition: none; } }
+/* A lane's own column never grows past it to fit a long line: it clips (with an ellipsis) instead of spilling out of the card. */
+.split .lane { display: grid; grid-row: span 3; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); min-inline-size: 0; }
+.lane-btn { all: unset; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; border-radius: 4px; }
+.lane-btn:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
+.lane-btn[aria-pressed='true']::after { content: '⇆'; font-weight: 400; color: var(--faint); margin-inline-start: 2px; }
+.split .lane.agents { border-inline-start: 1px solid var(--line); padding-inline-start: 12px; }
+.lane-h { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent-ink); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.split .lane.mine .lane-h { padding-inline-start: 56px; }
+.lane-ic { inline-size: 14px; block-size: 14px; }
+.agent-wide { position: relative; }
+.lane-empty { position: absolute; inset-block-start: 16px; inset-inline: 0; z-index: 2; margin: 0; text-align: center; font-size: 13px; color: var(--faint); }
+.lane-hint { margin: 8px 0 0; font-size: 12px; color: var(--faint); }
 .legend-note { color: var(--ink-2); }
 .skipped { margin: 0; font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .skipped .link { margin: 0; }
@@ -320,6 +416,14 @@ function readAloud() {
   .wide { display: none; }
   .phone { display: block; }
   .cal-card { padding: 0 4px; border: 0; background: transparent; }
+  .split .lane-tabs { display: flex; margin-block-end: 8px; }
+  .lane-tabs button { flex: 1 1 0; block-size: 40px; }
+  .lane-tabs .count { display: inline-grid; place-items: center; min-inline-size: 20px; block-size: 20px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: 12px; margin-inline-start: 4px; }
+  .split .lanes { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .split .lanes::-webkit-scrollbar { display: none; }
+  .split .lane { position: relative; display: block; flex: 0 0 100%; min-inline-size: 0; scroll-snap-align: start; }
+  .split .lane.agents { border: 0; padding-inline: 0; }
+  .split .lane-h, .split .lane.mine .lane-h { display: none; }
   .today-top { gap: 8px; }
   .today-top .actions { gap: 6px; }
   .today-top .h1 { flex: 1 1 100%; font-size: 22px; }
