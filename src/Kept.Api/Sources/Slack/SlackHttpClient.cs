@@ -79,7 +79,7 @@ public sealed class SlackHttpClient(HttpClient http, IOptions<SlackOptions> opti
             ["cursor"] = cursor,
         }, ct);
         var items = Array(doc.RootElement, "channels").Select(c => new SlackConversation(
-            Str(c, "id")!, Str(c, "name"), Bool(c, "is_im"), Bool(c, "is_mpim"), Bool(c, "is_private"), Str(c, "user"), Bool(c, "is_user_deleted"))).ToList();
+            Str(c, "id")!, Str(c, "name"), Bool(c, "is_im"), Bool(c, "is_mpim"), Bool(c, "is_private"), Str(c, "user"), Bool(c, "is_user_deleted"), Long(c, "created"))).ToList();
         return new(items, NextCursor(doc.RootElement));
     }
 

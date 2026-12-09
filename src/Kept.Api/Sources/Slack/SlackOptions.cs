@@ -27,7 +27,7 @@ public sealed class SlackOptions
     /// <summary>The longest Kept waits inside one sync for Slack's rate limit before it stops and resumes on the next pass.</summary>
     public int MaxWaitSeconds { get; set; } = 30;
 
-    /// <summary>How far back the first sync looks for DMs and mentions.</summary>
+    /// <summary>How far back the first sync looks for DMs and mentions; a DM with nothing newer is read only by the hourly sweep (or an event).</summary>
     public int LookbackDays { get; set; } = 7;
 
     public bool Enabled => !string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret);

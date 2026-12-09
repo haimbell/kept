@@ -30,11 +30,21 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
     private const int MaxHistoryPages = 3;
     private const int MaxUserLookups = 60;
 
+    /// <summary>How often the quiet DMs (nothing in the lookback, nothing open) are read again, when no event said one changed.</summary>
+    private static readonly TimeSpan QuietSweep = TimeSpan.FromHours(1);
+
+    /// <summary>The busy DMs remembered in the cursor (the column is small); older ones drop to the sweep.</summary>
+    private const int MaxActive = 50;
+
+    /// <summary>The fewest conversations.history calls a pull may make, however many people share the workspace.</summary>
+    private const int MinHistoryShare = 10;
+
     public string Provider => SignalProviders.Slack;
 
     private ISlackClient Client => slack;
     private KeptDbContext Db => db;
     private ILogger Log => log;
+    private SlackOptions Options => options.Value;
 
     public async Task<IReadOnlyList<Signal>> PullAsync(SignalPull pull, CancellationToken ct)
     {
@@ -42,7 +52,7 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
         var settings = await db.SlackSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? new SlackSettings();
         var cursor = SlackCursor.Parse(pull.Session.Cursor);
         var since = Max(pull.Since, pull.Now.AddDays(-Math.Max(1, options.Value.LookbackDays)));
-        var run = new Run(this, creds, settings, pull, since);
+        var run = new Run(this, creds, settings, pull, since, await HistoryShareAsync(creds.TeamId, ct));
 
         await run.LoadKnownAsync(ct);
         try
@@ -64,8 +74,22 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
 
     private static DateTimeOffset Max(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;
 
+    /// <summary>
+    /// This pull's share of the workspace's conversations.history limit: Slack's per-minute tier split between the
+    /// people connected in the workspace, so one person's long round never leaves the next nothing. Pulls are minutes
+    /// apart, so each one's share has mostly freed by the next.
+    /// </summary>
+    private async Task<int> HistoryShareAsync(string teamId, CancellationToken ct)
+    {
+        var prefix = teamId + ":";
+        var identities = db.ExternalIdentities.Where(i => i.Provider == SignalProviders.Slack && i.ExternalUserId.StartsWith(prefix));
+        var people = await db.Connections.CountAsync(c => c.Provider == SignalProviders.Slack && c.Status == ConnectionStatus.Active && !c.IsSample
+            && identities.Any(i => i.UserId == c.UserId), ct);
+        return Math.Max(MinHistoryShare, SlackRateGate.PerMinute("conversations.history") / Math.Max(1, people));
+    }
+
     /// <summary>One pull's state: who the person is, their conversations, names looked up, and what Kept already has.</summary>
-    private sealed class Run(SlackConnector owner, SlackCredentials creds, SlackSettings settings, SignalPull pull, DateTimeOffset since)
+    private sealed class Run(SlackConnector owner, SlackCredentials creds, SlackSettings settings, SignalPull pull, DateTimeOffset since, int historyShare)
     {
         private readonly Dictionary<string, SlackUser?> _users = [];
         private readonly Dictionary<string, SlackConversation> _conversations = [];
@@ -73,6 +97,10 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
         private IReadOnlyList<string> _groups = [];
         private int _lookups;
         private string? _heldMention;
+        private int _historyCalls;
+
+        /// <summary>DM id → the latest message's ts read in it this pull.</summary>
+        private readonly Dictionary<string, string> _latest = [];
 
         public List<Signal> Signals { get; } = [];
 
@@ -286,44 +314,144 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
 
         // ---------- DMs and group DMs ----------
 
+        /// <summary>
+        /// DMs and group DMs, cheapest news first: the ones an event named, then the round of busy ones (a message in
+        /// the lookback, an open signal, inside the wait, or newly opened), then, at most hourly, a sweep of the quiet
+        /// rest from where the last sweep started, so nothing is missed when no event comes. Each stops at a rate limit
+        /// or this pull's share of it, and the next pull resumes.
+        /// </summary>
         public async Task<SlackCursor> DirectMessagesAsync(SlackCursor cursor, CancellationToken ct)
         {
             var oldest = cursor.DmOldest ?? SlackTs.From(since);
             var roundStart = cursor.DmRoundStart ?? SlackTs.From(pull.Now - DmLag);
+            var recent = pull.Now.AddDays(-Math.Max(1, owner.Options.LookbackDays));
+            var quietFrom = cursor.SweptAt is { } swept && SlackTs.Time(swept) > since ? swept : SlackTs.From(since);
             var dms = _conversations.Values.Where(c => (c.IsIm || c.IsMpim) && !c.UserDeleted && c.UserId != "USLACKBOT")
-                .Where(c => cursor.DmAfter is null || string.CompareOrdinal(c.Id, cursor.DmAfter) > 0)
                 .OrderBy(c => c.Id, StringComparer.Ordinal).ToList();
             var open = _known.Values.Where(s => s.Kind == SignalKind.MessageAwaitingReply && !s.ResolvedInSource)
                 .GroupBy(s => Parse(s.ExternalId).Channel ?? "").ToDictionary(g => g.Key, g => g.OrderBy(s => s.OccurredAt).First());
 
             // DMs inside their wait, kept across rounds until they count or get answered (DMs the person left drop out).
             var waiting = (cursor.Waiting ?? new Dictionary<string, string>()).Where(w => _conversations.ContainsKey(w.Key)).ToDictionary(w => w.Key, w => w.Value);
+            var active = (cursor.Active ?? new Dictionary<string, string>()).Where(a => _conversations.ContainsKey(a.Key)).ToDictionary(a => a.Key, a => a.Value);
+            bool Busy(SlackConversation dm) => open.ContainsKey(dm.Id) || waiting.ContainsKey(dm.Id)
+                || (active.TryGetValue(dm.Id, out var latest) && SlackTs.Time(latest) > recent)
+                || (dm.Created > 0 && DateTimeOffset.FromUnixTimeSeconds(dm.Created) > recent);
 
+            // Reads one DM, busy ones from the round's oldest, quiet ones from the last sweep's start.
+            async Task ReadAsync(SlackConversation dm, bool busy)
+            {
+                if (await DirectMessageAsync(dm, busy ? oldest : quietFrom, open.GetValueOrDefault(dm.Id), waiting.GetValueOrDefault(dm.Id), ct) is { } first)
+                {
+                    waiting[dm.Id] = first;
+                }
+                else
+                {
+                    waiting.Remove(dm.Id);
+                }
+            }
+
+            SlackCursor Save(SlackCursor c)
+            {
+                foreach (var (id, ts) in _latest)
+                {
+                    active[id] = ts;
+                }
+
+                var keep = active.Where(a => SlackTs.Time(a.Value) > recent).OrderByDescending(a => SlackTs.Value(a.Value)).Take(MaxActive)
+                    .ToDictionary(a => a.Key, a => a.Value);
+                return c with { Waiting = waiting.Count > 0 ? waiting : null, Active = keep.Count > 0 ? keep : null };
+            }
+
+            // 1. The DMs an event named: just those, before anything else.
+            var done = new HashSet<string>(StringComparer.Ordinal);
+            var pending = await owner.Db.Connections.Where(c => c.Id == pull.ConnectionId).Select(c => c.PendingReads).FirstOrDefaultAsync(ct);
+            if (!string.IsNullOrEmpty(pending))
+            {
+                var named = pending.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+                try
+                {
+                    foreach (var dm in dms.Where(d => named.Contains(d.Id)))
+                    {
+                        await ReadAsync(dm, Busy(dm));
+                        done.Add(dm.Id);
+                    }
+                }
+                catch (SlackRateLimitedException e)
+                {
+                    owner.Log.LogInformation("Slack DMs for {Connection} paused in the DMs events named: {Message}", pull.ConnectionId, e.Message);
+                    return Save(cursor);
+                }
+
+                await ClearPendingAsync(pending, ct);
+            }
+
+            // 2. The round of busy DMs.
+            var round = dms.Where(d => !done.Contains(d.Id) && Busy(d)).ToList();
             string? after = cursor.DmAfter;
             try
             {
-                foreach (var dm in dms)
+                foreach (var dm in round.Where(d => cursor.DmAfter is null || string.CompareOrdinal(d.Id, cursor.DmAfter) > 0))
                 {
-                    if (await DirectMessageAsync(dm, oldest, open.GetValueOrDefault(dm.Id), waiting.GetValueOrDefault(dm.Id), ct) is { } first)
-                    {
-                        waiting[dm.Id] = first;
-                    }
-                    else
-                    {
-                        waiting.Remove(dm.Id);
-                    }
-
+                    await ReadAsync(dm, busy: true);
                     after = dm.Id;
                 }
             }
             catch (SlackRateLimitedException e)
             {
                 owner.Log.LogInformation("Slack DMs for {Connection} paused after {After}: {Message}", pull.ConnectionId, after, e.Message);
-                return cursor with { DmRoundStart = roundStart, DmAfter = after, Waiting = waiting.Count > 0 ? waiting : null };
+                return Save(cursor with { DmRoundStart = roundStart, DmAfter = after });
             }
 
             // The round is done: the next one reads what came after it started.
-            return cursor with { DmOldest = roundStart, DmRoundStart = null, DmAfter = null, Waiting = waiting.Count > 0 ? waiting : null };
+            cursor = cursor with { DmOldest = roundStart, DmRoundStart = null, DmAfter = null };
+
+            // 3. The sweep of the quiet ones, when one is running or due.
+            if (cursor.SweepStart is null && cursor.SweptAt is { } last && SlackTs.Time(last) > pull.Now - QuietSweep)
+            {
+                return Save(cursor);
+            }
+
+            var sweepStart = cursor.SweepStart ?? SlackTs.From(pull.Now - DmLag);
+            var roundIds = round.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
+            string? sweptAfter = cursor.SweepAfter;
+            try
+            {
+                foreach (var dm in dms.Where(d => !done.Contains(d.Id) && !roundIds.Contains(d.Id))
+                             .Where(d => cursor.SweepAfter is null || string.CompareOrdinal(d.Id, cursor.SweepAfter) > 0))
+                {
+                    await ReadAsync(dm, busy: false);
+                    sweptAfter = dm.Id;
+                }
+            }
+            catch (SlackRateLimitedException e)
+            {
+                owner.Log.LogInformation("Slack quiet DMs for {Connection} paused after {After}: {Message}", pull.ConnectionId, sweptAfter, e.Message);
+                return Save(cursor with { SweepStart = sweepStart, SweepAfter = sweptAfter });
+            }
+
+            return Save(cursor with { SweptAt = sweepStart, SweepStart = null, SweepAfter = null });
+        }
+
+        /// <summary>Drops the ids this pull read from the connection's pending reads, keeping any an event added meanwhile (they were appended after).</summary>
+        private async Task ClearPendingAsync(string read, CancellationToken ct)
+        {
+            var rest = read.Length + 1;
+            await owner.Db.Connections.Where(c => c.Id == pull.ConnectionId && c.PendingReads != null && c.PendingReads.StartsWith(read))
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.PendingReads,
+                    c => c.PendingReads!.Length <= rest ? null : c.PendingReads.Substring(rest, c.PendingReads.Length - rest)), ct);
+        }
+
+        /// <summary>One conversations.history call, within this pull's share of the workspace's limit.</summary>
+        private void SpendHistory()
+        {
+            if (_historyCalls >= historyShare)
+            {
+                throw new SlackRateLimitedException("conversations.history", TimeSpan.Zero,
+                    $"this sync's share of conversations.history ({historyShare} calls) is used; the rest waits for the next sync.");
+            }
+
+            _historyCalls++;
         }
 
         /// <summary>One DM: resolves or refreshes its open signal, or emits a new one. Returns the first unanswered ts when it is still inside its wait.</summary>
@@ -346,6 +474,7 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
                 SlackPage<SlackMessage> result;
                 try
                 {
+                    SpendHistory();
                     result = await Slack.HistoryAsync(Call, dm.Id, from, next, ct);
                 }
                 catch (SlackApiException e) when (e.Error is "channel_not_found" or "not_in_channel")
@@ -359,6 +488,11 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
                 {
                     break;
                 }
+            }
+
+            if (messages.Count > 0)
+            {
+                _latest[dm.Id] = messages.MaxBy(m => SlackTs.Value(m.Ts))!.Ts;
             }
 
             var talk = messages.Where(m => m.Subtype is null or "thread_broadcast" or "file_share" or "bot_message" or "me_message")
@@ -439,6 +573,7 @@ public sealed class SlackConnector(ISlackClient slack, KeptDbContext db, TimePro
 
             try
             {
+                SpendHistory();
                 var before = await Slack.BeforeAsync(Call, dm.Id, firstTs, 1, ct);
                 return before.Count > 0 && before[0].User == Self;
             }
