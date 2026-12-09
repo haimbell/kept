@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { liveMotion, useLiveChanges } from '../../lib/live'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { isDone, isTentative, type CalendarItem } from '../../lib/planCalendar'
+import type { PlanReport } from '../../api/plan'
+import { dueChip, isDone, isTentative, lateTaskIds, type CalendarItem } from '../../lib/planCalendar'
 import Icon from '../Icon.vue'
-import { formatDue, formatMinutes, formatTime, minutesFrom } from '../../lib/time'
+import { formatMinutes, formatTime, minutesFrom } from '../../lib/time'
 
 /** Today at phone width (design: Mobile): the same items as the calendar, as rows with their start time. Each row opens its panel. */
-const props = defineProps<{ items: CalendarItem[]; timeZone: string; now: string | null; selectedKey?: string | null }>()
+const props = defineProps<{ items: CalendarItem[]; timeZone: string; now: string | null; selectedKey?: string | null; atRisk?: PlanReport['atRisk'] | null }>()
 const emit = defineEmits<{ select: [item: CalendarItem] }>()
 const { t, locale } = useI18n()
 
@@ -29,12 +31,18 @@ function sub(item: CalendarItem) {
   if (isNow(item)) parts.push(t('today.untilShort', { time: time(item.end) }))
   if (s.type === 'block') {
     const b = s.block
-    if (b.blockType === 'deadline' && (b.task?.deadlineAt ?? b.task?.targetAt)) parts.push(t('calendar.due', { time: formatDue((b.task!.deadlineAt ?? b.task!.targetAt)!, item.start, props.timeZone, locale.value) }))
     if (b.partCount > 1) parts.push(t('calendar.part', { part: b.part, count: b.partCount }))
     if (b.task?.tags[0]) parts.push(b.task.tags[0])
   }
   if (s.type === 'event' && s.event.audience === 'client') parts.push(t('calendar.beOnTime'))
   return parts.join(' · ')
+}
+
+const late = computed(() => lateTaskIds(props.atRisk))
+/** The due chip, as on the calendar: "due 16:00", "overdue · Mon 7 Dec" (red) or "late · due Fri 10:00" (amber). */
+function due(item: CalendarItem) {
+  const chip = item.source.type === 'block' ? dueChip(item.source.block, item.start, new Date(), props.timeZone, locale.value, late.value) : null
+  return chip ? { label: t(`calendar.${chip.kind}`, { time: chip.time }), cls: chip.kind === 'due' ? 'due' : `due ${chip.kind}` } : null
 }
 </script>
 
@@ -44,7 +52,10 @@ function sub(item: CalendarItem) {
       <span class="tm" :class="{ now: isNow(item) }">{{ isNow(item) ? t('calendar.now') : time(item.start) }}</span>
       <button type="button" class="ev" :class="[item.variant, { selected: item.key === selectedKey, tentative: isTentative(item), done: isDone(item) }]" :aria-pressed="item.key === selectedKey" @click="emit('select', item)">
         <b v-if="item.variant !== 'free'"><template v-if="isDone(item)"><Icon name="check" class="done-ic" :stroke="2.4" /><span class="sr-only">{{ t('calendar.doneLabel') }} </span></template>{{ title(item) }}</b><template v-else>{{ title(item) }}</template>
-        <span v-if="isTentative(item)" class="chips"><span class="chip waiting">{{ t('calendar.waitingForYou') }}</span></span>
+        <span v-if="isTentative(item) || due(item)" class="chips">
+          <span v-if="isTentative(item)" class="chip waiting">{{ t('calendar.waitingForYou') }}</span>
+          <span v-if="due(item)" class="chip" :class="due(item)!.cls">{{ due(item)!.label }}</span>
+        </span>
         <span v-if="sub(item)" class="s">{{ sub(item) }}</span>
       </button>
     </li>

@@ -132,6 +132,7 @@ const routes: Route[] = [
     return ok({ done: n('done'), moved: n('stillOn'), waiting: n('waiting'), dropped: n('notRelevant'), skipped: cleanup.tasks.length - answers.length })
   }],
   ['GET', /^\/api\/sources\/status$/, () => ok({ sources: [], team: [] })],
+  ['POST', /^\/api\/commitments\/([^/]+)\/reschedule$/, (m, __, body) => ok({ id: `${m[1]}-next`, dueAt: (body as { dueAt: string }).dueAt, estimateSeconds: 900, state: 'open' })],
   ['GET', /^\/api\/commitments\/summary$/, () => ok({ kept: 3, due: 5, pastWindowTaskIds: person.personPlan.pastWindow })],
   ['GET', /^\/api\/routines$/, () => ok([])],
   ['GET', /^\/api\/connections\/[^/]+\/feed$/, () => ok(firefliesFeed)],
@@ -180,11 +181,17 @@ const routes: Route[] = [
   ])],
 ]
 
+/** kept-mock-attention=moved (ui-check today-missed): a missed commitment Kept has already placed again, in the strip's first three. */
+function withMovedMiss(cookie: string, path: string, found: MockAnswer): MockAnswer {
+  if (!cookie.includes('kept-mock-attention=moved') || path !== '/api/attention' || found.status !== 200) return found
+  return { ...found, body: { ...(found.body as object), unassigned: [], missed: [person.movedMiss] } }
+}
+
 export function answer(method: string, url: string, body: unknown, cookie = ''): MockAnswer | null {
   const { pathname, searchParams } = new URL(url, 'http://mock')
   for (const [m, pattern, respond] of routes) {
     const match = m === method ? pathname.match(pattern) : null
-    if (match) return withTwenty(cookie, pathname, afterLive(cookie, pathname, searchParams, respond(match, searchParams, body)))
+    if (match) return withMovedMiss(cookie, pathname, withTwenty(cookie, pathname, afterLive(cookie, pathname, searchParams, respond(match, searchParams, body))))
   }
   return null
 }

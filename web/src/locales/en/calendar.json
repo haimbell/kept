@@ -22,6 +22,8 @@
   "part": "part {part} of {count}",
   "rank": "rank {rank}",
   "due": "due {time}",
+  "overdue": "overdue · {time}",
+  "late": "late · due {time}",
   "target": "by {time}",
   "free": "Free · {duration}",
   "constant": "Constant · {name}",

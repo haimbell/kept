@@ -258,6 +258,40 @@ public sealed class MemberTests(KeptApiFactory factory) : IClassFixture<KeptApiF
     }
 
     [Fact]
+    public async Task A_missed_commitment_kept_in_the_plan_says_where_and_confirming_that_time_clears_it()
+    {
+        var maya = await TeamMemberAsync("maya.moved@example.com");
+        // Needed by Monday; Maya says she'll have it by 10:00 today.
+        var item = await CreateAsync(maya.Manager, new { title = "Initech follow-up", managerEffortSeconds = 3600, ownerId = maya.Id, deadlineAt = Local("17:00", 4) });
+        await Json(await maya.Client.PostAsJsonAsync($"/api/tasks/{item}/commit", new { dueAt = Local("10:00"), estimateSeconds = 3600 }, Ct), HttpStatusCode.OK);
+
+        // 11:00 and not done: the commitment lapsed, and the replan has already put the work later today.
+        factory.Clock.Set(Local("11:00").ToUniversalTime());
+        (await maya.Client.PostAsJsonAsync("/api/plan/replan", new { }, Ct)).EnsureSuccessStatusCode();
+        var list = await maya.Client.GetFromJsonAsync<JsonElement>("/api/attention", Ct);
+        var missed = Assert.Single(list.GetProperty("missed").EnumerateArray());
+        var placed = missed.GetProperty("placed").EnumerateArray().Select(p => (Start: p.GetProperty("start").GetDateTimeOffset(), End: p.GetProperty("end").GetDateTimeOffset())).ToList();
+        Assert.NotEmpty(placed);
+        Assert.True(placed[0].Start >= Local("11:00"));
+        // Already placed: no dry run for it.
+        Assert.Equal(JsonValueKind.Null, missed.GetProperty("fit").ValueKind);
+
+        // Confirm: the new commitment is due when the placed work ends; inside Monday's window, no reason needed.
+        var commitment = missed.GetProperty("commitmentId").GetGuid();
+        await Json(await maya.Client.PostAsJsonAsync($"/api/commitments/{commitment}/reschedule", new { dueAt = placed[^1].End }, Ct), HttpStatusCode.OK);
+
+        list = await maya.Client.GetFromJsonAsync<JsonElement>("/api/attention", Ct);
+        Assert.Empty(list.GetProperty("missed").EnumerateArray());
+        await factory.AsOrgAsync(async (db, _) =>
+        {
+            var open = await db.Commitments.SingleAsync(c => c.WorkItemId == item && c.State == CommitmentState.Open, Ct);
+            Assert.Equal(placed[^1].End, open.DueAt);
+            Assert.Equal(CommitmentState.Missed, (await db.Commitments.SingleAsync(c => c.Id == commitment, Ct)).State);
+        });
+        factory.Clock.Set(NineLocal);
+    }
+
+    [Fact]
     public async Task Start_done_and_not_done_keep_the_plan_and_the_commitment_honest()
     {
         var maya = await TeamMemberAsync("maya.do@example.com");

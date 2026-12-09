@@ -2,13 +2,13 @@
 import { liveMotion, useLiveChanges } from '../lib/live'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { Span } from '../api/plan'
+import type { PlanReport, Span } from '../api/plan'
 import { useCalendarDrag, type DragColumn } from '../composables/useCalendarDrag'
 import { columns, FREE_LABEL_PX, FREE_MIN_PX, MIN_BLOCK_PX, NARROW_PX, ONELINE_PX, stack } from '../lib/calendarLayout'
 import type { DragMode } from '../lib/dragPlan'
 import { overlapWhat } from '../lib/overlaps'
-import { hourRange, isDone, isTentative, sourceLabel, type CalendarItem, type CalendarVariant } from '../lib/planCalendar'
-import { formatDue, formatMinutes, formatTime, minutesFrom } from '../lib/time'
+import { dueChip, hourRange, isDone, isTentative, lateTaskIds, sourceLabel, type CalendarItem, type CalendarVariant } from '../lib/planCalendar'
+import { formatMinutes, formatTime, minutesFrom } from '../lib/time'
 import Icon from './Icon.vue'
 import SourceChip from './SourceChip.vue'
 
@@ -45,6 +45,8 @@ const props = withDefaults(
     editable?: boolean
     /** Grey the hours outside workingHours: when the person can't be reached (Person page). */
     shadeOffHours?: boolean
+    /** The plan's report.atRisk: tasks it finishes past their target get a "late" chip. */
+    atRisk?: PlanReport['atRisk'] | null
   }>(),
   {
     now: null,
@@ -59,6 +61,7 @@ const props = withDefaults(
     label: undefined,
     editable: false,
     shadeOffHours: false,
+    atRisk: null,
   },
 )
 
@@ -224,18 +227,21 @@ function subtitle(item: CalendarItem): string | null {
   return parts.join(' · ')
 }
 
-function due(item: CalendarItem): string | null {
-  if (item.source.type !== 'block' || item.source.block.blockType !== 'deadline') return null
-  const at = item.source.block.task?.deadlineAt ?? item.source.block.task?.targetAt
-  return at ? t('calendar.due', { time: formatDue(at, item.start, props.timeZone, locale.value) }) : null
+const late = computed(() => lateTaskIds(props.atRisk))
+/** "due 16:00", "overdue · Mon 7 Dec" (red) or "late · due Fri 10:00" (amber), with its chip classes. */
+function dueOf(item: CalendarItem): { label: string; cls: string } | null {
+  if (item.source.type !== 'block') return null
+  const chip = dueChip(item.source.block, item.start, new Date(), props.timeZone, locale.value, late.value)
+  return chip ? { label: t(`calendar.${chip.kind}`, { time: chip.time }), cls: chip.kind === 'due' ? 'due' : `due ${chip.kind}` } : null
 }
+const due = (item: CalendarItem) => dueOf(item)?.label ?? null
 
 /** The one chip a one-line block keeps: "waiting for you" for held time, its due time, or "be on time" for a client meeting. */
 function keyChip(item: CalendarItem): { label: string; cls: string } | null {
   if (isTentative(item)) return { label: t('calendar.waitingForYou'), cls: 'waiting' }
   if (item.source.type === 'group' && item.source.blocks.some((b) => b.task?.waiting)) return { label: t('calendar.waitingForYou'), cls: 'waiting' }
-  const d = due(item)
-  if (d) return { label: d, cls: 'due' }
+  const d = dueOf(item)
+  if (d) return d
   if (item.source.type === 'event' && item.source.event.audience === 'client') return { label: t('calendar.beOnTime'), cls: 'strict' }
   return null
 }
@@ -323,7 +329,7 @@ const liveChanged = useLiveChanges(() => positioned.value, (p) => motionKey.valu
             <span v-else class="t"><template v-if="isDone(p.item)"><Icon name="check" class="done-ic" :stroke="2.4" /><span class="sr-only">{{ t('calendar.doneLabel') }} </span></template>{{ title(p.item) }}</span>
             <span v-if="isTentative(p.item) || due(p.item)" class="chips">
               <span v-if="isTentative(p.item)" class="chip waiting">{{ t('calendar.waitingForYou') }}</span>
-              <span v-if="due(p.item)" class="chip due">{{ due(p.item) }}</span>
+              <span v-if="dueOf(p.item)" class="chip" :class="dueOf(p.item)!.cls">{{ dueOf(p.item)!.label }}</span>
             </span>
             <span v-if="subtitle(p.item) && !plain(p.item)" class="s">{{ subtitle(p.item) }}</span>
             <span v-if="!compact && p.item.source.type === 'block' && p.item.source.block.task && p.height >= 64" class="chips">

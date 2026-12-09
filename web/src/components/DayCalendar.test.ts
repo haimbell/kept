@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Block } from '../api/plan'
 import type { CalendarItem } from '../lib/planCalendar'
 import { render, text } from '../test/render'
@@ -19,6 +19,13 @@ function block(id: string, start: string, end: string, over: Partial<Block['task
   return { key: `b:${id}`, variant: 'deadline', start: b.start, end: b.end, source: { type: 'block', block: b } }
 }
 
+// The sample day is Monday 30 November, seen at 08:00 that morning: its deadlines are still ahead.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(at('08:00')))
+})
+afterAll(() => vi.useRealTimers())
+
 const props = (items: CalendarItem[]) => ({ dayStart, timeZone: 'UTC', items, range: [8, 18], selectable: true })
 const blocks = (html: string) => html.match(/<button[^>]*class="blk[^"]*"[^>]*>/g) ?? []
 
@@ -33,6 +40,18 @@ describe('DayCalendar short blocks', () => {
     expect(html).not.toContain('class="sr"')
     expect(html).toContain('<span class="chip due">due 14:00</span>')
     expect(html).toMatch(/<span class="sr-only">, key account · #onboarding · Email · From Maya Cohen<\/span>/)
+  })
+
+  it('says overdue, dated and red, once the deadline has passed; late, amber, when the plan finishes past the target', async () => {
+    vi.setSystemTime(new Date(at('15:00')))
+    try {
+      const atRisk = [{ taskId: 't-Bo', title: 'Reply to Bo', kind: 'pastTarget' as const, plannedEnd: at('16:15'), targetAt: at('15:30'), deadlineAt: '2026-12-01T10:00:00Z' }]
+      const html = await render(DayCalendar, { ...props([block('Lina', '15:10', '15:25'), block('Bo', '16:00', '16:15', { targetAt: at('15:30'), deadlineAt: '2026-12-01T10:00:00Z' })]), atRisk })
+      expect(html).toContain('<span class="chip due overdue">overdue · Mon, Nov 30</span>')
+      expect(html).toContain('<span class="chip due late">late · due Tue 10:00</span>')
+    } finally {
+      vi.setSystemTime(new Date(at('08:00')))
+    }
   })
 
   it('names the day on the due chip when the deadline is on another day', async () => {
