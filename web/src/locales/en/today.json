@@ -91,7 +91,15 @@
     "pr": "PR #{n}",
     "continued": "went on {day}",
     "widen": "Click a lane to see more of it",
-    "even": "Show both lanes evenly"
+    "even": "Show both lanes evenly",
+    "sinceTime": "since {time}",
+    "startedDay": "started {day}",
+    "merged": "merged",
+    "closed": "closed in GitHub",
+    "markDone": "Mark done",
+    "markFailed": "Couldn't mark it done. Try again.",
+    "foldLabel": "Waiting on you",
+    "fold": { "review": "{n} to review", "merged": "{n} merged", "closed": "{n} closed", "idle": "{n} idle" }
   },
   "cleanup": {
     "open": "Cleanup: {n} past their deadline",

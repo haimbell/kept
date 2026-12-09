@@ -91,7 +91,15 @@
     "pr": "PR #{n}",
     "continued": "המשיך ב{day}",
     "widen": "לחיצה על צד מרחיבה אותו",
-    "even": "הצגת שני הצדדים בשווה"
+    "even": "הצגת שני הצדדים בשווה",
+    "sinceTime": "מאז {time}",
+    "startedDay": "התחיל ב{day}",
+    "merged": "מוזג",
+    "closed": "נסגר ב-GitHub",
+    "markDone": "סימון כבוצע",
+    "markFailed": "לא הצלחנו לסמן כבוצע. נסו שוב.",
+    "foldLabel": "מחכה לך",
+    "fold": { "review": "{n} לבדיקה", "merged": "{n} מוזגו", "closed": "{n} נסגרו", "idle": "{n} לא פעילים" }
   },
   "cleanup": {
     "open": "ניקוי: {n} עברו את הדדליין",

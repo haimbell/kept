@@ -70,7 +70,42 @@ public static class GitHubSignals
     };
 
     /// <summary>The same signal, done in GitHub (closed, merged, reviewed, unassigned, answered): Kept suggests done.</summary>
-    public static Signal Resolved(Signal s, DateTimeOffset at, SignalActor? by) => s with { ResolvedInSource = true, ResolvedAt = at, ResolvedBy = by };
+    /// <param name="closedAs">"merged" or "closed" when the issue or PR itself left; null when only the person's part is done.</param>
+    public static Signal Resolved(Signal s, DateTimeOffset at, SignalActor? by, string? closedAs = null) => s with
+    {
+        ResolvedInSource = true, ResolvedAt = at, ResolvedBy = by,
+        Hints = closedAs is null ? s.Hints : new Dictionary<string, string>(s.Hints) { [SignalHints.ClosedAs] = closedAs },
+    };
+
+    public static string ClosedAs(bool merged) => merged ? "merged" : "closed";
+
+    /// <summary>
+    /// A task tied to the issue or PR by a link made in Kept (an agent, add_task, an agent's PR), with no signal of its
+    /// own on it: the issue closed or the PR merged, so Kept suggests done. Born resolved; the person confirms.
+    /// </summary>
+    public static Signal Done(Guid ownerId, string thread, string? url, string title, DateTimeOffset at, SignalActor? by, bool merged)
+    {
+        var hash = thread.LastIndexOf('#');
+        var repo = hash > 0 ? thread[..hash] : thread;
+        return new Signal
+        {
+            UserId = ownerId,
+            Provider = SignalProviders.GitHub,
+            Kind = SignalKind.Other,
+            ExternalId = GitHubLinkedWork.LinkedId(thread),
+            ThreadId = thread,
+            Url = url ?? $"https://github.com/{repo}/issues/{thread[(hash + 1)..]}",
+            Title = GitHubText.Clip(string.IsNullOrWhiteSpace(title) ? thread : title.Trim(), 300),
+            Snippet = GitHubText.Clip(merged ? $"{thread} was merged" : $"{thread} was closed", GitHubText.MaxSnippet),
+            Channel = repo,
+            OccurredAt = at,
+            LastActivityAt = at,
+            ResolvedInSource = true,
+            ResolvedAt = at,
+            ResolvedBy = by,
+            Hints = new Dictionary<string, string> { [SignalHints.ClosedAs] = ClosedAs(merged) },
+        };
+    }
 }
 
 /// <summary>Who an event is about on GitHub: an id when the payload has one (assignees, reviewers), else a login (mentions).</summary>
@@ -88,8 +123,11 @@ public sealed record GitHubEmit(GitHubTarget Target, Signal Signal) : GitHubEffe
 /// <summary>That person's signal is done in GitHub (review submitted, unassigned, request removed).</summary>
 public sealed record GitHubResolve(GitHubTarget Target, string ExternalId, DateTimeOffset At, SignalActor? By) : GitHubEffect;
 
-/// <summary>The issue or PR closed or merged: every open signal on it, for everyone, is done.</summary>
-public sealed record GitHubResolveThread(string Thread, DateTimeOffset At, SignalActor? By) : GitHubEffect;
+/// <summary>
+/// The issue or PR closed or merged: every open signal on it, for everyone, is done, and so is every open task tied to
+/// it by a link made in Kept (<see cref="GitHubLinkedWork"/>).
+/// </summary>
+public sealed record GitHubResolveThread(string Thread, DateTimeOffset At, SignalActor? By, bool Merged = false, string? Title = null) : GitHubEffect;
 
 /// <summary>The person commented in the thread: their mentions there from before are answered.</summary>
 public sealed record GitHubAnswered(GitHubTarget Target, string Thread, DateTimeOffset At) : GitHubEffect;
@@ -129,7 +167,7 @@ public static class GitHubEvents
                         effects.Add(new GitHubResolve(GitHubTarget.Of(reviewer), GitHubIds.ReviewId(item.Thread), at, Actor(sender)));
                         break;
                     case "closed":
-                        effects.Add(new GitHubResolveThread(item.Thread, item.MergedAt ?? item.ClosedAt ?? at, Actor(sender)));
+                        effects.Add(new GitHubResolveThread(item.Thread, item.MergedAt ?? item.ClosedAt ?? at, Actor(sender), item.Merged, item.Title));
                         break;
                     case "opened" or "reopened" or "ready_for_review" when !item.Closed:
                         foreach (var a in item.Assignees.Where(a => !SameAs(a, item.Author)))

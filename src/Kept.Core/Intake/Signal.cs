@@ -175,6 +175,9 @@ public static class SignalHints
 
     /// <summary>"client", "internal", "none": a meeting's audience.</summary>
     public const string Audience = "audience";
+
+    /// <summary>"merged" or "closed": how a GitHub pull request or issue that is done in the source left.</summary>
+    public const string ClosedAs = "closedAs";
 }
 
 /// <summary>What the sink did with one signal.</summary>

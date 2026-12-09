@@ -60,6 +60,7 @@ const nowTop = computed(() => {
       <span class="chips">
         <span class="chip st">{{ barState(p.bar, now, timeZone, locale, t, p.height < 64).label }}</span>
         <span v-if="prLabel(p.bar.run, t)" class="chip pr">{{ prLabel(p.bar.run, t) }}</span>
+        <span v-if="p.bar.run.taskOpen && p.bar.run.doneInSource" class="chip done">{{ t(`today.agents.${p.bar.run.doneInSource}`) }}</span>
         <span v-if="!p.bar.run.taskPlanned" class="chip unplanned">{{ t('today.agents.notPlanned') }}</span>
         <span v-if="carriedFrom(p.bar, timeZone, locale, t)" class="chip">{{ carriedFrom(p.bar, timeZone, locale, t) }}</span>
       </span>
@@ -85,6 +86,7 @@ const nowTop = computed(() => {
 .blk.agent.finished .st { background: var(--accent-soft); color: var(--accent-ink); }
 .blk.agent.idle { border-style: dashed; border-inline-start-style: solid; border-inline-start-color: var(--faint); }
 .blk.agent .unplanned { background: var(--warn-bg); color: var(--warn-ink); }
+.blk.agent .done { background: var(--ok-bg); color: var(--ok-ink); }
 .blk.agent.selected { box-shadow: 0 0 0 4px var(--focus); }
 .agent-lane .now > span { display: none; }
 </style>

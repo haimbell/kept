@@ -21,7 +21,8 @@ namespace Kept.Api.Sources.GitHub;
 /// <item>installation and installation_repositories keep track of where the App is installed.</item>
 /// <item>issues, pull_request, pull_request_review, issue_comment and pull_request_review_comment become signals for
 /// the Kept people they concern (matched by their connected GitHub id or login; anyone else is ignored), and a close,
-/// merge or submitted review marks theirs done in the source, so Kept suggests done.</item>
+/// merge or submitted review marks theirs done in the source, so Kept suggests done. A close or merge does the same for
+/// open tasks tied to the issue or PR by a link made in Kept (<see cref="GitHubLinkedWork"/>).</item>
 /// </list>
 /// Without a reachable URL nothing arrives here and each person's connection polls instead.
 /// </summary>
@@ -130,7 +131,7 @@ public sealed class GitHubWebhookModule : IEndpointModule
 /// with that GitHub id, or that login for a mention) and hands their signals to the intake sink, the same path a
 /// sync takes. A target nobody in Kept connected is ignored.
 /// </summary>
-public sealed class GitHubWebhookIntake(KeptDbContext db, ISignalSink sink, ILogger<GitHubWebhookIntake> log)
+public sealed class GitHubWebhookIntake(KeptDbContext db, ISignalSink sink, GitHubLinkedWork linked, ILogger<GitHubWebhookIntake> log)
 {
     private sealed record Person(Guid UserId, Guid ConnectionId, string ExternalUserId, string? Login);
 
@@ -168,7 +169,14 @@ public sealed class GitHubWebhookIntake(KeptDbContext db, ISignalSink sink, ILog
                             a.At, GitHubSignals.Actor(new GitHubUser(0, p.Login ?? a.Target.Login)), ct);
                         break;
                     case GitHubResolveThread t:
-                        count += await ResolveAsync(db.IncomingSignals.Where(s => s.ThreadId == t.Thread), t.At, t.By, ct);
+                        count += await ResolveAsync(db.IncomingSignals.Where(s => s.ThreadId == t.Thread), t.At, t.By, ct, GitHubSignals.ClosedAs(t.Merged));
+                        // Tasks tied to it by a link made in Kept (an agent, add_task, an agent's PR) with no signal of their own on it.
+                        foreach (var done in await linked.DoneAsync(await linked.ForThreadAsync(t.Thread, null, ct), t.At, t.By, t.Merged, t.Title, ct))
+                        {
+                            await sink.UpsertAsync(done, ct);
+                            count++;
+                        }
+
                         break;
                 }
             }
@@ -181,12 +189,12 @@ public sealed class GitHubWebhookIntake(KeptDbContext db, ISignalSink sink, ILog
         return count;
     }
 
-    private async Task<int> ResolveAsync(IQueryable<IncomingSignal> query, DateTimeOffset at, SignalActor? by, CancellationToken ct)
+    private async Task<int> ResolveAsync(IQueryable<IncomingSignal> query, DateTimeOffset at, SignalActor? by, CancellationToken ct, string? closedAs = null)
     {
         var open = await query.AsNoTracking().Where(s => s.Provider == SignalProviders.GitHub && !s.ResolvedInSource).Take(200).ToListAsync(ct);
         foreach (var row in open)
         {
-            await sink.UpsertAsync(GitHubSignals.Resolved(IntakeService.ToSignal(row), at, by), ct);
+            await sink.UpsertAsync(GitHubSignals.Resolved(IntakeService.ToSignal(row), at, by, closedAs), ct);
         }
 
         return open.Count;

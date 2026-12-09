@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Kept.Api.Mcp;
 using Kept.Api.Platform;
+using Kept.Api.Sources.GitHub;
 using Kept.Core.Agents;
 using Kept.Core.Intake;
 using Kept.Core.Notifications;
@@ -17,10 +18,10 @@ namespace Kept.Api.Agents;
 /// source, "owner/repo#45"); nothing is guessed. With no link the agent is told so and asks the person, who picks a
 /// task (the link is then kept) or has one created. Only the caller's own open tasks.
 /// </summary>
-public sealed partial class AgentSessionService(KeptDbContext db, AgentService tasks, IHttpContextAccessor http, TimeProvider clock)
+public sealed partial class AgentSessionService(KeptDbContext db, AgentService tasks, GitHubLinkedWork links, IHttpContextAccessor http, TimeProvider clock)
 {
     /// <summary>The ExternalId prefix of a GitHub link the person made through an agent ("linked:owner/repo#45").</summary>
-    public const string LinkedPrefix = "linked:";
+    public const string LinkedPrefix = GitHubLinkedWork.LinkedPrefix;
 
     /// <summary>A heartbeat closer than this to the last one isn't written.</summary>
     private static readonly TimeSpan HeartbeatEvery = TimeSpan.FromMinutes(1);
@@ -65,6 +66,22 @@ public sealed partial class AgentSessionService(KeptDbContext db, AgentService t
                 .OrderByDescending(i => i.UpdatedAt).Take(5).ToListAsync();
             if (linked.Count == 0)
             {
+                // A task that points to it by its own link (add_task's URL, an agent's PR) is the one: name it, don't make another.
+                var pointing = (await links.ForThreadAsync(thread, me.Id, default)).Select(w => w.Title).Distinct().Take(5).ToList();
+                if (pointing.Count == 1)
+                {
+                    throw new McpException(S(c,
+                        $"No Kept task is linked to {thread} yet, but \"{pointing[0]}\" points to it. Call agent_started again with work set to \"{pointing[0]}\" and issue set to this URL; that links them. Don't create another task.",
+                        $"אין ב-Kept משימה שמקושרת ל-{thread}, אבל \"{pointing[0]}\" מפנה אליו. קרא/י שוב ל-agent_started עם work = \"{pointing[0]}\" ו-issue = הקישור הזה; זה מקשר ביניהן. אל תיצור/י משימה נוספת."));
+                }
+
+                if (pointing.Count > 1)
+                {
+                    throw new McpException(S(c,
+                        $"No Kept task is linked to {thread} yet, but {c.Text.List(pointing.Select(t => $"\"{t}\""))} point to it. Ask the person which, then call agent_started with work set to its title and issue set to this URL. Don't create another task.",
+                        $"אין ב-Kept משימה שמקושרת ל-{thread}, אבל {c.Text.List(pointing.Select(t => $"\"{t}\""))} מפנות אליו. שאל/י את האדם איזו, ואז קרא/י ל-agent_started עם work = שם המשימה ו-issue = הקישור הזה. אל תיצור/י משימה נוספת."));
+                }
+
                 var open = await db.WorkItems.AsNoTracking().Where(i => i.OwnerId == me.Id && i.Status == WorkStatus.Open)
                     .OrderByDescending(i => i.UpdatedAt).Select(i => i.Title).Take(8).ToListAsync();
                 var list = open.Count == 0 ? S(c, "They have no open tasks.", "אין לו/ה משימות פתוחות.") : c.Text.List(open.Select(t => $"\"{t}\""));
@@ -193,6 +210,16 @@ public sealed partial class AgentSessionService(KeptDbContext db, AgentService t
         session.Summary = Clip(summary, AgentSession.MaxSummaryLength) is { Length: > 0 } said ? said : null;
         session.PullRequestUrl = Uri.TryCreate(pullRequest?.Trim(), UriKind.Absolute, out var pr) && pr.Scheme is "https" or "http"
             ? Clip(pr.ToString(), AgentSession.MaxUrlLength) : null;
+        // The PR is the task's from now on: merged, Kept suggests done; add_task with its URL finds this task.
+        if (ThreadOf(session.PullRequestUrl) is { } prThread
+            && !await db.WorkItemSources.AnyAsync(s => s.WorkItemId == session.WorkItemId && s.Provider == SignalProviders.GitHub && s.ThreadId == prThread))
+        {
+            db.WorkItemSources.Add(new WorkItemSource
+            {
+                WorkItemId = session.WorkItemId, Provider = SignalProviders.GitHub, ExternalId = LinkedPrefix + prThread, ThreadId = prThread,
+                Url = session.PullRequestUrl, AddedAt = now,
+            });
+        }
         // The person's move: one "Needs you" push, the task's title with what the agent said.
         var he = c.Text.He;
         db.Notifications.Add(new Notification

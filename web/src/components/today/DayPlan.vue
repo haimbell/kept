@@ -104,7 +104,7 @@ async function loadAgents() {
   agentRuns.value = await agentsApi.day(date.value).then((r) => r.runs).catch(() => [])
 }
 watch(date, loadAgents, { immediate: true })
-const agents = computed(() => (day.value ? agentDay(agentRuns.value, day.value.dayStart, day.value.dayEnd, now.value) : { bars: [], lines: [] }))
+const agents = computed(() => (day.value ? agentDay(agentRuns.value, day.value.dayStart, day.value.dayEnd, now.value) : { bars: [], lines: [], fold: { review: 0, merged: 0, closed: 0, idle: 0 } }))
 /** Everyone has the My agents lane, empty on a day no agent ran. */
 const hasAgents = computed(() => !!day.value)
 /** A run's task, opened from the agents lane: its card leads with the agent's state, not your Start. */
@@ -315,7 +315,7 @@ function readAloud() {
           <p class="lane-h">
             <button type="button" class="lane-btn" :aria-pressed="focused === 'agents'" :title="focused === 'agents' ? t('today.agents.even') : t('today.agents.widen')" @click="evenLanes('agents', $event)"><Icon name="bot" class="lane-ic" />{{ t('today.agents.title') }}</button>
           </p>
-          <div class="lane-top"><AgentLines :lines="agents.lines" :time-zone="day.timeZone" :selected-task-id="selectedTask" @open="openAgentTask" /></div>
+          <div class="lane-top"><AgentLines :lines="agents.lines" :fold="agents.fold" :time-zone="day.timeZone" :selected-task-id="selectedTask" @open="openAgentTask" @changed="refresh" /></div>
           <div class="wide agent-wide">
             <p v-if="!agents.bars.length" class="lane-empty">{{ t('today.agents.empty') }}</p>
             <AgentLane :bars="agents.bars" :day-start="day.dayStart" :time-zone="day.timeZone" :range="range" :hour-height="64" :now="now" :selected-task-id="selectedTask" @open="openAgentTask" />

@@ -22,6 +22,7 @@ const liveChanged = useLiveChanges(() => props.bars, (b) => b.run.id, (b) => `${
         <span class="chips">
           <span class="chip st">{{ barState(b, now, timeZone, locale, t).label }}</span>
           <span v-if="prLabel(b.run, t)" class="chip">{{ prLabel(b.run, t) }}</span>
+          <span v-if="b.run.taskOpen && b.run.doneInSource" class="chip done">{{ t(`today.agents.${b.run.doneInSource}`) }}</span>
           <span v-if="!b.run.taskPlanned" class="chip unplanned">{{ t('today.agents.notPlanned') }}</span>
           <span v-if="carriedFrom(b, timeZone, locale, t)" class="chip">{{ carriedFrom(b, timeZone, locale, t) }}</span>
         </span>
@@ -47,4 +48,5 @@ const liveChanged = useLiveChanges(() => props.bars, (b) => b.run.id, (b) => `${
 .ev.finished .st { background: var(--accent-soft); color: var(--accent-ink); }
 .ev.idle { border-style: dashed; border-inline-start-style: solid; border-inline-start-color: var(--faint); }
 .ev .unplanned { background: var(--warn-bg); color: var(--warn-ink); }
+.ev .done { background: var(--ok-bg); color: var(--ok-ink); }
 </style>

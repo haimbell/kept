@@ -14,6 +14,7 @@ public sealed class GitHubServicesModule : IServiceModule
         services.AddHttpClient<IGitHubClient, GitHubHttpClient>(c => c.Timeout = TimeSpan.FromSeconds(30));
         services.AddScoped<GitHubInstallations>();
         services.AddScoped<GitHubWebhookIntake>();
+        services.AddScoped<GitHubLinkedWork>();
         services.AddScoped<ISignalConnector, GitHubConnector>();
         services.AddScoped<IConnectionRevoker, GitHubRevoker>();
         services.AddSingleton(GitHubAppAssist.Source);
