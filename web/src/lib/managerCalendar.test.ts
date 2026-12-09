@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import type { Block } from '../api/plan'
 import type { ManagerDay, ManagerItem } from '../api/team'
-import { groupLabel, managerEntries, titleLines } from './managerCalendar'
+import { groupBlocks, groupLabel, managerEntries, titleLines } from './managerCalendar'
+import type { CalendarItem } from './planCalendar'
 
 const at = (hhmm: string) => `2026-12-01T${hhmm}:00Z`
 const task = (from: string, to: string, title: string, fromYou = false): ManagerItem => ({ kind: 'task', start: at(from), end: at(to), title, taskId: title, fromYou })
@@ -31,5 +33,25 @@ describe('managerEntries', () => {
     expect(groupLabel([task('09:00', '09:15', 'Call Lumen'), task('09:15', '09:30', 'Email Ostra')], count)).toBe('2 tasks')
     expect(titleLines(10)).toBe(1)
     expect(titleLines(40)).toBe(2)
+  })
+})
+
+describe('groupBlocks', () => {
+  const block = (from: string, to: string, title: string, done = false): CalendarItem => {
+    const b = {
+      id: title, start: at(from), end: at(to), blockType: 'focus', pinned: false, part: 1, partCount: 1, recurring: null,
+      task: { id: title, title, timeClass: 'flexible', horizon: 'today', rank: 50, tags: [], sources: [], targetAt: null, deadlineAt: null, context: null, effortSeconds: 900, goalId: null, done },
+    } as Block
+    return { key: `b:${title}`, variant: 'focus', start: b.start, end: b.end, source: { type: 'block', block: b } }
+  }
+
+  it('keeps done work out of a group of short tasks, so it shows as done', () => {
+    const { items, groups } = groupBlocks([
+      block('09:00', '09:15', 'Follow up · Lumen'), block('09:15', '09:30', 'Follow up · Ostra'), block('09:30', '09:45', 'Reply on #5743', true),
+      block('09:45', '10:00', 'Follow up · Vela'),
+    ])
+    expect([...groups.values()].flat().map((b) => b.task!.title)).toEqual(['Follow up · Lumen', 'Follow up · Ostra'])
+    expect(items.map((i) => i.key)).toEqual([`g:${at('09:00')}`, 'b:Reply on #5743', 'b:Follow up · Vela'])
+    expect(groupBlocks([block('09:00', '09:15', 'A'), block('09:15', '09:30', 'B'), block('09:30', '09:45', 'C')]).groups.size).toBe(1)
   })
 })

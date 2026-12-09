@@ -22,8 +22,11 @@ namespace Kept.Api.Sources.Twenty;
 /// a reply like "I'll check and come back to you" leaves it OPEN and waiting on the customer: still the owner's work.
 /// PENDING, HOLD and DEV are someone else's move. Each stretch on us is its own piece of work (the id carries when it
 /// began, from <c>waitingSince</c>) and lasts while the ticket stays on us, through the owner's interim replies; once it
-/// leaves, Kept suggests done, and the next stretch is new work. Spam-triaged tickets, and records with no ticket number
-/// (blank rows, not Zendesk tickets), are skipped.
+/// leaves (the owner's reply set it PENDING, HOLD, DEV, SOLVED or CLOSED) the owner's work is done by itself, at the time
+/// it left (<see cref="LeftAt"/>), and the next stretch is new work. Only on-us tickets are listed, so one that left is
+/// missing from a complete read and read on its own to see why: deleted, or now someone else's (or nobody's), and Kept
+/// only suggests done, since the work may have gone on elsewhere; re-triaged as spam, the owner's work is dropped, not
+/// done. Spam-triaged tickets, and records with no ticket number (blank rows, not Zendesk tickets), are skipped.
 /// </remarks>
 public static class TwentyTickets
 {
@@ -48,8 +51,11 @@ public static class TwentyTickets
         (Str(t, "waitingOn") == "US" || Ours.Contains(Str(t, "status") ?? ""))
         && !Finished.Contains(Str(t, "status") ?? "")
         && Str(t, "deletedAt") is null
-        && !string.Equals(Str(t, "triage"), "SPAM", StringComparison.OrdinalIgnoreCase)
+        && !Spam(t)
         && t.TryGetProperty("ticketNumber", out var n) && n.ValueKind == JsonValueKind.Number;
+
+    /// <summary>Triaged as spam: never work; an owner's task for it is dropped, not done.</summary>
+    public static bool Spam(JsonElement t) => string.Equals(Str(t, "triage"), "SPAM", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The tickets on us, and whether the read was complete. Null: the workspace has no tickets object.</summary>
     public static async Task<(List<JsonElement> Tickets, bool Complete)?> ReadAsync(ITwentyClient twenty, TwentySettings settings, CancellationToken ct)
@@ -128,6 +134,13 @@ public static class TwentyTickets
         return WorkingClock.Add(opened, UnownedWorkingDays * dayMinutes, week, zone);
     }
 
+    /// <summary>
+    /// When a ticket that is no longer on us left: its last update in Zendesk (the reply that set it pending), else in
+    /// Twenty, else <paramref name="now"/>; never before its stretch <paramref name="began"/>, nor after now.
+    /// </summary>
+    public static DateTimeOffset LeftAt(JsonElement ticket, DateTimeOffset began, DateTimeOffset now) =>
+        (Date(ticket, "zendeskUpdatedAt") ?? Date(ticket, "updatedAt")) is { } at && at <= now ? at < began ? began : at : now;
+
     /// <summary>When the ticket started waiting on its first answer: opened in Zendesk, else added to Twenty.</summary>
     public static DateTimeOffset Opened(JsonElement ticket) => Date(ticket, "openedAt") ?? Date(ticket, "createdAt") ?? DateTimeOffset.UnixEpoch;
 
@@ -177,6 +190,13 @@ public static class TwentyTickets
         var colon = rest.IndexOf(':');
         return colon < 0 ? rest : rest[..colon];
     }
+
+    /// <summary>When a stretch began, from its external id ("ticket:{id}:{ticks}"); null for any other id.</summary>
+    public static DateTimeOffset? Began(string externalId) =>
+        externalId.StartsWith(IdPrefix, StringComparison.Ordinal) && externalId.LastIndexOf(':') is var colon && colon > IdPrefix.Length
+        && long.TryParse(externalId[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks) && ticks > 0 && ticks <= DateTimeOffset.MaxValue.UtcTicks
+            ? new DateTimeOffset(ticks, TimeSpan.Zero)
+            : null;
 
     private static DateTimeOffset? Date(JsonElement e, string name) =>
         Str(e, name) is { } s && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d) ? d : null;

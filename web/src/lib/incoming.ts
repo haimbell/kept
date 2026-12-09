@@ -8,14 +8,18 @@ export interface Line {
   values: Record<string, string>
 }
 
-/** What intake did with an item, as one short line: "Planned at 11:30", "Linked to …", "Ignored", "On your calendar". */
-export function outcomeLine(item: IncomingItem, timeZone: string, locale: string, now: Date = new Date()): Line {
+/**
+ * What intake did with an item, as one short line: "Planned at 11:30", "Linked to …", "Ignored", "On your calendar",
+ * "Done in Twenty: …" (work done in its source; sourceName names the provider).
+ */
+export function outcomeLine(item: IncomingItem, timeZone: string, locale: string, now: Date = new Date(), sourceName: (provider: string) => string = (p) => p): Line {
   if (item.assignedElsewhere) return { key: 'incoming.outcome.elsewhere', values: {} }
   const work = item.work
   switch (item.outcome) {
     case 'created':
     case 'linked': {
       if (!work) return { key: `incoming.outcome.${item.outcome}`, values: {} }
+      if (work.status === 'done' && item.resolvedInSource) return { key: 'incoming.outcome.doneInSource', values: { title: work.title, source: sourceName(item.provider) } }
       if (work.status === 'done') return { key: 'incoming.outcome.done', values: { title: work.title } }
       if (work.status === 'dropped') return { key: 'incoming.outcome.dropped', values: { title: work.title } }
       const when = work.plannedAt ? plannedWhen(work.plannedAt, timeZone, locale, now) : null

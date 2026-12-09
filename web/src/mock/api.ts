@@ -121,7 +121,7 @@ const routes: Route[] = [
   ['POST', /^\/api\/tasks\/[^/]+\/seen$/, () => ok({ seen: true })],
   ['GET', /^\/api\/tasks\/([^/]+)\/panel$/, (m) => { const p = panel(m[1]!); return p ? ok(p) : { status: 404 } }],
   ['PUT', /^\/api\/tasks\/[^/]+\/notes$/, (_, __, body) => ok(body)],
-  ['GET', /^\/api\/incoming$/, () => ok({ items: [], page: 1, pageSize: 20, hasMore: false })],
+  ['GET', /^\/api\/incoming$/, () => ok({ items: [person.ticketDone], page: 1, pageSize: 20, hasMore: false })],
   ['GET', /^\/api\/morning$/, () => ok({ id: 'morning-1', date: '2026-12-01', text: 'Since yesterday: Netrefer catch-up moved to 14:00 · 2 new from Gmail', changed: true, cleanup: cleanup.tasks.length })],
   ['POST', /^\/api\/morning\/[^/]+\/dismiss$/, () => ({ status: 204 })],
   ['GET', /^\/api\/cleanup$/, () => ok(cleanup)],

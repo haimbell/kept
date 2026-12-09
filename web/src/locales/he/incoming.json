@@ -33,6 +33,7 @@
     "created": "נוסף לתוכנית שלך",
     "linked": "קושר לעבודה קיימת",
     "done": "בוצע: {title}",
+    "doneInSource": "בוצע ב-{source}: {title}",
     "dropped": "הוסר: {title}",
     "linkedPlanned": "קושר ל”{title}”, מתוכנן {when}",
     "linkedTo": "קושר ל”{title}”",

@@ -31,6 +31,14 @@ describe('outcomeLine', () => {
     expect(outcomeLine(item({ work: { ...item().work!, status: 'done' } }), zone, 'en', now).key).toBe('incoming.outcome.done')
     expect(outcomeLine(item({ work: { ...item().work!, plannedAt: null } }), zone, 'en', now).key).toBe('incoming.outcome.notPlanned')
   })
+
+  it('says work done in its source was done there', () => {
+    const done = item({ provider: 'twenty', resolvedInSource: true, work: { ...item().work!, status: 'done' } })
+    expect(outcomeLine(done, zone, 'en', now, () => 'Twenty')).toEqual({
+      key: 'incoming.outcome.doneInSource',
+      values: { title: 'Confirm the seat count with Adèle', source: 'Twenty' },
+    })
+  })
 })
 
 describe('feedbackActions', () => {

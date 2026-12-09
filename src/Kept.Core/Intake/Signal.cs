@@ -65,6 +65,18 @@ public sealed record Signal
     public bool ResolvedInSource { get; init; }
 
     /// <summary>
+    /// With <see cref="ResolvedInSource"/>: the source settles it, so the owner's open work is done at
+    /// <see cref="ResolvedAt"/> without asking (a support ticket in Twenty that stopped being on us).
+    /// </summary>
+    public bool SettledInSource { get; init; }
+
+    /// <summary>
+    /// With <see cref="ResolvedInSource"/>: the source says it was never work (a support ticket re-triaged as spam), so
+    /// the owner's open work is dropped without asking, not done.
+    /// </summary>
+    public bool DroppedInSource { get; init; }
+
+    /// <summary>
     /// Someone else's view of the person's work (an action item a meeting notetaker attributed to them): the task it
     /// becomes waits for their Accept, its time held tentatively, instead of going into the plan firm.
     /// </summary>

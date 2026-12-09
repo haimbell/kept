@@ -60,7 +60,8 @@ public sealed class PersonPlanModule : IEndpointModule
     internal static WeekDto Redact(WeekDto week, PlanOutcome outcome, Guid ownerId)
     {
         var inputs = outcome.Inputs;
-        bool Private(BlockDto b) => b.Task is { } t && (!inputs.Tasks.TryGetValue(t.Id, out var item) || item.Private || item.OwnerId != ownerId);
+        // Done work's past blocks stay plain focus time, as before they carried its title.
+        bool Private(BlockDto b) => b.Task is { Done: false } t && (!inputs.Tasks.TryGetValue(t.Id, out var item) || item.Private || item.OwnerId != ownerId);
         var busyConstants = outcome.Plan.Constants
             .Where(c => inputs.Constants.TryGetValue(c.ConstantId, out var k) && k.ManagerSees == ConstantVisibility.Busy && k.TeamId is null)
             .Select(c => new Interval(c.Start, c.End)).ToList();
@@ -72,7 +73,7 @@ public sealed class PersonPlanModule : IEndpointModule
             var blocks = d.Blocks.Where(b => !Private(b)).Select(b => b with
             {
                 Overlaps = null,
-                Task = b.Task is null ? null : b.Task with { Sources = [.. b.Task.Sources.Select(s => new SourceDto(s.Kind, s.Kind is "person" or "jira" or "github" ? s.Label : null, null))] },
+                Task = b.Task is null or { Done: true } ? null : b.Task with { Sources = [.. b.Task.Sources.Select(s => new SourceDto(s.Kind, s.Kind is "person" or "jira" or "github" ? s.Label : null, null))] },
             }).ToList();
             foreach (var b in blocks)
             {

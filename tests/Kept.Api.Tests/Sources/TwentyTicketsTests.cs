@@ -11,8 +11,8 @@ namespace Kept.Api.Tests.Sources;
 
 /// <summary>
 /// Support tickets kept in Twenty (a custom zendeskTickets object) become work: a ticket on us (NEW or OPEN, or waiting
-/// on us) is its owner's. Interim replies keep the same work; once it is pending, solved or changes hands, Kept suggests
-/// done, and the customer's next message is new work.
+/// on us) is its owner's. Interim replies keep the same work; once it is pending or solved the owner's work is done, at
+/// the time it left; once it changes hands or is deleted, Kept suggests done. The customer's next message is new work.
 /// </summary>
 public sealed class TwentyTicketsTests(KeptApiFactory factory) : IClassFixture<KeptApiFactory>
 {
@@ -21,15 +21,17 @@ public sealed class TwentyTicketsTests(KeptApiFactory factory) : IClassFixture<K
     private readonly SourcesHost _host = SourcesHost.For(factory);
 
     internal static string Ticket(string id, int number, string? owner, string name, string waitingOn = "US", string status = "OPEN",
-        string waitingSince = "2026-12-07T08:00:00.000Z", string triage = "QUICK", string company = "c1", string openedAt = "2026-12-01T13:14:22.000Z")
+        string waitingSince = "2026-12-07T08:00:00.000Z", string triage = "QUICK", string company = "c1", string openedAt = "2026-12-01T13:14:22.000Z",
+        string? updatedAt = null)
     {
         var ownerJson = owner is null ? "null" : $"\"{owner}\"";
+        var updated = updatedAt is null ? "" : $"\"zendeskUpdatedAt\":\"{updatedAt}\",";
         return $$$"""
         {"id":"{{{id}}}","ticketNumber":{{{number}}},"name":"{{{name}}}","zendeskUrl":{"primaryLinkUrl":"https://help.example/agent/tickets/{{{number}}}"},
          "ownerId":{{{ownerJson}}},"status":"{{{status}}}","waitingOn":"{{{waitingOn}}}","waitingSince":"{{{waitingSince}}}",
          "openedAt":"{{{openedAt}}}","requesterName":"Darren","requesterEmail":"Darren@Vegaskings.example",
          "triage":"{{{triage}}}","triageReason":"Uploads inflated conversions; wants them reversed.","lastMessage":"Is this possible?",
-         "companyId":"{{{company}}}","personId":null,"deletedAt":null,"createdAt":"2026-12-01T13:14:27.000Z"}
+         {{{updated}}}"companyId":"{{{company}}}","personId":null,"deletedAt":null,"createdAt":"2026-12-01T13:14:27.000Z"}
         """;
     }
 
@@ -89,19 +91,49 @@ public sealed class TwentyTicketsTests(KeptApiFactory factory) : IClassFixture<K
         var interim = Assert.Single(signals);
         Assert.Equal((sos.Id, false, false), (interim.Id, interim.ResolvedInSource, interim.SuggestDone));
 
-        // Abby answered and set k1 pending; Brendon took k2.
+        Assert.Equal(WorkStatus.Open, items.Single(w => w.Id == sos.WorkItemId).Status);
+
+        // Abby answered and her reply set k1 pending at 09:05 (the poll only sees it at 09:06); Brendon took k2.
+        var leftAt = start.AddMinutes(5);
         _host.Twenty.Records["zendeskTickets"] =
         [
-            Ticket("k1", 5718, "m-abby", "SOS - We made an error with an upload", waitingOn: "CUSTOMER", status: "PENDING", triage: "CRITICAL"),
+            Ticket("k1", 5718, "m-abby", "SOS - We made an error with an upload", waitingOn: "CUSTOMER", status: "PENDING", triage: "CRITICAL",
+                updatedAt: "2026-12-07T09:05:00.000Z"),
             Ticket("k2", 5720, "m-brendon", "Where are my November numbers?"),
         ];
         factory.Clock.Set(start.AddMinutes(6));
         await sync.RunDueAsync(Ct);
         (signals, items) = await StateAsync();
-        Assert.True(signals.Single(s => s.Id == sos.Id).SuggestDone);
+        var left = signals.Single(s => s.Id == sos.Id);
+        Assert.Equal((true, false, leftAt), (left.ResolvedInSource, left.SuggestDone, left.ResolvedAt));
         Assert.Equal(brendon, items.Single(w => w.Id == signals.Single(s => s.UserId == brendon).WorkItemId).OwnerId);
 
-        // Darren wrote back: waiting on us again, a new reply for Abby.
+        // Her work is done, at the time it left, with nothing to confirm.
+        var done = items.Single(w => w.Id == sos.WorkItemId);
+        Assert.Equal((WorkStatus.Done, leftAt), (done.Status, done.CompletedAt));
+        var (events, blocks) = await _host.AsOrgAsync(async (_, db) => (
+            await db.PlanEvents.AsNoTracking().Where(e => e.WorkItemId == done.Id && e.Kind == PlanEventKind.Completed).ToListAsync(Ct),
+            await db.ScheduledBlocks.AsNoTracking().Where(b => b.WorkItemId == done.Id).ToListAsync(Ct)));
+        var completed = Assert.Single(events);
+        Assert.Equal((abby, "Done in Twenty", Kept.Api.Intake.IntakeService.DoneInSourceReason, leftAt), (completed.UserId, completed.Reason, completed.ReasonCode, completed.At));
+        // Today: a done block ending when it left, as long as its estimate; nothing of it planned after.
+        var block = Assert.Single(blocks);
+        Assert.Equal((leftAt.AddSeconds(-done.EffectiveEffortSeconds), leftAt), (block.Start, block.End));
+
+        var abbyClient = await _host.LoginAsync("abby.tickets@example.com");
+        var day = await abbyClient.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/day?date=2026-12-07", Ct);
+        var shown = day.GetProperty("blocks").EnumerateArray().Single(b => b.GetProperty("task").ValueKind == System.Text.Json.JsonValueKind.Object
+            && b.GetProperty("task").GetProperty("id").GetGuid() == done.Id);
+        Assert.True(shown.GetProperty("task").GetProperty("done").GetBoolean());
+        Assert.Equal(leftAt, shown.GetProperty("end").GetDateTimeOffset());
+
+        // Incoming: done in Twenty, no "Mark done" to answer.
+        var incoming = await abbyClient.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/incoming", Ct);
+        var row = incoming.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == sos.Id);
+        Assert.Equal((true, false, "done"), (row.GetProperty("resolvedInSource").GetBoolean(), row.GetProperty("suggestDone").GetBoolean(),
+            row.GetProperty("work").GetProperty("status").GetString()));
+
+        // Darren wrote back: waiting on us again, new work for Abby; the reply she sent stays done.
         _host.Twenty.Records["zendeskTickets"] =
         [
             Ticket("k1", 5718, "m-abby", "SOS - We made an error with an upload", waitingSince: "2026-12-07T09:10:00.000Z", triage: "CRITICAL"),
@@ -112,23 +144,32 @@ public sealed class TwentyTicketsTests(KeptApiFactory factory) : IClassFixture<K
         (signals, items) = await StateAsync();
         var again = signals.Single(s => s.UserId == abby && !s.ResolvedInSource);
         Assert.NotEqual(sos.Id, again.Id);
-        // Abby hadn't confirmed the last reply done: the new message joins that work, and its "done?" is withdrawn.
-        Assert.Equal((IntakeOutcome.Linked, sos.WorkItemId), (again.Outcome, again.WorkItemId));
-        Assert.False(signals.Single(s => s.Id == sos.Id).SuggestDone);
-        Assert.All(items, w => Assert.Equal(WorkStatus.Open, w.Status));
+        Assert.Equal(IntakeOutcome.Created, again.Outcome);
+        Assert.NotEqual(sos.WorkItemId, again.WorkItemId);
+        Assert.Equal((abby, WorkStatus.Open), (items.Single(w => w.Id == again.WorkItemId).OwnerId, items.Single(w => w.Id == again.WorkItemId).Status));
+        Assert.Equal(WorkStatus.Done, items.Single(w => w.Id == sos.WorkItemId).Status);
+    }
 
-        // Once she marked that work done, the customer's next message is new work.
-        await _host.AsOrgAsync(async (_, db) =>
-            await db.WorkItems.Where(w => w.Id == sos.WorkItemId).ExecuteUpdateAsync(w => w.SetProperty(x => x.Status, WorkStatus.Done), Ct));
-        _host.Twenty.Records["zendeskTickets"] =
-            [Ticket("k1", 5718, "m-abby", "SOS - We made an error with an upload", waitingSince: "2026-12-07T10:30:00.000Z", triage: "CRITICAL")];
-        factory.Clock.Set(start.AddMinutes(18));
-        await sync.RunDueAsync(Ct);
-        (signals, items) = await StateAsync();
-        var third = signals.Single(s => s.UserId == abby && !s.ResolvedInSource);
-        Assert.Equal(IntakeOutcome.Created, third.Outcome);
-        Assert.NotEqual(sos.WorkItemId, third.WorkItemId);
-        Assert.Equal(abby, items.Single(w => w.Id == third.WorkItemId).OwnerId);
+    [Fact]
+    public void A_ticket_left_when_zendesk_last_updated_it_never_before_its_stretch_began_nor_after_now()
+    {
+        var began = new DateTimeOffset(2026, 12, 9, 3, 50, 0, TimeSpan.Zero);
+        var now = began.AddMinutes(20);
+        DateTimeOffset Left(string fields)
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse("{" + fields + "}");
+            return TwentyTickets.LeftAt(doc.RootElement, began, now);
+        }
+
+        Assert.Equal(began.AddSeconds(538), Left("\"zendeskUpdatedAt\":\"2026-12-09T03:58:58Z\",\"updatedAt\":\"2026-12-09T03:59:30Z\""));
+        Assert.Equal(began.AddMinutes(9), Left("\"updatedAt\":\"2026-12-09T03:59:00Z\""));
+        Assert.Equal(began, Left("\"zendeskUpdatedAt\":\"2026-12-08T10:00:00Z\""));
+        Assert.Equal(now, Left("\"zendeskUpdatedAt\":\"2026-12-09T05:00:00Z\""));
+        Assert.Equal(now, Left(""));
+
+        Assert.Equal(began, TwentyTickets.Began($"ticket:k1:{began.UtcTicks}"));
+        Assert.Null(TwentyTickets.Began("assign-ticket:k1"));
+        Assert.Null(TwentyTickets.Began("ticket:k1"));
     }
 
     [Fact]
@@ -245,4 +286,94 @@ public sealed class UnownedTwentyTicketsTests(KeptApiFactory factory) : IClassFi
         var ids = signals.Select(s => s.WorkItemId).OfType<Guid>().ToList();
         return (signals, await db.WorkItems.AsNoTracking().Where(w => ids.Contains(w.Id)).ToListAsync(Ct));
     });
+}
+
+/// <summary>
+/// A ticket that leaves its owner some other way than their own reply (given to someone else, or deleted) is not theirs
+/// to have finished: Kept only suggests done, and their work stays open until they say. One re-triaged as spam was never
+/// work: it is dropped, not done.
+/// </summary>
+public sealed class TwentyTicketHandoverTests(KeptApiFactory factory) : IClassFixture<KeptApiFactory>
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private readonly SourcesHost _host = SourcesHost.For(factory);
+
+    [Fact]
+    public async Task A_ticket_given_to_someone_else_or_deleted_is_only_suggested_done()
+    {
+        var start = new DateTimeOffset(2026, 12, 8, 9, 0, 0, TimeSpan.Zero);
+        factory.Clock.Set(start);
+        var admin = await _host.AdminAsync();
+        var (_, carla) = await _host.MemberAsync("carla.handover@example.com");
+        var (_, dev) = await _host.MemberAsync("dev.handover@example.com");
+        _host.Twenty.Records["companies"] = ["""{"id":"c1","name":"Vegaskings","domainName":{"primaryLinkUrl":"vegaskings.example"},"accountOwnerId":null,"tier":null}"""];
+        _host.Twenty.Records["workspaceMembers"] =
+        [
+            """{"id":"m-carla","name":{"firstName":"Carla","lastName":"H"},"userEmail":"carla.handover@example.com"}""",
+            """{"id":"m-dev","name":{"firstName":"Dev","lastName":"H"},"userEmail":"dev.handover@example.com"}""",
+        ];
+        _host.Twenty.Records["zendeskTickets"] =
+        [
+            TwentyTicketsTests.Ticket("h1", 5801, "m-carla", "Postback missing", waitingSince: "2026-12-08T08:00:00.000Z"),
+            TwentyTicketsTests.Ticket("h2", 5802, "m-carla", "Duplicate ticket", waitingSince: "2026-12-08T08:00:00.000Z"),
+            TwentyTicketsTests.Ticket("h3", 5803, "m-carla", "Wrong currency", waitingSince: "2026-12-08T08:00:00.000Z"),
+        ];
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/connections/twenty", new { baseUrl = "https://crm.example/", apiKey = "k" }, Ct)).StatusCode);
+        var sync = _host.App.Services.GetRequiredService<SyncService>();
+        await sync.RunDueAsync(Ct);
+        Assert.Equal(3, (await SignalsOfAsync(carla)).Count);
+
+        // Dev took h1 and set it pending; h2 was deleted; h3 went to Dev and is still on us.
+        _host.Twenty.Records["zendeskTickets"] =
+        [
+            TwentyTicketsTests.Ticket("h1", 5801, "m-dev", "Postback missing", waitingOn: "CUSTOMER", status: "PENDING", updatedAt: "2026-12-08T09:04:00.000Z"),
+            TwentyTicketsTests.Ticket("h3", 5803, "m-dev", "Wrong currency", waitingSince: "2026-12-08T08:00:00.000Z"),
+        ];
+        factory.Clock.Set(start.AddMinutes(6));
+        await sync.RunDueAsync(Ct);
+        var signals = await SignalsOfAsync(carla);
+        Assert.All(signals, s => Assert.Equal((true, true), (s.ResolvedInSource, s.SuggestDone)));
+        var ids = signals.Select(s => s.WorkItemId).OfType<Guid>().ToList();
+        var statuses = await _host.AsOrgAsync(async (_, db) => await db.WorkItems.AsNoTracking().Where(w => ids.Contains(w.Id)).Select(w => w.Status).ToListAsync(Ct));
+        Assert.Equal(3, statuses.Count);
+        Assert.All(statuses, s => Assert.Equal(WorkStatus.Open, s));
+        Assert.Contains(await _host.AsOrgAsync(async (_, db) => await db.IncomingSignals.AsNoTracking().Where(s => s.UserId == dev).Select(s => s.ExternalId).ToListAsync(Ct)),
+            e => e.StartsWith("ticket:h3:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_ticket_re_triaged_as_spam_drops_the_owners_work_instead_of_marking_it_done()
+    {
+        var start = new DateTimeOffset(2026, 12, 9, 9, 0, 0, TimeSpan.Zero);
+        factory.Clock.Set(start);
+        var admin = await _host.AdminAsync();
+        var (_, erin) = await _host.MemberAsync("erin.spam@example.com");
+        _host.Twenty.Records["companies"] = ["""{"id":"c1","name":"Vegaskings","domainName":{"primaryLinkUrl":"vegaskings.example"},"accountOwnerId":null,"tier":null}"""];
+        _host.Twenty.Records["workspaceMembers"] = ["""{"id":"m-erin","name":{"firstName":"Erin","lastName":"S"},"userEmail":"erin.spam@example.com"}"""];
+        _host.Twenty.Records["zendeskTickets"] = [TwentyTicketsTests.Ticket("s1", 5901, "m-erin", "Win a free cruise", waitingSince: "2026-12-09T08:30:00.000Z")];
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/connections/twenty", new { baseUrl = "https://crm.example/", apiKey = "k" }, Ct)).StatusCode);
+        var sync = _host.App.Services.GetRequiredService<SyncService>();
+        await sync.RunDueAsync(Ct);
+        var signal = await _host.AsOrgAsync(async (_, db) => await db.IncomingSignals.AsNoTracking().SingleAsync(s => s.UserId == erin && s.ExternalId.StartsWith("ticket:s1:"), Ct));
+        var workId = signal.WorkItemId!.Value;
+
+        // Re-triaged as spam, still Erin's and still OPEN: never work, so dropped, with no done block.
+        _host.Twenty.Records["zendeskTickets"] = [TwentyTicketsTests.Ticket("s1", 5901, "m-erin", "Win a free cruise", triage: "SPAM", updatedAt: "2026-12-09T09:03:00.000Z")];
+        factory.Clock.Set(start.AddMinutes(6));
+        await sync.RunDueAsync(Ct);
+        var (item, events, doneBlocks, after) = await _host.AsOrgAsync(async (_, db) => (
+            await db.WorkItems.AsNoTracking().SingleAsync(w => w.Id == workId, Ct),
+            await db.PlanEvents.AsNoTracking().Where(e => e.WorkItemId == workId && (e.Kind == PlanEventKind.Completed || e.Kind == PlanEventKind.Dropped)).ToListAsync(Ct),
+            await db.ScheduledBlocks.AsNoTracking().CountAsync(b => b.WorkItemId == workId && b.End > start.AddMinutes(6), Ct),
+            await db.IncomingSignals.AsNoTracking().SingleAsync(s => s.Id == signal.Id, Ct)));
+        Assert.Equal((WorkStatus.Dropped, null), (item.Status, item.CompletedAt));
+        var dropped = Assert.Single(events);
+        Assert.Equal((PlanEventKind.Dropped, "Spam in Twenty", Kept.Api.Intake.IntakeService.DroppedInSourceReason), (dropped.Kind, dropped.Reason, dropped.ReasonCode));
+        Assert.Equal(0, doneBlocks);
+        Assert.Equal((true, false), (after.ResolvedInSource, after.SuggestDone));
+    }
+
+    private async Task<List<IncomingSignal>> SignalsOfAsync(Guid userId) => await _host.AsOrgAsync(async (_, db) =>
+        await db.IncomingSignals.AsNoTracking().Where(s => s.UserId == userId && s.ExternalId.StartsWith(TwentyTickets.IdPrefix)).ToListAsync(Ct));
 }

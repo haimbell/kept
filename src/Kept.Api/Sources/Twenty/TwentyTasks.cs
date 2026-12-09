@@ -72,6 +72,9 @@ public sealed class TwentyTasks(ITwentyClient twenty, KeptDbContext db) : ISigna
 
     public const string IdPrefix = "task:";
 
+    /// <summary>Tickets that left "on us" read one by one in a run (to see why); any more wait for the next run.</summary>
+    public const int MaxTicketReads = 50;
+
     public string Provider => Providers.Twenty;
 
     public async Task<IReadOnlyList<Signal>> PullAsync(SignalPull pull, CancellationToken ct)
@@ -118,12 +121,14 @@ public sealed class TwentyTasks(ITwentyClient twenty, KeptDbContext db) : ISigna
         int? waiting = null;
         string? ticketsError = null;
         var ticketsComplete = false;
+        var ticketsOnUs = new HashSet<string>();
         try
         {
             if (await TwentyTickets.ReadAsync(twenty, settings, ct) is var (tickets, ticketsDone))
             {
                 ticketsComplete = ticketsDone;
                 waiting = tickets.Count;
+                ticketsOnUs.UnionWith(tickets.Select(t => Str(t, "id")!));
                 var assigner = await db.Connections.AsNoTracking().Where(c => c.Id == pull.ConnectionId).Select(c => (Guid?)c.ConnectedById).SingleOrDefaultAsync(ct);
                 var org = await db.Organisations.AsNoTracking().SingleAsync(o => o.Id == orgId, ct);
                 var week = org.Week();
@@ -187,16 +192,70 @@ public sealed class TwentyTasks(ITwentyClient twenty, KeptDbContext db) : ISigna
             .Where(s => s.Provider == Providers.Twenty && s.ConnectionId == pull.ConnectionId && !s.ResolvedInSource
                         && (s.ExternalId.StartsWith(IdPrefix) || s.ExternalId.StartsWith(TwentyTickets.IdPrefix) || s.ExternalId.StartsWith(TwentyTickets.AssignPrefix)))
             .ToListAsync(ct);
+        var left = new Dictionary<string, JsonElement?>();
         foreach (var k in known.Where(k => !current.Contains((k.ExternalId, k.UserId))))
         {
-            if (k.ExternalId.StartsWith(IdPrefix, StringComparison.Ordinal) ? complete : ticketsComplete)
+            if (!(k.ExternalId.StartsWith(IdPrefix, StringComparison.Ordinal) ? complete : ticketsComplete))
             {
-                signals.Add(IntakeService.ToSignal(k) with { ResolvedInSource = true, ResolvedAt = pull.Now });
+                continue;
             }
+
+            var resolved = IntakeService.ToSignal(k) with { ResolvedInSource = true, ResolvedAt = pull.Now };
+            var record = k.ExternalId.StartsWith(TwentyTickets.IdPrefix, StringComparison.Ordinal) ? TwentyTickets.RecordId(k.ExternalId) : null;
+            // A ticket's stretch whose ticket isn't on us any more: read that one ticket to see why it left. Still the
+            // owner's and someone else's move now (pending, on hold, with the developers, solved): their work is done,
+            // at the time it left. Deleted, or now someone else's (or nobody's): Kept suggests done, as before.
+            // On us again since the list was read: left for the next read.
+            if (record is not null && !ticketsOnUs.Contains(record))
+            {
+                if (!left.TryGetValue(record, out var ticket))
+                {
+                    if (left.Count >= MaxTicketReads)
+                    {
+                        continue; // The rest on the next read.
+                    }
+
+                    ticket = left[record] = await ReadTicketAsync(settings, record, ct);
+                }
+
+                if (ticket is { } t && Str(t, "deletedAt") is null && UserOf(Str(t, "ownerId")) is { } owner && owner == k.UserId)
+                {
+                    // Re-triaged as spam: it was never work, so it is dropped, not done.
+                    if (TwentyTickets.Spam(t))
+                    {
+                        signals.Add(resolved with { DroppedInSource = true });
+                        continue;
+                    }
+
+                    if (TwentyTickets.OnUs(t))
+                    {
+                        continue;
+                    }
+
+                    // When the stretch began (its id says; interim replies moved its activity on): the done block starts no earlier.
+                    var began = TwentyTickets.Began(k.ExternalId) ?? k.LastActivityAt ?? k.OccurredAt;
+                    resolved = resolved with { SettledInSource = true, ResolvedAt = TwentyTickets.LeftAt(t, began, pull.Now), LastActivityAt = began };
+                }
+            }
+
+            signals.Add(resolved);
         }
 
         pull.Session.Cursor = (state with { OpenTasks = open.Count, AssignedTasks = assigned, TasksAt = pull.Now, TasksError = null, WaitingTickets = waiting, TicketsError = ticketsError }).ToJson();
         return signals;
+    }
+
+    /// <summary>One ticket, read on its own; null when it is gone or can't be read (then Kept suggests done, as for a deleted one).</summary>
+    private async Task<JsonElement?> ReadTicketAsync(TwentySettings settings, string record, CancellationToken ct)
+    {
+        try
+        {
+            return await twenty.GetAsync(settings, TwentyTickets.ObjectName, record, ct);
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     /// <summary>One task as a signal for its assignee: "Send the renewal quote · Brightpath", due when Twenty says.</summary>

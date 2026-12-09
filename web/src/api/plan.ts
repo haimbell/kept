@@ -47,6 +47,8 @@ export interface BlockTask {
   goalId: string | null
   /** Waiting for your reply: its time is held tentatively (drawn dashed, "waiting for you"). */
   waiting?: boolean
+  /** A past block of your work that is done (a ticket that left "on us" in Twenty is done at the time it left). */
+  done?: boolean
 }
 
 export interface BlockRecurring {

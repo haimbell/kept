@@ -18,10 +18,11 @@ public sealed record EventDto(
 public sealed record SourceDto(string Kind, string? Label, string? Url, string? Account = null);
 
 /// <param name="Waiting">Someone gave it to the person and it waits for their reply: its time is held tentatively (drawn dashed, "waiting for you").</param>
+/// <param name="Done">A past block of the person's work that is done (a ticket that left "on us" in Twenty is done at the time it left).</param>
 public sealed record BlockTaskDto(
     Guid Id, string Title, TimeClass TimeClass, Horizon Horizon, int Rank, IReadOnlyList<string> Tags,
     IReadOnlyList<SourceDto> Sources, DateTimeOffset? TargetAt, DateTimeOffset? DeadlineAt,
-    string? Context, int EffortSeconds, Guid? GoalId, bool Waiting = false);
+    string? Context, int EffortSeconds, Guid? GoalId, bool Waiting = false, bool Done = false);
 
 public sealed record BlockRecurringDto(Guid Id, string Title, int MinMinutes, int TargetMinutes, int MaxMinutes, int PlannedMinutes, IReadOnlyList<string> Tags);
 
@@ -74,9 +75,12 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
 {
     private TaskSources _sources = new();
 
+    /// <summary>The person's done work that still has (past) blocks in the plan: shown with its title, as done.</summary>
+    private Dictionary<Guid, WorkItem> _done = [];
+
     public async Task<WeekDto> WeekAsync(PlanOutcome outcome, CancellationToken ct = default)
     {
-        await LoadLinksAsync(outcome.Inputs, ct);
+        await LoadLinksAsync(outcome, ct);
         var report = Report(outcome);
         return new WeekDto(outcome.Inputs.WeekStart, outcome.Inputs.User.TimeZone,
             [.. outcome.Inputs.Days.Select(d => Day(outcome, d, null))], report);
@@ -84,13 +88,19 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
 
     public async Task<DayDto> DayAsync(PlanOutcome outcome, DateOnly date, CancellationToken ct = default)
     {
-        await LoadLinksAsync(outcome.Inputs, ct);
-        var day = outcome.Inputs.Days.Single(d => d.Date == date);
+        await LoadLinksAsync(outcome, ct);
+        var day =outcome.Inputs.Days.Single(d => d.Date == date);
         return Day(outcome, day, Report(outcome));
     }
 
-    private async Task LoadLinksAsync(PlanInputs inputs, CancellationToken ct) =>
-        _sources = await TaskSources.LoadAsync(db, [.. inputs.Tasks.Values], inputs.User.Id, inputs.User.OrgId, ct);
+    private async Task LoadLinksAsync(PlanOutcome outcome, CancellationToken ct)
+    {
+        var inputs = outcome.Inputs;
+        var gone = outcome.Plan.Blocks.Where(b => b.TaskId is { } t && !inputs.Tasks.ContainsKey(t)).Select(b => b.TaskId!.Value).Distinct().ToList();
+        _done = gone.Count == 0 ? [] : await db.WorkItems.AsNoTracking()
+            .Where(w => gone.Contains(w.Id) && w.OwnerId == inputs.User.Id && w.Status == WorkStatus.Done).ToDictionaryAsync(w => w.Id, ct);
+        _sources = await TaskSources.LoadAsync(db, [.. inputs.Tasks.Values, .. _done.Values], inputs.User.Id, inputs.User.OrgId, ct);
+    }
 
     private DayDto Day(PlanOutcome outcome, PlanDay day, ReportDto? report)
     {
@@ -175,7 +185,16 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
                 new BlockRecurringDto(r.Id, r.Title, r.MinMinutes, r.TargetMinutes, r.MaxMinutes, planned, r.Tags));
         }
 
-        // Past blocks of work that is done or gone: still shown, without detail.
+        // Past blocks of the person's done work: its title, marked done.
+        if (b.TaskId is { } doneId && _done.TryGetValue(doneId, out var d))
+        {
+            return new BlockDto(b.ExistingId, b.Start, b.End, "focus", b.Pinned, b.Part, b.PartCount,
+                new BlockTaskDto(d.Id, d.Title, d.TimeClass, d.Horizon, d.Rank, d.Tags, Sources(d), d.TargetAt, d.DeadlineAt,
+                    ContextName(d.ContextId, inputs), d.EffectiveEffortSeconds, d.GoalId, Done: true),
+                null);
+        }
+
+        // Past blocks of work that is gone (dropped, someone else's): still shown, without detail.
         return new BlockDto(b.ExistingId, b.Start, b.End, "focus", b.Pinned, b.Part, b.PartCount, null, null);
     }
 
