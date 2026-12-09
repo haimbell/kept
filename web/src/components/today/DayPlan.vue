@@ -300,7 +300,7 @@ function readAloud() {
           </p>
           <div class="lane-top"><AllDayEvents :day="day" @changed="refresh" /></div>
           <div class="wide">
-            <DayCalendar :day-start="day.dayStart" :time-zone="day.timeZone" :items="grouped.items" :now="now" :working-hours="day.workingHours" :range="range" :legend="focused !== 'agents'" selectable editable
+            <DayCalendar :day-start="day.dayStart" :time-zone="day.timeZone" :items="grouped.items" :now="now" :working-hours="day.workingHours" :range="range" :at-risk="day.report?.atRisk" :legend="focused !== 'agents'" selectable editable
               :selected-key="calendarKey" @select="select">
               <template #legend>
                 <span class="legend-note">{{ t('today.shouldersHidden') }} · <RouterLink :to="{ name: 'today-actual', query: { date: route.query.date } }">{{ t('today.seeActual') }}</RouterLink></span>
@@ -308,7 +308,7 @@ function readAloud() {
             </DayCalendar>
           </div>
           <div class="phone">
-            <DayAgenda :items="items" :time-zone="day.timeZone" :now="now" :selected-key="selectedKey" @select="select" />
+            <DayAgenda :items="items" :time-zone="day.timeZone" :now="now" :at-risk="day.report?.atRisk" :selected-key="selectedKey" @select="select" />
           </div>
         </div>
         <div v-if="hasAgents" class="lane agents" @pointerdown.capture="focusLane('agents')" @focusin="focusLane('agents')">

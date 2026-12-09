@@ -43,7 +43,7 @@ const plan: Record<string, Planned[]> = {
     { kind: 'task', from: '10:45', to: '12:00', title: 'Onboard TrafficKnights brands onto the platform', fromYou: true },
     { kind: 'busy', from: '12:00', to: '13:00' },
     { kind: 'task', from: '13:00', to: '15:00', title: 'Find more SMS deals in the UK', fromYou: true },
-    { kind: 'task', from: '15:00', to: '15:45', title: 'Explore new content ideas and marketing opportunities' },
+    { kind: 'task', from: '15:00', to: '16:30', title: 'Explore new content ideas and marketing opportunities' },
   ],
   '2026-12-02': [
     { kind: 'task', from: '09:00', to: '10:00', title: 'Continue supporting 96 Leads' },
@@ -175,10 +175,14 @@ export function findTasks(q: string): PersonTask[] {
 }
 
 
-/** Due times, waiting replies and where tasks came from, for the plan drawn like his own week. */
-const details: Record<string, { due?: string; waiting?: boolean; done?: boolean; source?: { kind: string; label: string | null } }> = {
+/**
+ * Due times, targets, waiting replies and where tasks came from, for the plan drawn like his own week. On Tuesday (MOCK_NOW)
+ * the content ideas are overdue since Monday and the SMS deals run past their noon target (report.atRisk), so "late" (#184).
+ */
+const details: Record<string, { due?: string; target?: string; waiting?: boolean; done?: boolean; source?: { kind: string; label: string | null } }> = {
   'Reply on #5743 Add Blaxtars program to catalog · Vegaskings': { done: true, source: { kind: 'twenty', label: '#5743' } },
-  'Find more SMS deals in the UK': { due: at('2026-12-02', '17:00'), source: { kind: 'person', label: 'Dana Levi' } },
+  'Find more SMS deals in the UK': { due: at('2026-12-02', '17:00'), target: at('2026-12-01', '12:00'), source: { kind: 'person', label: 'Dana Levi' } },
+  'Explore new content ideas and marketing opportunities': { due: at('2026-11-30', '16:24') },
   'Onboard TrafficKnights brands onto the platform': { waiting: true, source: { kind: 'person', label: 'Dana Levi' } },
   'Discuss SMS traffic with Ostra': { due: at('2026-12-02', '12:00'), source: { kind: 'person', label: 'Dana Levi' } },
   'Catch-up call with Blexr': { due: at('2026-11-30', '17:00'), source: { kind: 'email', label: null } },
@@ -193,7 +197,7 @@ function planDay(m: ManagerDay): DayView {
       id: `blk-${i.taskId}-${i.start}`, start: i.start, end: i.end, blockType: d.due ? 'deadline' : 'focus', pinned: false, part: 1, partCount: 1, recurring: null,
       task: {
         id: i.taskId!, title: i.title!, timeClass: d.due ? 'deadlineBound' : 'flexible', horizon: lead ? 'today' : 'thisWeek', rank: lead ? 60 : 50, tags: lead ? ['lead'] : [],
-        sources: d.source ? [{ ...d.source, url: null }] : lead ? [{ kind: 'twenty', label: null, url: null }] : [], targetAt: null, deadlineAt: d.due ?? null,
+        sources: d.source ? [{ ...d.source, url: null }] : lead ? [{ kind: 'twenty', label: null, url: null }] : [], targetAt: d.target ?? null, deadlineAt: d.due ?? null,
         context: null, effortSeconds: (new Date(i.end).getTime() - new Date(i.start).getTime()) / 1000, goalId: null, waiting: !!d.waiting, done: !!d.done,
       },
     }
@@ -226,7 +230,9 @@ export const ticketDone: IncomingItem = {
 }
 
 export const personPlan: PersonPlan = {
-  week: { start: WEEK_START, timeZone: ZONE, days: week.days.map(planDay), report: { notFitted: [], atRisk: [], switchCount: 0, moves: [], recurringBelowMinimum: [] } },
+  week: { start: WEEK_START, timeZone: ZONE, days: week.days.map(planDay), report: { notFitted: [], switchCount: 0, moves: [], recurringBelowMinimum: [], atRisk: [
+    { taskId: taskId('Find more SMS deals in the UK'), title: 'Find more SMS deals in the UK', kind: 'pastTarget', plannedEnd: at('2026-12-01', '15:00'), targetAt: at('2026-12-01', '12:00'), deadlineAt: at('2026-12-02', '17:00') },
+  ] } },
   fromYou: [...new Set(week.days.flatMap((d) => d.items).filter((i) => i.fromYou && i.taskId).map((i) => i.taskId!))],
   pastWindow: [taskId('Catch-up call with Blexr')],
   rooms: Object.fromEntries(week.days.map((d) => [d.date, d.constants])),
@@ -249,3 +255,13 @@ export function inMalta<T>(value: T): T {
 }
 export const brendonWeek: PersonWeek = inMalta({ ...week, person: { ...week.person, country: 'MT' } })
 export const brendonPlan: PersonPlan = inMalta(personPlan)
+
+/** A commitment that lapsed on Monday and that the plan has already put at 10:30 today: "Kept moved it to 10:30" (#184). */
+export const movedMiss = {
+  commitmentId: 'cm-affiliates', dueAt: at('2026-11-30', '13:40'), fit: null,
+  placed: [{ start: at('2026-12-01', '10:30'), end: at('2026-12-01', '10:45') }],
+  task: {
+    id: taskId('Schedule calls with the new affiliates'), title: 'Schedule calls with the new affiliates', horizon: 'today', rank: 50, tags: [],
+    effectiveEffortSeconds: 900, managerEffortSeconds: null, targetAt: null, deadlineAt: at('2026-12-02', '17:00'), trigger: null, policy: null,
+  },
+}

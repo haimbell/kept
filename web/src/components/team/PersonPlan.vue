@@ -7,11 +7,11 @@ import { teamApi, type PersonPlan } from '../../api/team'
 import type { Block, DayView } from '../../api/plan'
 import DayCalendar from '../DayCalendar.vue'
 import DateHeading from '../DateHeading.vue'
-import { dayItems, hourRange, isTentative, type CalendarItem } from '../../lib/planCalendar'
+import { dayItems, dueChip, hourRange, isTentative, lateTaskIds, type CalendarItem } from '../../lib/planCalendar'
 import { blockGroupLabel, groupBlocks, titleLines } from '../../lib/managerCalendar'
 import { filterKindOf, type WeekFilterKind } from '../../lib/personWeekFilter'
 import { weekNumber } from '../../lib/load'
-import { addDays, formatDue, formatMinutes, formatTime, todayIn } from '../../lib/time'
+import { addDays, formatMinutes, formatTime, todayIn } from '../../lib/time'
 
 /**
  * Person screen: their plan drawn like their own Today and Week (design: Week, Main), from GET /api/people/{id}/plan.
@@ -148,10 +148,12 @@ function chips(item: CalendarItem): { label: string; cls: string }[] {
   const out: { label: string; cls: string }[] = []
   if (pastWindow(b)) out.push({ label: t('week.pastWindow'), cls: 'warn' })
   if (isTentative(item)) out.push({ label: t('person.plan.waitingFor', { name: firstName.value }), cls: 'waiting' })
-  const due = b.blockType === 'deadline' ? (b.task?.deadlineAt ?? b.task?.targetAt) : null
-  if (due) out.push({ label: t('calendar.due', { time: formatDue(due, item.start, shown.value, locale.value) }), cls: 'due' })
+  const due = dueChip(b, item.start, new Date(), shown.value, locale.value, late.value)
+  if (due) out.push({ label: t(`calendar.${due.kind}`, { time: due.time }), cls: due.kind === 'due' ? 'due' : `due ${due.kind}` })
   return out
 }
+/** Their tasks the plan finishes past the target: "late". */
+const late = computed(() => lateTaskIds(plan.value?.week.report.atRisk))
 function sub(item: CalendarItem): string | null {
   if (item.source.type !== 'block' || group(item.key)) return null
   const b = item.source.block

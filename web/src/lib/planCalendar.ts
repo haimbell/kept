@@ -1,5 +1,5 @@
-import type { Block, CalendarEventView, ConstantRoom, DayView, Shoulder, Source, Span } from '../api/plan'
-import { minutesFrom } from './time'
+import type { Block, CalendarEventView, ConstantRoom, DayView, PlanReport, Shoulder, Source, Span } from '../api/plan'
+import { formatDue, minutesFrom } from './time'
 
 /** The design's block classes: client meeting, internal meeting, deadline-bound, focus, recurring, constant, free, shoulder, time off. */
 export type CalendarVariant = 'client' | 'internal' | 'deadline' | 'focus' | 'recurring' | 'constant' | 'free' | 'shoulder' | 'off'
@@ -63,6 +63,28 @@ export function dayItems(day: DayView, options: CalendarOptions = {}): CalendarI
     )
   }
   return items.sort((a, b) => Date.parse(a.start) - Date.parse(b.start) || Date.parse(a.end) - Date.parse(b.end))
+}
+
+/** Tasks the plan finishes after their target, with the deadline (if any) still met: their blocks say "late". */
+export function lateTaskIds(atRisk: PlanReport['atRisk'] | null | undefined): Set<string> {
+  return new Set((atRisk ?? []).filter((r) => r.kind === 'pastTarget').map((r) => r.taskId))
+}
+
+export type DueKind = 'due' | 'overdue' | 'late'
+
+/**
+ * The due chip on a deadline-bound block, as the calendar key calendar.{kind} and its time: "overdue · Mon 7 Dec" (red)
+ * once its deadline has passed undone, "late · due Fri 10:00" (amber) when the plan finishes it after its target
+ * (lateTaskIds), otherwise "due 10:00". The time is seen from the block's day, and a time already gone is dated.
+ */
+export function dueChip(block: Block, day: string, now: string | Date, timeZone: string, locale: string, late: ReadonlySet<string> = new Set()): { kind: DueKind; time: string } | null {
+  const task = block.task
+  const at = task?.deadlineAt ?? task?.targetAt
+  if (block.blockType !== 'deadline' || !task || !at) return null
+  const time = formatDue(at, day, timeZone, locale, now)
+  if (task.done) return { kind: 'due', time }
+  if (task.deadlineAt && Date.parse(task.deadlineAt) < new Date(now).getTime()) return { kind: 'overdue', time }
+  return { kind: late.has(task.id) ? 'late' : 'due', time }
 }
 
 /** The hour range to draw: working hours and every item, padded to whole hours, at least 8:00–18:00 when the day is empty. */

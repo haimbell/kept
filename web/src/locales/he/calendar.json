@@ -22,6 +22,8 @@
   "part": "חלק {part} מתוך {count}",
   "rank": "דירוג {rank}",
   "due": "עד {time}",
+  "overdue": "באיחור · {time}",
+  "late": "מאחר · עד {time}",
   "target": "יעד {time}",
   "free": "פנוי · {duration}",
   "constant": "קבוע · {name}",

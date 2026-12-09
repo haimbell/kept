@@ -61,6 +61,10 @@
     },
     "fromWho": "{title} (from {name})",
     "missedWhat": "Missed: {title}",
+    "missedAt": "Missed {when}",
+    "movedTo": "Kept moved it to {when}",
+    "confirmAt": "Confirm {when}",
+    "pickAnother": "Pick another time",
     "teamWhat": "{name}: {title}",
     "more": "{n} more"
   },

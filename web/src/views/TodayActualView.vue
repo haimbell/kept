@@ -76,7 +76,7 @@ function readAloud() {
         <div><div class="s">{{ t('today.actuallyTakes') }}</div><div class="big" style="color: var(--risk-ink)">{{ fmt(day.summary.actualMinutes) }}</div></div>
         <div class="s" style="max-inline-size: 360px">{{ t('today.shouldersLine', { minutes: fmt(day.summary.shoulderMinutes), switches: day.summary.switchCount }) }}</div>
       </div>
-      <DayCalendar :day-start="day.dayStart" :time-zone="day.timeZone" :items="items" :now="now" :working-hours="day.workingHours" :hour-height="80"
+      <DayCalendar :day-start="day.dayStart" :time-zone="day.timeZone" :items="items" :now="now" :working-hours="day.workingHours" :at-risk="day.report?.atRisk" :hour-height="80"
         :label="t('calendar.labelActual')" :legend-items="['client', 'internal', 'deadline', 'focus', 'constant', 'free', 'shoulder']" selectable
         :selected-key="selectedKey" @select="select" />
     </section>

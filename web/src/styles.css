@@ -242,6 +242,9 @@ a:hover { color: var(--link-hover); }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .chip { display: inline-flex; align-items: center; gap: 5px; block-size: 22px; padding-inline: 8px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--neutral-bg); color: var(--neutral-ink); white-space: nowrap; text-decoration: none; }
 .chip.due, .chip.info { background: var(--info-bg); color: var(--info-ink); }
+/* A due chip once the deadline has passed (red, as All work's overdue) or the plan finishes past the target (amber). */
+.chip.due.overdue { background: var(--danger-bg); color: var(--danger-ink); }
+.chip.due.late { background: var(--warn-bg); color: var(--warn-ink); }
 .chip.warn { background: var(--warn-bg); color: var(--warn-ink); }
 .chip.risk { background: var(--risk-bg); color: var(--risk-ink); }
 .chip.strict { background: var(--strict-bg); color: var(--strict-ink); }

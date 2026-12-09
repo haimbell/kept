@@ -239,7 +239,8 @@ export interface AttentionList {
    * a person ("Fireflies · Weekly catch-up"); answered with Accept, Pick a time or Not relevant.
    */
   toAccept: { task: AttentionTask; from: string | null; fit: FitSummary | null; held?: Span[]; source?: string | null }[]
-  missed: { commitmentId: string; task: AttentionTask; dueAt: string; fit: FitSummary | null }[]
+  /** placed: where the plan already has the rest of it, from now ("Kept moved it to 14:15"); fit is then null. */
+  missed: { commitmentId: string; task: AttentionTask; dueAt: string; fit: FitSummary | null; placed?: Span[] }[]
   team: {
     planEventId: string
     kind: 'movedPastWindow' | 'missed' | 'cantByThen'

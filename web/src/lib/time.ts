@@ -13,9 +13,12 @@ export function formatTime(instant: string | Date, timeZone: string, locale: str
 /**
  * When something is due, as seen from a day (an instant on it, such as the block's start): "10:00" on that day, "Fri 10:00"
  * within a week of it either way, "4 Dec" further off. Without the day, "due 10:00" on a Thursday reads as overdue when
- * it means Friday.
+ * it means Friday. Given now, a time already gone is "Mon 7 Dec" whatever the day: a bare "Mon 16:24" reads as next Monday.
  */
-export function formatDue(due: string, day: string, timeZone: string, locale: string): string {
+export function formatDue(due: string, day: string, timeZone: string, locale: string, now?: string | Date): string {
+  if (now !== undefined && Date.parse(due) < new Date(now).getTime()) {
+    return new Intl.DateTimeFormat(locale, { timeZone, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(due))
+  }
   const dueDate = todayIn(timeZone, new Date(due))
   const dayDate = todayIn(timeZone, new Date(day))
   if (dueDate === dayDate) return formatTime(due, timeZone, locale)

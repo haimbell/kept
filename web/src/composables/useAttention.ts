@@ -49,7 +49,7 @@ export function useAttention() {
   /** Shows a list, with a form for each item to accept and each missed commitment (prefilled from its fit). */
   function set(next: AttentionList) {
     for (const a of next.toAccept) acceptForm(a.task.id, a.held?.at(-1)?.end ?? a.fit?.placement.at(-1)?.end ?? '', a.task.managerEffortSeconds ?? a.task.effectiveEffortSeconds)
-    for (const m of next.missed) missedForm(m.commitmentId, m.fit)
+    for (const m of next.missed) missedForm(m.commitmentId, m.placed?.at(-1)?.end ?? m.fit?.placement.at(-1)?.end)
     for (const r of next.routines ?? []) routineAccept[r.id] ??= { estimate: formatEffort(r.effortMinutes * 60, locale.value) }
     list.value = next
     now.value = new Date().toISOString()
@@ -174,8 +174,9 @@ export function useAttention() {
 
   // ---- Missed: what happened, when instead ----
   const missed = reactive<Record<string, { note: string; when: string; custom: string }>>({})
-  function missedForm(id: string, fit: FitSummary | null) {
-    return (missed[id] ??= { note: '', when: fit?.placement.at(-1)?.end ?? 'custom', custom: '' })
+  /** when: the end of where the plan already has it, or of a fresh slot; none, straight to Pick a time. */
+  function missedForm(id: string, when: string | undefined) {
+    return (missed[id] ??= { note: '', when: when ?? 'custom', custom: '' })
   }
   function missedDue(id: string) {
     const f = missed[id]!
@@ -193,9 +194,29 @@ export function useAttention() {
       e instanceof ApiError && e.status === 400 ? Object.values(e.fieldErrors)[0]?.[0] ?? t('attention.failed') : t('attention.failed'))
   }
 
+  /**
+   * Kept already moved missed work (the plan placed it after the miss): Confirm makes that its new time, due when the
+   * placed block ends. Past the company's window it first needs what happened (as any new time does): false, and the
+   * form is set to that time for the note.
+   */
+  function confirmPlaced(item: AttentionList['missed'][number]): boolean {
+    const end = item.placed?.at(-1)?.end
+    if (!end) return false
+    const f = missed[item.commitmentId]!
+    f.when = end
+    if (pastWindow(item) && !f.note.trim()) return false
+    void reschedule(item)
+    return true
+  }
+  /** Pick another time: the form's own date and time instead of Kept's. */
+  function pickAnother(item: AttentionList['missed'][number]) {
+    missed[item.commitmentId]!.when = 'custom'
+  }
+
   return {
     list, failed, busy, messages, entries, count, accept, missed, routineAccept,
     load, set, fmt, time, when, minutesTo, windowPassed, policyLine, fitLine, run, claim, commit, cantByThen, notRelevant, markSeen, acceptRoutine, pastWindow, reschedule,
+    confirmPlaced, pickAnother,
     changed: (fn: () => void) => (onChanged = fn),
   }
 }

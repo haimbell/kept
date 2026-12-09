@@ -26,6 +26,9 @@ const pages = [
   { name: 'today-group', path: '/today', only: 'desktop', act: (p) => p.locator('.wide .blk', { hasText: 'tasks' }).first().click() },
   { name: 'today-group-open', path: '/today', only: 'desktop', act: async (p) => { await p.locator('.wide .blk', { hasText: 'tasks' }).first().click(); await p.locator('.tgl-item').first().click() } },
   { name: 'today-accept', path: '/today?attention=all' },
+  // Overdue and late chips on the plan; a missed commitment Kept already moved, with Confirm and Pick another time (#184).
+  { name: 'today-missed', path: '/today', cookie: 'kept-mock-attention=moved' },
+  { name: 'today-missed-form', path: '/today?attention=m:cm-affiliates', only: 'desktop', cookie: 'kept-mock-attention=moved' },
   // My agents (#150): the agents lane beside the plan; on a phone, its own calendar a swipe away. A run on a task with no room in the plan opens it.
   { name: 'today-agents', path: '/today', only: 'phone', act: async (p) => { await p.emulateMedia({ reducedMotion: 'reduce' }); await p.locator('.lane-tabs button').nth(1).click() } },
   { name: 'today-agent-unplanned', path: '/today', only: 'desktop', act: (p) => p.locator('.agent-lane .blk', { hasText: 'billing exports' }).click() },

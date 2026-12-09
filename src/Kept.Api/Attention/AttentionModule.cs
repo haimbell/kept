@@ -25,7 +25,9 @@ public sealed record UnassignedDto(AttentionTaskDto Task, FitSummaryDto? Fit);
 public sealed record ToAcceptDto(AttentionTaskDto Task, string? From, FitSummaryDto? Fit, IReadOnlyList<SpanDto>? Held = null, string? Source = null);
 
 /// <summary>A commitment that came due undone: "what happened, and when instead?"</summary>
-public sealed record MissedDto(Guid CommitmentId, AttentionTaskDto Task, DateTimeOffset DueAt, FitSummaryDto? Fit);
+/// <param name="Placed">Where the plan has already put the rest of it, from now (empty when nowhere): "Kept moved it to 14:15",
+/// which the person confirms as their new time. The dry run (<paramref name="Fit"/>) is only for work that isn't placed.</param>
+public sealed record MissedDto(Guid CommitmentId, AttentionTaskDto Task, DateTimeOffset DueAt, FitSummaryDto? Fit, IReadOnlyList<SpanDto>? Placed = null);
 
 /// <summary>For managers: someone on your team moved work past the window, or answered a miss.</summary>
 public sealed record TeamItemDto(Guid PlanEventId, PlanEventKind Kind, Guid TaskId, string TaskTitle, Guid UserId, string Person,
@@ -101,13 +103,18 @@ public sealed class AttentionModule : IEndpointModule
                     spans.Count == 0 && acceptDtos.Count < FitLimit ? await Fit(MemberWork.Candidate(item, now)) : null, spans, sources.GetValueOrDefault(item.Id)));
             }
 
+            // The planner keeps placing missed work (past its target, RuleBasedScheduler), so most misses already have a new time.
+            var placed = (await db.ScheduledBlocks.AsNoTracking().Where(b => b.UserId == me.Id && b.WorkItemId != null && missedIds.Contains(b.WorkItemId.Value) && b.End > now)
+                .OrderBy(b => b.Start).Select(b => new { Task = b.WorkItemId!.Value, b.Start, b.End }).ToListAsync(ct))
+                .GroupBy(b => b.Task).ToDictionary(g => g.Key, g => g.Select(b => new SpanDto(b.Start, b.End)).ToList());
             var missedDtos = new List<MissedDto>();
             foreach (var c in missed.Where(c => missedTasks.ContainsKey(c.WorkItemId)))
             {
-                // When instead: a fresh slot from now, ignoring the passed deadline.
+                // When instead: where the plan already has it, else a fresh slot from now, ignoring the passed deadline.
                 var task = missedTasks[c.WorkItemId];
+                var spans = placed.GetValueOrDefault(task.Id) ?? [];
                 var probe = new WorkItem { Id = task.Id, Title = task.Title, OrgId = task.OrgId, CreatedById = task.CreatedById, EffortSeconds = c.EstimateSeconds > 0 ? c.EstimateSeconds : task.EffectiveEffortSeconds, MinBlockMinutes = task.MinBlockMinutes, Splittable = task.Splittable, ContextId = task.ContextId, Horizon = Horizon.Today, Rank = task.Rank };
-                missedDtos.Add(new MissedDto(c.Id, Brief(task), c.DueAt, missedDtos.Count < FitLimit ? await Fit(MemberWork.Candidate(probe, now)) : null));
+                missedDtos.Add(new MissedDto(c.Id, Brief(task), c.DueAt, spans.Count == 0 && missedDtos.Count < FitLimit ? await Fit(MemberWork.Candidate(probe, now)) : null, spans));
             }
 
             var teamDtos = team.Where(e => teamTitles.ContainsKey(e.WorkItemId!.Value)).Select(e => new TeamItemDto(e.Id, e.Kind, e.WorkItemId!.Value, teamTitles[e.WorkItemId!.Value],

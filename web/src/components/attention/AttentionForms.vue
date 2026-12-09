@@ -153,7 +153,7 @@ watch([toAccept, () => route.query.pick], ([items, pick]) => {
         <article v-for="m in missedItems" :key="m.commitmentId" class="card item-card">
           <div class="line">
             <span class="chip warn">{{ t('attention.missed') }}</span>
-            <span class="s">{{ [t('attention.wasDue', { when: a.when(m.dueAt) }), m.task.policy?.name].filter(Boolean).join(' · ') }}</span>
+            <span class="s">{{ [t('attention.wasDue', { when: a.when(m.dueAt) }), m.placed?.[0] ? t('today.needs.movedTo', { when: a.when(m.placed[0].start) }) : null, m.task.policy?.name].filter(Boolean).join(' · ') }}</span>
           </div>
           <div class="t big-t">{{ m.task.title }}</div>
           <div v-for="f in [a.missed[m.commitmentId]!]" :key="m.commitmentId" class="line bottom">
@@ -161,6 +161,7 @@ watch([toAccept, () => route.query.pick], ([items, pick]) => {
             <label class="fld">
               {{ t('attention.whenInsteadLabel') }}
               <select v-model="f.when" class="w-when">
+                <option v-for="p in m.placed?.slice(-1) ?? []" :key="p.end" :value="p.end">{{ a.when(m.placed![0]!.start) }}</option>
                 <option v-for="p in m.fit?.placement.slice(-1) ?? []" :key="p.end" :value="p.end">{{ a.when(m.fit!.placement[0]!.start) }}</option>
                 <option value="custom">{{ t('move.pickTime') }}</option>
               </select>

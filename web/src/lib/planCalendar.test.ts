@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { DayView } from '../api/plan'
+import type { Block, DayView } from '../api/plan'
 import { allDayEvent } from '../test/fixtures'
-import { dayItems, hourRange, sourceLabel } from './planCalendar'
+import { dayItems, dueChip, hourRange, lateTaskIds, sourceLabel } from './planCalendar'
 
 const day: DayView = {
   date: '2026-12-03',
@@ -60,5 +60,36 @@ describe('sourceLabel', () => {
     expect(sourceLabel({ kind: 'person', label: 'Dana Levi', url: null })).toEqual({ key: 'calendar.source.person', values: { name: 'Dana Levi' } })
     expect(sourceLabel({ kind: 'jira', label: 'FIN-230', url: 'https://x' }).values.label).toBe('FIN-230')
     expect(sourceLabel({ kind: 'twenty', label: null, url: 'https://x' }).key).toBe('calendar.source.link')
+  })
+})
+
+describe('dueChip', () => {
+  const now = '2026-12-09T10:00:00Z' // Wednesday 12:00 in Jerusalem
+  const zone = 'Asia/Jerusalem'
+  const block = (task: Partial<NonNullable<Block['task']>>, blockType: Block['blockType'] = 'deadline'): Block => ({
+    id: 'b', start: '2026-12-09T11:00:00Z', end: '2026-12-09T12:00:00Z', blockType, pinned: false, part: 1, partCount: 1, recurring: null,
+    task: { id: 't1', title: 'Payout check', timeClass: 'deadlineBound', horizon: 'today', rank: 1, tags: [], sources: [], targetAt: null, deadlineAt: null, context: null, effortSeconds: 3600, goalId: null, ...task },
+  })
+  const chip = (b: Block, late?: Set<string>) => dueChip(b, b.start, now, zone, 'en-GB', late)
+
+  it('says overdue, dated, once the deadline has passed', () => {
+    expect(chip(block({ deadlineAt: '2026-12-07T14:24:00Z' }))).toEqual({ kind: 'overdue', time: 'Mon 7 Dec' })
+    expect(chip(block({ deadlineAt: '2026-11-20T08:00:00Z' }))).toEqual({ kind: 'overdue', time: 'Fri 20 Nov' })
+  })
+
+  it('says late when the plan finishes it after its target, before the deadline', () => {
+    const late = lateTaskIds([
+      { taskId: 't1', title: 'Payout check', kind: 'pastTarget', plannedEnd: '2026-12-09T12:00:00Z', targetAt: '2026-12-09T09:00:00Z', deadlineAt: '2026-12-11T08:00:00Z' },
+      { taskId: 't2', title: 'Other', kind: 'notPlaced', plannedEnd: null, targetAt: null, deadlineAt: '2026-12-10T08:00:00Z' },
+    ])
+    expect([...late]).toEqual(['t1'])
+    expect(chip(block({ targetAt: '2026-12-09T09:00:00Z', deadlineAt: '2026-12-11T08:00:00Z' }), late)).toEqual({ kind: 'late', time: 'Fri 10:00' })
+  })
+
+  it('stays a plain due chip ahead of the deadline, for done work, and has none off deadline blocks', () => {
+    expect(chip(block({ deadlineAt: '2026-12-09T14:00:00Z' }))).toEqual({ kind: 'due', time: '16:00' })
+    expect(chip(block({ deadlineAt: '2026-12-07T14:24:00Z', done: true }))).toEqual({ kind: 'due', time: 'Mon 7 Dec' })
+    expect(chip(block({ deadlineAt: '2026-12-07T14:24:00Z' }, 'focus'))).toBeNull()
+    expect(chip(block({}))).toBeNull()
   })
 })

@@ -61,6 +61,10 @@
     },
     "fromWho": "{title} (מ־{name})",
     "missedWhat": "פוספס: {title}",
+    "missedAt": "פוספס {when}",
+    "movedTo": "Kept העביר ל-{when}",
+    "confirmAt": "לאשר {when}",
+    "pickAnother": "לבחור זמן אחר",
     "teamWhat": "{name}: {title}",
     "more": "עוד {n}"
   },
