@@ -105,6 +105,17 @@ internal sealed class FakeSlack : ISlackClient
 
     public int CallsTo(string method) => Calls.Count(c => c.Method == method);
 
+    /// <summary>When set, conversations.history is paced as the real client paces it (per workspace, 30s at most), and refused past that.</summary>
+    public SlackRateGate? HistoryGate { get; set; }
+
+    private void Paced(string method)
+    {
+        if (HistoryGate is { } gate && !gate.TryReserve(Team, method, TimeSpan.FromSeconds(30), out var wait))
+        {
+            throw new SlackRateLimitedException(method, wait);
+        }
+    }
+
     public string AuthorizeUrl(string state, IReadOnlyCollection<string> userScopes, string redirectUri, string? teamId) =>
         $"https://slack.test/oauth/v2/authorize?user_scope={Uri.EscapeDataString(string.Join(',', userScopes))}&state={Uri.EscapeDataString(state)}&redirect_uri={Uri.EscapeDataString(redirectUri)}";
 
@@ -141,6 +152,7 @@ internal sealed class FakeSlack : ISlackClient
 
     public Task<SlackPage<SlackMessage>> HistoryAsync(SlackCall call, string channel, string? oldest, string? cursor, CancellationToken ct)
     {
+        Paced("conversations.history");
         Calling("conversations.history", call, channel, oldest);
         var all = Messages.GetValueOrDefault(channel) ?? [];
         lock (all)
@@ -159,6 +171,7 @@ internal sealed class FakeSlack : ISlackClient
 
     public Task<IReadOnlyList<SlackMessage>> BeforeAsync(SlackCall call, string channel, string latest, int limit, CancellationToken ct)
     {
+        Paced("conversations.history");
         Calling("conversations.history", call, channel);
         var all = Messages.GetValueOrDefault(channel) ?? [];
         lock (all)

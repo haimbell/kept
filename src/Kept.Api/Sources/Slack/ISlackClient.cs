@@ -62,7 +62,8 @@ public sealed record SlackIdentity(string UserId, string TeamId, string Team, st
 public sealed record SlackPage<T>(IReadOnlyList<T> Items, string? NextCursor);
 
 /// <param name="UserId">The other person, for a DM.</param>
-public sealed record SlackConversation(string Id, string? Name, bool IsIm, bool IsMpim, bool IsPrivate, string? UserId = null, bool UserDeleted = false);
+/// <param name="Created">Unix seconds when the conversation was opened (0: unknown).</param>
+public sealed record SlackConversation(string Id, string? Name, bool IsIm, bool IsMpim, bool IsPrivate, string? UserId = null, bool UserDeleted = false, long Created = 0);
 
 /// <param name="ReplyUsers">Who replied in the message's thread (Slack gives it on thread parents).</param>
 public sealed record SlackMessage(
@@ -101,8 +102,12 @@ public sealed class SlackAuthException(string error) : ConnectorAuthException($"
     public string Error { get; } = error;
 }
 
-/// <summary>Slack asked Kept to slow down for longer than one sync may wait: stop and resume on the next pass.</summary>
-public sealed class SlackRateLimitedException(string method, TimeSpan retryAfter) : Exception($"Slack rate limit on {method}; retry after {retryAfter.TotalSeconds:0}s.")
+/// <summary>
+/// Slack asked Kept to slow down for longer than one sync may wait, or the sync used its share of the workspace's
+/// rate limit: stop and resume on the next pass.
+/// </summary>
+public sealed class SlackRateLimitedException(string method, TimeSpan retryAfter, string? message = null)
+    : Exception(message ?? $"Slack rate limit on {method}; retry after {retryAfter.TotalSeconds:0}s.")
 {
     public string Method { get; } = method;
     public TimeSpan RetryAfter { get; } = retryAfter;

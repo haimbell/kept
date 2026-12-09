@@ -14,8 +14,11 @@ namespace Kept.Api.Sources.Slack;
 /// <c>POST /api/hooks/slack/events</c>: Slack's Events API, for near-real-time signals. Every request is verified with
 /// the app's signing secret (v0 HMAC-SHA256 of "v0:{timestamp}:{body}", timestamp within five minutes) before
 /// anything is read. An event is only a nudge: it moves the sync of the people it concerns (the authorized user, the
-/// sender, anyone mentioned) to now, and the person's own token then reads what changed. Nothing in the event is
-/// stored. tokens_revoked marks those connections as needing a reconnect.
+/// sender, anyone mentioned) to now, and the person's own token then reads what changed. A message in a DM or group
+/// DM also keeps that conversation's id (and nothing else) on each Slack connection in the workspace, so the next
+/// sync of the people in it reads just that DM first instead of waiting for its round; Slack names only one of the
+/// people the event is for, and a connection not in the DM skips the id. Nothing else in the event is stored.
+/// tokens_revoked marks those connections as needing a reconnect.
 /// </summary>
 public sealed class SlackEventsModule : IEndpointModule
 {
@@ -96,6 +99,11 @@ public sealed class SlackEventsModule : IEndpointModule
                     foreach (var mentioned in SlackText.MentionedUsers(Str(inner, "text")).Take(50)) people.Add(mentioned);
                 }
 
+                if (kind == "message" && Str(ev, "channel_type") is "im" or "mpim" && Str(ev, "channel") is { Length: > 0 and <= 40 } dm && dm.All(char.IsAsciiLetterOrDigit))
+                {
+                    await PendingReadAsync(db, org, team, dm, ct);
+                }
+
                 var connections = await ConnectionsOfAsync(db, org, team, people, ct);
                 if (connections.Count > 0)
                 {
@@ -147,6 +155,23 @@ public sealed class SlackEventsModule : IEndpointModule
             .Where(c => c.Provider == SignalProviders.Slack && c.Status == ConnectionStatus.Active && (org == null || c.OrgId == org)
                 && identities.Any(i => i.UserId == c.UserId && i.OrgId == c.OrgId))
             .Select(c => c.Id).ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// Adds the DM to the pending reads of every active Slack connection in the workspace (once each; a full list
+    /// takes no more, and the round still finds it). Appended in one statement, so a sync running meanwhile loses none.
+    /// </summary>
+    private static async Task PendingReadAsync(KeptDbContext db, Guid? org, string team, string dm, CancellationToken ct)
+    {
+        var prefix = team + ":";
+        var identities = db.ExternalIdentities.IgnoreQueryFilters([KeptDbContext.OrgFilter])
+            .Where(i => i.Provider == SignalProviders.Slack && i.ExternalUserId.StartsWith(prefix));
+        var room = Connection.PendingReadsMaxLength - dm.Length - 1;
+        await db.Connections.IgnoreQueryFilters([KeptDbContext.OrgFilter])
+            .Where(c => c.Provider == SignalProviders.Slack && c.Status == ConnectionStatus.Active && (org == null || c.OrgId == org)
+                && identities.Any(i => i.UserId == c.UserId && i.OrgId == c.OrgId)
+                && (c.PendingReads == null || (!("," + c.PendingReads + ",").Contains("," + dm + ",") && c.PendingReads.Length <= room)))
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.PendingReads, c => c.PendingReads == null ? dm : c.PendingReads + "," + dm), ct);
     }
 
     private static string? Str(JsonElement e, string name) =>

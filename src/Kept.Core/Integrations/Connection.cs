@@ -43,6 +43,15 @@ public sealed class Connection : IOrgScoped
     public DateTimeOffset? LastEventAt { get; set; }
 
     /// <summary>
+    /// Conversations a webhook said changed, comma-separated (Slack: DM and group DM ids), read first at the next sync
+    /// and then cleared. Kept apart from <see cref="SyncCursor"/>: a webhook appends while a sync may be running, and
+    /// the sync never overwrites it.
+    /// </summary>
+    public string? PendingReads { get; set; }
+
+    public const int PendingReadsMaxLength = 2000;
+
+    /// <summary>
     /// A sample source ("Try with sample data"): a generator stands in for the provider, and everything Kept made from
     /// it is removed with one click. Shown with a Sample badge wherever the connection appears.
     /// </summary>

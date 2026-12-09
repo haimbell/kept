@@ -331,6 +331,9 @@ public sealed class SlackTests(KeptApiFactory factory) : IClassFixture<KeptApiFa
         Slack.Dm("D0LIOR1", me, "U0DANA");
         Slack.Dm("D0LIOR2", me, "U0TOM");
         Slack.Channel("C0LIORCH", "sales", me, "U0TOM");
+        // Both DMs busy this week, so every pass reads them (quiet ones wait for the sweep).
+        Slack.Post("D0LIOR1", me, "Morning", Now.AddHours(-2));
+        Slack.Post("D0LIOR2", me, "Morning", Now.AddHours(-2));
 
         // First pass: search is rate limited; DMs still go through. Mentions wait for the next pass.
         Slack.RateLimitOnce.Enqueue("search.messages");
@@ -488,9 +491,140 @@ public sealed class SlackTests(KeptApiFactory factory) : IClassFixture<KeptApiFa
         var after = await _host.AsOrgAsync((_, db) => db.JobLeases.AsNoTracking().Where(j => j.ConnectionId == connectionId).Select(j => j.NextRunAt).SingleAsync(Ct));
         Assert.True(after <= now.AddSeconds(30));
         Assert.Empty(await _host.IncomingAsync(client));
+        // A channel message leaves nothing behind (only DMs are read first).
+        Assert.Null(await PendingAsync(connectionId));
 
         await PostEventAsync(new { type = "event_callback", team_id = FakeSlack.Team, @event = new { type = "tokens_revoked", tokens = new { oauth = new[] { me }, bot = Array.Empty<string>() } } }, at: now);
         var status = await _host.AsOrgAsync((_, db) => db.Connections.AsNoTracking().Where(c => c.Id == connectionId).Select(c => c.Status).SingleAsync(Ct));
         Assert.Equal(ConnectionStatus.NeedsAttention, status);
+    }
+
+    private Task<string?> PendingAsync(Guid connectionId) => _host.AsOrgAsync((_, db) =>
+        db.Connections.AsNoTracking().Where(c => c.Id == connectionId).Select(c => c.PendingReads).SingleAsync(Ct));
+
+    private string[] HistoryReads(string? slackUser = null) =>
+        [.. Slack.Calls.Where(c => c.Method == "conversations.history" && (slackUser is null || c.Token.StartsWith(FakeSlack.TokenOf(slackUser), StringComparison.Ordinal))).Select(c => c.Arg ?? "")];
+
+    [Fact]
+    public async Task An_event_for_a_dm_reads_just_that_dm_at_the_next_sync()
+    {
+        var (client, _, me) = await PersonAsync("dor");
+        var connectionId = await _host.ConnectedAsync(client, me);
+        Slack.Dm("D0DOR1", me, "U0DANA");
+        Slack.Dm("D0DOR2", me, "U0TOM");
+        Slack.GroupDm("G0DOR3", me, "U0DANA", "U0TOM");
+        // The first sweep: all three quiet.
+        await _host.SyncAsync(client, connectionId);
+
+        factory.Clock.Set(Now.AddMinutes(5));
+        var now = Now;
+        var ts = Slack.Post("D0DOR2", "U0TOM", "Can you approve the Halden invoice?", now.AddSeconds(-5));
+        // Slack names Tom's authorization, not Dor's: the DM's id still waits on Dor's connection.
+        var sent = await PostEventAsync(new
+        {
+            type = "event_callback",
+            team_id = FakeSlack.Team,
+            authorizations = new[] { new { user_id = "U0TOM" } },
+            @event = new { type = "message", channel = "D0DOR2", channel_type = "im", user = "U0TOM", text = "Can you approve the Halden invoice?", ts },
+        }, at: now);
+        Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
+        Assert.Equal("D0DOR2", await PendingAsync(connectionId));
+
+        // The next sync reads that DM only: the others are quiet and the sweep isn't due.
+        Slack.Calls.Clear();
+        await _host.SyncAsync(client, connectionId);
+        Assert.Equal(["D0DOR2"], HistoryReads());
+        Assert.Equal("DM from Tom Weiss", Assert.Single(await _host.IncomingAsync(client)).GetProperty("title").GetString());
+        Assert.Null(await PendingAsync(connectionId));
+
+        // Now busy: every sync reads it, without another event.
+        factory.Clock.Set(Now.AddMinutes(5));
+        Slack.Calls.Clear();
+        await _host.SyncAsync(client, connectionId);
+        Assert.Equal(["D0DOR2"], HistoryReads());
+    }
+
+    [Fact]
+    public async Task Quiet_dms_wait_for_the_hourly_sweep_which_reads_all_since_the_last_one()
+    {
+        var (client, _, me) = await PersonAsync("ori");
+        var connectionId = await _host.ConnectedAsync(client, me);
+        Slack.Dm("D0ORI1", me, "U0DANA");
+        Slack.Dm("D0ORI2", me, "U0TOM");
+        Slack.Post("D0ORI1", "U0DANA", "Old news", Now.AddDays(-10));
+        Slack.Post("D0ORI2", me, "Let's talk later", Now.AddHours(-1));
+        await _host.SyncAsync(client, connectionId);
+        var cursor = await CursorAsync(connectionId);
+        Assert.Equal(["D0ORI2"], cursor.Active!.Keys.ToArray());
+        var swept = cursor.SweptAt;
+        Assert.NotNull(swept);
+
+        // Five minutes on: only the busy DM is read; Dana's new message in the quiet one isn't seen yet.
+        factory.Clock.Set(Now.AddMinutes(5));
+        Slack.Post("D0ORI1", "U0DANA", "Are you around next week?", Now.AddMinutes(-1));
+        Slack.Calls.Clear();
+        await _host.SyncAsync(client, connectionId);
+        Assert.Equal(["D0ORI2"], HistoryReads());
+        Assert.Empty(await _host.IncomingAsync(client));
+
+        // An hour after the last sweep: the quiet DM is read from where that sweep started, so nothing is missed.
+        factory.Clock.Set(Now.AddMinutes(60));
+        Slack.Calls.Clear();
+        await _host.SyncAsync(client, connectionId);
+        Assert.Contains(Slack.Calls, c => c.Method == "conversations.history" && c.Arg == "D0ORI1" && c.Oldest == swept);
+        Assert.Equal("DM from Dana Levi", Assert.Single(await _host.IncomingAsync(client)).GetProperty("title").GetString());
+        Assert.Null((await CursorAsync(connectionId)).SweepStart);
+    }
+
+    [Fact]
+    public async Task People_in_one_workspace_share_the_history_limit_so_each_sync_moves_on()
+    {
+        var (ada, _, adaSlack) = await PersonAsync("ada");
+        var (ben, _, benSlack) = await PersonAsync("ben");
+        var adaConnection = await _host.ConnectedAsync(ada, adaSlack);
+        var benConnection = await _host.ConnectedAsync(ben, benSlack);
+        const int dms = 60;
+        for (var i = 0; i < dms; i++)
+        {
+            Slack.Dm($"D0ADA{i:00}", adaSlack, "U0DANA");
+            Slack.Dm($"D0BEN{i:00}", benSlack, "U0TOM");
+        }
+
+        // Everyone connected to this workspace in this class's database splits the 50 a minute.
+        var people = await _host.AsOrgAsync((_, db) => db.Connections.CountAsync(c => c.Provider == "slack" && c.Status == ConnectionStatus.Active
+            && db.ExternalIdentities.Any(i => i.Provider == "slack" && i.UserId == c.UserId && i.ExternalUserId.StartsWith(FakeSlack.Team + ":")), Ct));
+        var share = Math.Max(10, 50 / people);
+        Assert.True(share * 2 <= 50);
+
+        Slack.HistoryGate = new SlackRateGate(factory.Clock);
+        // A tight minute: other syncs already used all but two shares.
+        for (var i = 0; i < 50 - share * 2; i++)
+        {
+            Assert.True(Slack.HistoryGate.TryReserve(FakeSlack.Team, "conversations.history", TimeSpan.Zero, out _));
+        }
+
+        try
+        {
+            // Ada's first sweep takes only her share, so Ben's sync in the same minute still reads his.
+            Slack.Calls.Clear();
+            await _host.SyncAsync(ada, adaConnection);
+            await _host.SyncAsync(ben, benConnection);
+            Assert.Equal(share, HistoryReads(adaSlack).Length);
+            Assert.Equal(share, HistoryReads(benSlack).Length);
+            Assert.Equal($"D0ADA{share - 1:00}", (await CursorAsync(adaConnection)).SweepAfter);
+            Assert.Equal($"D0BEN{share - 1:00}", (await CursorAsync(benConnection)).SweepAfter);
+
+            // The next syncs carry on after where each paused; nothing is read twice.
+            factory.Clock.Set(Now.AddMinutes(5));
+            Slack.Calls.Clear();
+            await _host.SyncAsync(ada, adaConnection);
+            await _host.SyncAsync(ben, benConnection);
+            Assert.Equal(Enumerable.Range(share, Math.Min(share, dms - share)).Select(i => $"D0ADA{i:00}").ToArray(), HistoryReads(adaSlack));
+            Assert.Equal(Enumerable.Range(share, Math.Min(share, dms - share)).Select(i => $"D0BEN{i:00}").ToArray(), HistoryReads(benSlack));
+        }
+        finally
+        {
+            Slack.HistoryGate = null;
+        }
     }
 }

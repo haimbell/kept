@@ -17,6 +17,7 @@ internal sealed class ConnectionConfiguration : IEntityTypeConfiguration<Connect
         c.Property(x => x.Label).HasMaxLength(Kept.Core.Integrations.AccountLabels.MaxLength);
         c.Property(x => x.CredentialsCiphertext).HasMaxLength(20_000);
         c.Property(x => x.SyncCursor).HasMaxLength(4000);
+        c.Property(x => x.PendingReads).HasMaxLength(Connection.PendingReadsMaxLength);
         c.HasIndex(x => new { x.OrgId, x.Provider, x.UserId });
         c.User(x => x.UserId);
         c.User(x => x.ConnectedById, DeleteBehavior.Restrict);
