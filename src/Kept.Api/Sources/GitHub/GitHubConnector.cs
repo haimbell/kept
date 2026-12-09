@@ -19,17 +19,22 @@ namespace Kept.Api.Sources.GitHub;
 /// <item>Open pull requests that ask the person's own review. Merged, closed, reviewed or no longer asked: resolved.</item>
 /// <item>@mentions in descriptions and comments of issues and PRs changed since the cursor. Answered by the person's
 /// own comment in the thread, or the thread closed: resolved.</item>
+/// <item>The person's open tasks tied to an issue or PR by a link made in Kept (an agent, add_task, an agent's PR) with
+/// no signal of their own on it: closed or merged, Kept suggests done (<see cref="GitHubLinkedWork"/>).</item>
 /// </list>
 /// The cursor is an ISO instant with a small overlap; upserts are idempotent, so seeing a change twice is harmless.
 /// </summary>
-public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, ISecretProtector secrets, IOptions<GitHubOptions> options, TimeProvider clock,
-    ILogger<GitHubConnector> log) : ISignalConnector
+public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, GitHubLinkedWork linked, ISecretProtector secrets, IOptions<GitHubOptions> options,
+    TimeProvider clock, ILogger<GitHubConnector> log) : ISignalConnector
 {
     /// <summary>Re-read a little before the cursor: search indexing lags a bit.</summary>
     public static readonly TimeSpan Overlap = TimeSpan.FromMinutes(5);
 
     /// <summary>Tracked items that left a search are checked one by one, at most this many per sync.</summary>
     public const int MaxChecks = 30;
+
+    /// <summary>Issues and PRs tied to open tasks only by a link, checked one by one: at most this many per sync, in turns.</summary>
+    public const int MaxLinkedChecks = 10;
 
     public string Provider => SignalProviders.GitHub;
 
@@ -76,6 +81,7 @@ public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, ISec
             await AssignedAsync(run, known, ct);
             await ReviewsAsync(run, known, ct);
             await MentionsAsync(run, known, ct);
+            if (pull.UserId is { } user) await LinkedAsync(run, user, known, ct);
         }
         catch (GitHubRateLimitedException e)
         {
@@ -117,7 +123,7 @@ public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, ISec
             if (issue is { Closed: false } && issue.Assignees.Any(a => a.Id == run.Creds.UserId)) continue;
             // Closed, merged, reassigned or gone.
             var at = issue?.MergedAt ?? issue?.ClosedAt ?? run.Now;
-            run.Signals.Add(GitHubSignals.Resolved(IntakeService.ToSignal(k), at, issue?.ClosedBy is { } by ? GitHubSignals.Actor(by) : null));
+            run.Signals.Add(GitHubSignals.Resolved(IntakeService.ToSignal(k), at, issue?.ClosedBy is { } by ? GitHubSignals.Actor(by) : null, issue is { Closed: true } ? GitHubSignals.ClosedAs(issue.Merged) : null));
         }
     }
 
@@ -142,7 +148,7 @@ public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, ISec
             if (pr is { Closed: false } && pr.RequestedReviewers.Any(r => r.Id == run.Creds.UserId)) continue;
             // Merged, closed, or no longer asked: the person reviewed it (or was taken off it).
             var at = pr?.MergedAt ?? pr?.ClosedAt ?? run.Now;
-            run.Signals.Add(GitHubSignals.Resolved(IntakeService.ToSignal(k), at, pr is { Closed: false } ? run.Self : null));
+            run.Signals.Add(GitHubSignals.Resolved(IntakeService.ToSignal(k), at, pr is { Closed: false } ? run.Self : null, pr is { Closed: true } ? GitHubSignals.ClosedAs(pr.Merged) : null));
         }
     }
 
@@ -158,7 +164,7 @@ public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, ISec
             var open = known.Where(k => k.ThreadId == i.Thread && GitHubIds.IsMentionIn(k.ExternalId, i.Thread)).ToList();
             if (i.Closed)
             {
-                foreach (var k in open) run.Signals.Add(GitHubSignals.Resolved(IntakeService.ToSignal(k), i.MergedAt ?? i.ClosedAt ?? run.Now, null));
+                foreach (var k in open) run.Signals.Add(GitHubSignals.Resolved(IntakeService.ToSignal(k), i.MergedAt ?? i.ClosedAt ?? run.Now, null, GitHubSignals.ClosedAs(i.Merged)));
                 continue;
             }
 
@@ -194,6 +200,32 @@ public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, ISec
                 if (replied is { } at && at > k.OccurredAt) run.Signals.Add(GitHubSignals.Resolved(IntakeService.ToSignal(k), at, run.Self));
             }
         }
+    }
+
+    // ---------- Tasks tied to an issue or PR by a link ----------
+
+    private async Task LinkedAsync(Run run, Guid userId, List<IncomingSignal> known, CancellationToken ct)
+    {
+        // A thread with an open signal is the steps above's; one a signal already spoke for is settled.
+        var tracked = known.Select(k => k.ThreadId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var work = await linked.WithoutOwnSignalAsync([.. (await linked.ForOwnerAsync(userId, ct)).Where(w => !tracked.Contains(w.Thread))], ct);
+        var threads = work.Select(w => w.Thread).Distinct().Order(StringComparer.Ordinal).ToList();
+        foreach (var thread in InTurn(threads, run.Now, MaxLinkedChecks))
+        {
+            var issue = await run.IssueAsync(thread, ct);
+            // Still open, or gone (deleted, no access): nothing to say.
+            if (issue is not { Closed: true }) continue;
+            run.Signals.AddRange(await linked.DoneAsync([.. work.Where(w => w.Thread == thread)], issue.MergedAt ?? issue.ClosedAt ?? run.Now,
+                issue.ClosedBy is { } by ? GitHubSignals.Actor(by) : null, issue.Merged, issue.Title, ct));
+        }
+    }
+
+    /// <summary>At most <paramref name="max"/> of them, a different stretch each five minutes, so a long list is checked in turns.</summary>
+    public static IEnumerable<string> InTurn(List<string> all, DateTimeOffset now, int max)
+    {
+        if (all.Count <= max) return all;
+        var from = (int)(now.ToUnixTimeSeconds() / 300 * max % all.Count);
+        return Enumerable.Range(0, max).Select(i => all[(from + i) % all.Count]);
     }
 
     private async Task PersistAsync(Guid connectionId, string json, CancellationToken ct)

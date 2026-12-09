@@ -30,7 +30,9 @@ const pages = [
   { name: 'today-agents', path: '/today', only: 'phone', act: async (p) => { await p.emulateMedia({ reducedMotion: 'reduce' }); await p.locator('.lane-tabs button').nth(1).click() } },
   { name: 'today-agent-unplanned', path: '/today', only: 'desktop', act: (p) => p.locator('.agent-lane .blk', { hasText: 'billing exports' }).click() },
   { name: 'today-agents-focus', path: '/today', only: 'desktop', act: (p) => p.locator('.lane.agents .lane-top').click({ position: { x: 4, y: 4 } }) },
-  { name: 'today-agent-working', path: '/today', only: 'desktop', act: (p) => p.locator('.agent-lane .blk.working').click() },
+  { name: 'today-agent-working', path: '/today', only: 'desktop', act: (p) => p.locator('.agent-lane .blk.working', { hasText: 'TrafficKnights' }).click() },
+  // What waits on you, folded into one row (#183): opened, the merged one has Mark done.
+  { name: 'today-agents-review', path: '/today', only: 'desktop', act: (p) => p.locator('.agent-fold .fold-h').click() },
   { name: 'today-agents-empty', path: '/today?date=2026-12-03', only: 'desktop' },
   { name: 'today-agents-monday', path: '/today?date=2026-11-30', only: 'desktop' },
   // All work (#145): every task by status, with saved filters, search and sort; a row opens the same task card.

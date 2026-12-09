@@ -24,6 +24,7 @@ const agent: AgentDayRun = {
   id: 'ag-live', taskId: 'task-payout-rounding', taskTitle: 'Fix payout rounding in the affiliate report', repo: 'acme/platform-api', branch: 'issue-231',
   thread: 'acme/platform-api#231', client: 'Claude Code', state: 'working', startedAt: '2026-12-01T08:26:00Z', lastSeenAt: '2026-12-01T08:30:00Z',
   finishedAt: null, summary: null, pullRequestUrl: null, taskPlanned: false, dayFrom: '2026-12-01T08:26:00Z', dayTo: '2026-12-01T08:30:00Z',
+  taskOpen: true, doneInSource: null, doneSignalId: null,
 }
 
 const incoming = {

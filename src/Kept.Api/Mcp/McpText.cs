@@ -75,6 +75,7 @@ public sealed class McpText(string language, TimeZoneInfo zone, DateTimeOffset n
         ["calibrating"] = (" Kept is still calibrating: these are your first two weeks.", " Kept עדיין לומד: אלה השבועיים הראשונים שלך."),
         ["added"] = ("Added \"{0}\"{1}: {2}.", "נוספה \"{0}\"{1}: {2}."),
         ["addedFor"] = (" for {0}", " עבור {0}"),
+        ["alreadyLinked"] = ("\"{0}\" is already the task for {1}, so no new task was added. Work on that one: agent_started finds it by this URL.", "\"{0}\" היא כבר המשימה של {1}, אז לא נוספה משימה חדשה. עבוד/י עליה: agent_started מוצא אותה לפי הקישור הזה."),
         ["addedNoRoom"] = ("Added \"{0}\"{1}, but it doesn't fit this week: {2} short.", "נוספה \"{0}\"{1}, אבל היא לא נכנסת השבוע: חסרות {2}."),
         ["notPlannedYet"] = ("not planned yet", "עדיין לא מתוכננת"),
         ["nothingMoves"] = ("Nothing else moves.", "שום דבר אחר לא זז."),

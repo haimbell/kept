@@ -250,6 +250,60 @@ public sealed class AgentSessionTests(KeptApiFactory factory) : IClassFixture<Ke
         Assert.Equal(((DateTimeOffset?)Nine, (DateTimeOffset?)Nine.AddMinutes(40)), PartOf(Assert.Single(await AgentDayAsync(client, "2026-12-07"))));
     }
 
+    [Fact]
+    public async Task Add_task_with_a_github_url_links_it_and_never_makes_a_second_task_for_it()
+    {
+        var (client, id, token) = await PersonAsync("agent.addtask@example.com");
+        await using var mcp = await factory.McpAsync(token);
+        var (added, error) = await mcp.CallAsync("add_task", new { title = "Fix kept#163", why = "Two tasks for one issue.", effort_minutes = 30, source_url = "https://github.com/haimbell/Kept/issues/163" });
+        Assert.False(error, added);
+        var task = await factory.AsOrgAsync((db, _) => db.WorkItems.AsNoTracking().SingleAsync(w => w.OwnerId == id, Ct));
+        var link = await factory.AsOrgAsync((db, _) => db.WorkItemSources.AsNoTracking().SingleAsync(s => s.WorkItemId == task.Id, Ct));
+        Assert.Equal((SignalProviders.GitHub, "haimbell/kept#163", AgentSessionService.LinkedPrefix + "haimbell/kept#163"), (link.Provider, link.ThreadId, link.ExternalId));
+
+        // The same issue again, as another agent would add it: that task, not a new one.
+        var (again, againError) = await mcp.CallAsync("add_task", new { title = "Handle kept#163", why = "Same issue.", effort_minutes = 30, source_url = "https://github.com/haimbell/kept/issues/163#issuecomment-1" });
+        Assert.False(againError, again);
+        Assert.StartsWith("\"Fix kept#163\" is already the task for haimbell/kept#163, so no new task was added.", again);
+        Assert.Equal(1, await factory.AsOrgAsync((db, _) => db.WorkItems.CountAsync(w => w.OwnerId == id, Ct)));
+
+        // And agent_started finds it by the URL.
+        Assert.False((await mcp.CallAsync("agent_started", new { work = "https://github.com/haimbell/kept/issues/163", repo = "haimbell/kept", branch = "fix-163" })).IsError);
+    }
+
+    [Fact]
+    public async Task Agent_started_names_the_task_that_points_to_an_unlinked_issue()
+    {
+        var (client, _, token) = await PersonAsync("agent.points@example.com");
+        var fix = await TaskAsync(client, "Retry failed payouts");
+        await TaskAsync(client, "Something else");
+        // From before #183: add_task kept only the URL.
+        await factory.AsOrgAsync(async (db, _) => (await db.WorkItems.SingleAsync(w => w.Id == fix, Ct)).SourceUrl = "https://github.com/acme/api/issues/60");
+        await using var mcp = await factory.McpAsync(token);
+
+        var (named, error) = await mcp.CallAsync("agent_started", new { work = "https://github.com/acme/api/issues/60", repo = "acme/api", branch = "fix-60" });
+        Assert.True(error);
+        Assert.Contains("\"Retry failed payouts\" points to it", named);
+        Assert.DoesNotContain("add_task", named);
+    }
+
+    [Fact]
+    public async Task My_agents_shows_one_row_per_task_its_latest_run()
+    {
+        var (client, _, token) = await PersonAsync("agent.pertask@example.com");
+        var fix = await TaskAsync(client, "Fix the broken partner links");
+        await LinkAsync(fix, "acme/api#45");
+        await using var mcp = await factory.McpAsync(token);
+        Assert.False((await mcp.CallAsync("agent_started", new { work = "https://github.com/acme/api/issues/45", repo = "acme/api", branch = "try-1" })).IsError);
+        Assert.False((await mcp.CallAsync("agent_finished", new { repo = "acme/api", branch = "try-1", summary = "First go." })).IsError);
+        factory.Clock.Set(Nine.AddMinutes(30));
+        Assert.False((await mcp.CallAsync("agent_started", new { work = "https://github.com/acme/api/issues/45", repo = "acme/api", branch = "try-2" })).IsError);
+
+        var run = Assert.Single(await AgentDayAsync(client, "2026-12-07"));
+        Assert.Equal(("try-2", "working", true), (run.GetProperty("branch").GetString(), run.GetProperty("state").GetString(), run.GetProperty("taskOpen").GetBoolean()));
+        Assert.Equal(JsonValueKind.Null, run.GetProperty("doneInSource").ValueKind);
+    }
+
     [Theory]
     [InlineData("https://github.com/Acme/API/issues/45", "acme/api#45")]
     [InlineData("https://github.com/acme/api/pull/12/files", "acme/api#12")]

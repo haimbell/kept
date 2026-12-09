@@ -8,7 +8,8 @@ const dayEnd = '2026-12-01T22:00:00Z'
 const now = '2026-12-01T08:30:00Z'
 const run = (r: Partial<AgentDayRun>): AgentDayRun => ({
   id: 'r', repo: 'acme/api', branch: 'b', thread: 'acme/api#1', client: null, state: 'working', startedAt: '2026-12-01T07:00:00Z', lastSeenAt: '2026-12-01T08:27:00Z',
-  finishedAt: null, summary: null, pullRequestUrl: null, taskId: 't', taskTitle: 'T', taskPlanned: true, dayFrom: '2026-12-01T07:00:00Z', dayTo: '2026-12-01T08:27:00Z', ...r,
+  finishedAt: null, summary: null, pullRequestUrl: null, taskId: 't', taskTitle: 'T', taskPlanned: true, dayFrom: '2026-12-01T07:00:00Z', dayTo: '2026-12-01T08:27:00Z',
+  taskOpen: true, doneInSource: null, doneSignalId: null, ...r,
 })
 
 describe('agentDay', () => {
@@ -28,7 +29,21 @@ describe('agentDay', () => {
     const review = run({ id: 'f', state: 'finished', startedAt: '2026-11-30T10:00:00Z', lastSeenAt: '2026-11-30T12:40:00Z', finishedAt: '2026-11-30T12:40:00Z', dayFrom: null, dayTo: null })
     const { bars, lines } = agentDay([review, idle], dayStart, dayEnd, now)
     expect(bars).toEqual([])
-    expect(lines.map((l) => [l.run.id, l.kind, l.since])).toEqual([['i', 'idle', '2026-11-30T09:45:00Z'], ['f', 'review', '2026-11-30T12:40:00Z']])
+    expect(lines.map((l) => [l.run.id, l.kind, l.since])).toEqual([['f', 'review', '2026-11-30T12:40:00Z'], ['i', 'idle', '2026-11-30T09:45:00Z']])
+  })
+
+  it('folds what waits on you into one list: merged first, then reviews (a finished bar too), then idle; a task marked done leaves it', () => {
+    const quiet = { dayFrom: null, dayTo: null, startedAt: '2026-11-30T07:00:00Z' }
+    const merged = run({ id: 'm', state: 'finished', ...quiet, lastSeenAt: '2026-11-30T15:00:00Z', finishedAt: '2026-11-30T15:00:00Z', doneInSource: 'merged', doneSignalId: 's-1' })
+    const review = run({ id: 'f', state: 'finished', ...quiet, lastSeenAt: '2026-11-30T12:40:00Z', finishedAt: '2026-11-30T12:40:00Z' })
+    const idle = run({ id: 'i', state: 'idle', ...quiet, lastSeenAt: '2026-11-30T09:45:00Z' })
+    const reviewedAlready = run({ id: 'd', state: 'finished', ...quiet, lastSeenAt: '2026-11-30T11:00:00Z', finishedAt: '2026-11-30T11:00:00Z', taskOpen: false })
+    const finishedToday = run({ id: 't', state: 'finished', lastSeenAt: '2026-12-01T08:10:00Z', finishedAt: '2026-12-01T08:10:00Z', dayTo: '2026-12-01T08:10:00Z' })
+    const working = run({ id: 'w' })
+    const { bars, lines, fold } = agentDay([idle, working, review, finishedToday, merged, reviewedAlready], dayStart, dayEnd, now)
+    expect(bars.map((b) => b.run.id)).toEqual(['w', 't'])
+    expect(lines.map((l) => [l.run.id, l.kind, l.today])).toEqual([['m', 'merged', false], ['f', 'review', false], ['t', 'review', true], ['i', 'idle', false]])
+    expect(fold).toEqual({ review: 2, merged: 1, closed: 0, idle: 1 })
   })
 
   it("doesn't call a past day's working run live", () => {

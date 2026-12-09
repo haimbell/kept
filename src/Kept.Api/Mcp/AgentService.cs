@@ -1,11 +1,14 @@
 using System.Globalization;
 using Kept.Api.Acceptance;
+using Kept.Api.Agents;
 using Kept.Api.Attention;
 using Kept.Api.Member;
 using Kept.Api.Planning;
 using Kept.Api.Search;
+using Kept.Api.Sources.GitHub;
 using Kept.Api.Tasks;
 using Kept.Core.Calendar;
+using Kept.Core.Intake;
 using Kept.Core.Notifications;
 using Kept.Core.People;
 using Kept.Core.Planning;
@@ -20,7 +23,8 @@ namespace Kept.Api.Mcp;
 /// What the MCP tools do, on the same application services as the web app (PlanningService, the scheduler, search,
 /// task access rules). Every write replans the affected week and says what moved, so nothing changes silently.
 /// </summary>
-public sealed class AgentService(KeptDbContext db, PlanningService planning, PlanViewBuilder views, IScheduler scheduler, SearchService search, AcceptanceService acceptance, TimeProvider clock)
+public sealed class AgentService(KeptDbContext db, PlanningService planning, PlanViewBuilder views, IScheduler scheduler, SearchService search, AcceptanceService acceptance,
+    GitHubLinkedWork links, TimeProvider clock)
 {
     // ---------- Reading the plan ----------
 
@@ -216,6 +220,24 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
         }
 
         var (ownerId, ownerName) = await OwnerAsync(c, w.Person);
+
+        // A GitHub issue or PR already tied to one of the owner's open tasks is that task: no second one.
+        var thread = AgentSessionService.ThreadOf(sourceUrl);
+        if (thread is not null && (await links.ForThreadAsync(thread, ownerId, default)).OrderByDescending(l => l.HasSource).FirstOrDefault() is { } existing)
+        {
+            if (!existing.HasSource)
+            {
+                db.WorkItemSources.Add(new WorkItemSource
+                {
+                    WorkItemId = existing.WorkItemId, Provider = SignalProviders.GitHub, ExternalId = GitHubLinkedWork.LinkedId(thread), ThreadId = thread,
+                    Url = sourceUrl, AddedAt = clock.GetUtcNow(),
+                });
+                await db.SaveChangesAsync();
+            }
+
+            return t.T("alreadyLinked", existing.Title, thread);
+        }
+
         var zone = await ZoneOfAsync(ownerId) ?? c.Text.Zone;
         var item = new WorkItem
         {
@@ -251,6 +273,15 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
 
         db.WorkItems.Add(item);
         db.PlanEvents.Add(new PlanEvent { OrgId = c.Me.OrgId, WorkItemId = item.Id, ActorId = c.Me.Id, Kind = PlanEventKind.Created, Reason = AddedThroughMcp });
+        if (thread is not null)
+        {
+            // Its GitHub link: agent_started finds it by the issue or PR, and a close or merge suggests done.
+            db.WorkItemSources.Add(new WorkItemSource
+            {
+                WorkItemId = item.Id, Provider = SignalProviders.GitHub, ExternalId = GitHubLinkedWork.LinkedId(thread), ThreadId = thread, Url = sourceUrl,
+                Title = item.Title, AddedAt = clock.GetUtcNow(),
+            });
+        }
         await db.SaveChangesAsync();
 
         var outcome = await planning.PlanAsync(ownerId, t.Today);
