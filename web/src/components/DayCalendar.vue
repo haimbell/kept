@@ -7,8 +7,9 @@ import { useCalendarDrag, type DragColumn } from '../composables/useCalendarDrag
 import { columns, FREE_LABEL_PX, FREE_MIN_PX, MIN_BLOCK_PX, NARROW_PX, ONELINE_PX, stack } from '../lib/calendarLayout'
 import type { DragMode } from '../lib/dragPlan'
 import { overlapWhat } from '../lib/overlaps'
-import { hourRange, isTentative, sourceLabel, type CalendarItem, type CalendarVariant } from '../lib/planCalendar'
+import { hourRange, isDone, isTentative, sourceLabel, type CalendarItem, type CalendarVariant } from '../lib/planCalendar'
 import { formatDue, formatMinutes, formatTime, minutesFrom } from '../lib/time'
+import Icon from './Icon.vue'
 import SourceChip from './SourceChip.vue'
 
 /**
@@ -150,9 +151,9 @@ let unregister: (() => void) | undefined
 onMounted(() => (unregister = drag?.register(column)))
 onBeforeUnmount(() => unregister?.())
 
-/** Blocks and your own constants can change length; meetings, free time and shoulders can't. */
+/** Blocks and your own constants can change length; meetings, free time, shoulders and done work can't. */
 const resizable = (item: CalendarItem) =>
-  item.source.type === 'block' ? !!(item.source.block.task || item.source.block.recurring) : item.source.type === 'constant' && !item.source.constant.setByManager
+  item.source.type === 'block' ? !isDone(item) && !!(item.source.block.task || item.source.block.recurring) : item.source.type === 'constant' && !item.source.constant.setByManager
 /** What a press can start a drag on: anything but free time and shoulders (a meeting answers with why not). */
 const pressable = (item: CalendarItem) => item.variant !== 'free' && item.variant !== 'shoulder'
 function press(e: PointerEvent, item: CalendarItem, mode: DragMode) {
@@ -216,7 +217,7 @@ function subtitle(item: CalendarItem): string | null {
   if (b.recurring) {
     return t('calendar.recurringBudget', { planned: b.recurring.plannedMinutes, min: b.recurring.minMinutes, max: b.recurring.maxMinutes })
   }
-  if (b.blockType === 'deadline') return null
+  if (b.blockType === 'deadline' || b.task?.done) return null
   const parts = [t('calendar.focus')]
   if (b.partCount > 1) parts.push(t('calendar.part', { part: b.part, count: b.partCount }))
   if (b.task) parts.push(t('calendar.rank', { rank: b.task.rank }))
@@ -260,7 +261,7 @@ function overlapNote(item: CalendarItem): string | null {
 
 function tooltip(p: { item: CalendarItem; oneline: boolean }): string {
   const range = `${time(p.item.start)}–${time(p.item.end)}`
-  const extra = [p.oneline && !plain(p.item) ? hidden(p.item) : '', overlapNote(p.item) ?? ''].filter(Boolean).join(' · ')
+  const extra = [isDone(p.item) ? t('calendar.done') : '', p.oneline && !plain(p.item) ? hidden(p.item) : '', overlapNote(p.item) ?? ''].filter(Boolean).join(' · ')
   return extra ? `${range} · ${extra}` : range
 }
 /** Shoulders and free slots say everything in their title; nothing is hidden. */
@@ -301,7 +302,7 @@ const liveChanged = useLiveChanges(() => positioned.value, (p) => motionKey.valu
         :type="selectable ? 'button' : undefined"
         role="listitem"
         class="blk"
-        :class="[p.item.variant, { overlapping: !!overlapNote(p.item), oneline: p.oneline || plain(p.item), bare: p.bare, tight: p.tight && !plain(p.item), col: p.cols > 1, tentative: isTentative(p.item), selected: p.item.key === selectedKey, 'live-changed': liveChanged.has(motionKey.get(p.item.key)!), movable: !!drag && resizable(p.item), dragging: p.item.key === draggingKey }]"
+        :class="[p.item.variant, { overlapping: !!overlapNote(p.item), oneline: p.oneline || plain(p.item), bare: p.bare, tight: p.tight && !plain(p.item), col: p.cols > 1, tentative: isTentative(p.item), done: isDone(p.item), selected: p.item.key === selectedKey, 'live-changed': liveChanged.has(motionKey.get(p.item.key)!), movable: !!drag && resizable(p.item), dragging: p.item.key === draggingKey }]"
         :aria-pressed="selectable ? p.item.key === selectedKey : undefined"
         :style="{ insetBlockStart: `${p.top}px`, blockSize: `${p.height}px`, ...(p.cols > 1 ? { '--c': p.col, '--n': p.cols } : {}) }"
         :title="tooltip(p)"
@@ -311,7 +312,7 @@ const liveChanged = useLiveChanges(() => positioned.value, (p) => motionKey.valu
         <slot name="block" :item="p.item" :height="p.height" :oneline="p.oneline">
           <!-- One line: the title and at most one key chip; the rest is in the tooltip, for screen readers, and in the panel. -->
           <template v-if="p.oneline && !plain(p.item)">
-            <span class="t" dir="auto">{{ title(p.item) }}</span>
+            <span class="t" dir="auto"><template v-if="isDone(p.item)"><Icon name="check" class="done-ic" :stroke="2.4" /><span class="sr-only">{{ t('calendar.doneLabel') }} </span></template>{{ title(p.item) }}</span>
             <span v-if="keyChip(p.item)" class="chip" :class="keyChip(p.item)!.cls">{{ keyChip(p.item)!.label }}</span>
             <span v-if="!compact && hidden(p.item)" class="sr-only">, {{ hidden(p.item) }}</span>
           </template>
@@ -319,7 +320,7 @@ const liveChanged = useLiveChanges(() => positioned.value, (p) => motionKey.valu
             <span v-if="p.item.source.type === 'event' && p.item.source.event.audience === 'client'" class="chips">
               <span class="t">{{ title(p.item) }}</span><span class="chip strict">{{ t('calendar.beOnTime') }}</span>
             </span>
-            <span v-else class="t">{{ title(p.item) }}</span>
+            <span v-else class="t"><template v-if="isDone(p.item)"><Icon name="check" class="done-ic" :stroke="2.4" /><span class="sr-only">{{ t('calendar.doneLabel') }} </span></template>{{ title(p.item) }}</span>
             <span v-if="isTentative(p.item) || due(p.item)" class="chips">
               <span v-if="isTentative(p.item)" class="chip waiting">{{ t('calendar.waitingForYou') }}</span>
               <span v-if="due(p.item)" class="chip due">{{ due(p.item) }}</span>

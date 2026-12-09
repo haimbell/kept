@@ -1,3 +1,4 @@
+import type { IncomingItem } from '../api/incoming'
 import type { Block, CalendarEventView, DayView } from '../api/plan'
 import type { ManagerDay, ManagerItem, PersonHistory, PersonPlan, PersonTask, PersonTimeOff, PersonToday, PersonWeek, Weekday } from '../api/team'
 import { MOCK_NOW, ZONE, OFFSET, BRENDON } from './org'
@@ -35,7 +36,9 @@ const plan: Record<string, Planned[]> = {
     { kind: 'task', from: '16:00', to: '17:00', title: 'Catch-up call with Blexr' },
   ],
   '2026-12-01': [
-    ...followUps('2026-12-01', '09:00', 6),
+    ...followUps('2026-12-01', '09:00', 3),
+    // Done in Twenty: the reply set the ticket pending at 10:10.
+    { kind: 'task', from: '09:55', to: '10:10', title:'Reply on #5743 Add Blaxtars program to catalog · Vegaskings' },
     { kind: 'task', from: '10:30', to: '10:45', title: 'Schedule calls with the new affiliates' },
     { kind: 'task', from: '10:45', to: '12:00', title: 'Onboard TrafficKnights brands onto the platform', fromYou: true },
     { kind: 'busy', from: '12:00', to: '13:00' },
@@ -173,7 +176,8 @@ export function findTasks(q: string): PersonTask[] {
 
 
 /** Due times, waiting replies and where tasks came from, for the plan drawn like his own week. */
-const details: Record<string, { due?: string; waiting?: boolean; source?: { kind: string; label: string | null } }> = {
+const details: Record<string, { due?: string; waiting?: boolean; done?: boolean; source?: { kind: string; label: string | null } }> = {
+  'Reply on #5743 Add Blaxtars program to catalog · Vegaskings': { done: true, source: { kind: 'twenty', label: '#5743' } },
   'Find more SMS deals in the UK': { due: at('2026-12-02', '17:00'), source: { kind: 'person', label: 'Dana Levi' } },
   'Onboard TrafficKnights brands onto the platform': { waiting: true, source: { kind: 'person', label: 'Dana Levi' } },
   'Discuss SMS traffic with Ostra': { due: at('2026-12-02', '12:00'), source: { kind: 'person', label: 'Dana Levi' } },
@@ -190,7 +194,7 @@ function planDay(m: ManagerDay): DayView {
       task: {
         id: i.taskId!, title: i.title!, timeClass: d.due ? 'deadlineBound' : 'flexible', horizon: lead ? 'today' : 'thisWeek', rank: lead ? 60 : 50, tags: lead ? ['lead'] : [],
         sources: d.source ? [{ ...d.source, url: null }] : lead ? [{ kind: 'twenty', label: null, url: null }] : [], targetAt: null, deadlineAt: d.due ?? null,
-        context: null, effortSeconds: (new Date(i.end).getTime() - new Date(i.start).getTime()) / 1000, goalId: null, waiting: !!d.waiting,
+        context: null, effortSeconds: (new Date(i.end).getTime() - new Date(i.start).getTime()) / 1000, goalId: null, waiting: !!d.waiting, done: !!d.done,
       },
     }
   })
@@ -208,6 +212,17 @@ function planDay(m: ManagerDay): DayView {
     summary: { workingMinutes: working, availableMinutes: working - off, meetingMinutes: meeting, taskMinutes: task, plannedMinutes: meeting + task, shoulderMinutes: 0, switchCount: 0, switchMinutes: 0, prepMinutes: 0, wrapUpMinutes: 0, actualMinutes: 0, freeMinutes: working - off - meeting - task, constantMinutes: 0 },
     now: null, report: null,
   }
+}
+
+/** The ticket on Today's done block, in Incoming: Kept marked it done when the reply set it pending in Twenty. */
+export const ticketDone: IncomingItem = {
+  id: 'in-ticket-5743', provider: 'twenty', kind: 'messageAwaitingReply', title: '#5743 Add Blaxtars program to catalog', snippet: 'Support ticket · Vegaskings · quick',
+  url: null, actorName: 'Darren', channel: 'Vegaskings', occurredAt: at('2026-12-01', '09:50'), receivedAt: at('2026-12-01', '09:51'), dueAt: null,
+  urgency: 'normal', resolvedInSource: true, outcome: 'created', decidedBy: 'ai', reason: 'A client asking to add a program to the catalog; about 15 min',
+  effortMinutes: 15, minBlockMinutes: null, context: null,
+  work: { id: taskId('Reply on #5743 Add Blaxtars program to catalog · Vegaskings'), title: 'Reply on #5743 Add Blaxtars program to catalog · Vegaskings', status: 'done',
+    ownerId: null, targetAt: null, deadlineAt: null, fromPolicy: false, plannedAt: null },
+  assignedElsewhere: false, sources: [], suggestDone: false, feedback: 'none', external: true,
 }
 
 export const personPlan: PersonPlan = {

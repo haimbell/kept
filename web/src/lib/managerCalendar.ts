@@ -76,14 +76,14 @@ export const titleLines = (height: number) => Math.max(1, Math.floor((height - 6
 
 /**
  * The same grouping for a plan drawn like the person's own (Person screen): task blocks that are short and back to back
- * become one item, keyed `g:<start>`, standing for the blocks in `groups`.
+ * become one item, keyed `g:<start>`, standing for the blocks in `groups`. Done work stays on its own, marked done.
  */
 export function groupBlocks(items: CalendarItem[]): { items: CalendarItem[]; groups: Map<string, Block[]> } {
   const out: CalendarItem[] = []
   const groups = new Map<string, Block[]>()
   let run: CalendarItem[] = []
   const len = (i: CalendarItem) => ms(i.end) - ms(i.start)
-  const isShort = (i: CalendarItem) => i.source.type === 'block' && !!i.source.block.task && len(i) <= SHORT_MS
+  const isShort = (i: CalendarItem) => i.source.type === 'block' && !!i.source.block.task && !i.source.block.task.done && len(i) <= SHORT_MS
   const flush = () => {
     if (run.length >= GROUP_MIN || (run.length === 2 && run.some((i) => len(i) < TINY_MS))) {
       const key = `g:${run[0]!.start}`

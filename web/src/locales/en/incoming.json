@@ -33,6 +33,7 @@
     "created": "Added to your plan",
     "linked": "Linked to existing work",
     "done": "Done: {title}",
+    "doneInSource": "Done in {source}: {title}",
     "dropped": "Dropped: {title}",
     "linkedPlanned": "Linked to “{title}”, planned {when}",
     "linkedTo": "Linked to “{title}”",

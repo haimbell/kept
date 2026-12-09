@@ -306,6 +306,10 @@ button.blk { cursor: pointer; }
 /* A task waiting for the person's reply: its time is held, tentatively, until they accept, pick a time or can't by then. */
 .blk.tentative { border-style: dashed; border-color: var(--accent-mid); }
 .blk.deadline.tentative { border-width: 2px; }
+/* Work that is done: muted, a check before its title (the title still reads; screen readers hear "Done:"). */
+.blk.done { background: var(--neutral-bg); border: 1px solid var(--line); color: var(--muted); }
+.blk.done > .t { color: var(--ink-2); font-weight: 500; }
+.blk .done-ic { inline-size: 13px; block-size: 13px; margin-inline-end: 5px; vertical-align: -2px; color: var(--ok-ink); flex: none; }
 .blk.off { background: repeating-linear-gradient(135deg, var(--off-a) 0 6px, var(--off-b) 6px 12px); border: 1px solid var(--line); color: var(--muted); }
 .blk.shoulder {
   background: repeating-linear-gradient(135deg, var(--shoulder-a) 0 3px, var(--shoulder-b) 3px 7px); border: 1px solid var(--shoulder-line);

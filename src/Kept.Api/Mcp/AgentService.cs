@@ -69,7 +69,7 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
 
         var items = new List<(DateTimeOffset Start, string Line)>();
         items.AddRange(view.Events.Where(e => !e.AllDay).Select(e => (e.Start, t.T("meeting", t.Range(e.Start, e.End), e.Title))));
-        items.AddRange(view.Blocks.Where(b => b.Task is not null || b.Recurring is not null).Select(b => (b.Start, b.Task is { } task
+        items.AddRange(view.Blocks.Where(b => b.Task is { Done: false } || b.Recurring is not null).Select(b => (b.Start, b.Task is { } task
             ? t.T("block", t.Range(b.Start, b.End), task.Title) + ((task.DeadlineAt ?? task.TargetAt) is { } due ? t.T("due", t.When(due)) : "") + (task.Waiting ? t.T("heldWaiting") : "")
             : t.T("recurring", t.Range(b.Start, b.End), b.Recurring!.Title))));
         items.AddRange(view.Constants.Select(k => (k.Start, k.Name is { } name ? t.T("constant", t.Range(k.Start, k.End), name) : t.T("constantUnnamed", t.Range(k.Start, k.End)))));

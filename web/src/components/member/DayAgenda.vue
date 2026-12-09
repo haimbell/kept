@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { liveMotion, useLiveChanges } from '../../lib/live'
 import { useI18n } from 'vue-i18n'
-import { isTentative, type CalendarItem } from '../../lib/planCalendar'
+import { isDone, isTentative, type CalendarItem } from '../../lib/planCalendar'
+import Icon from '../Icon.vue'
 import { formatDue, formatMinutes, formatTime, minutesFrom } from '../../lib/time'
 
 /** Today at phone width (design: Mobile): the same items as the calendar, as rows with their start time. Each row opens its panel. */
@@ -41,8 +42,8 @@ function sub(item: CalendarItem) {
   <TransitionGroup tag="ol" name="live" :css="liveMotion" class="agenda" :aria-label="t('calendar.label')">
     <li v-for="item in items.filter((i) => i.variant !== 'shoulder')" :key="item.key" class="ag" :class="{ 'live-changed': liveChanged.has(item.key) }">
       <span class="tm" :class="{ now: isNow(item) }">{{ isNow(item) ? t('calendar.now') : time(item.start) }}</span>
-      <button type="button" class="ev" :class="[item.variant, { selected: item.key === selectedKey, tentative: isTentative(item) }]" :aria-pressed="item.key === selectedKey" @click="emit('select', item)">
-        <b v-if="item.variant !== 'free'">{{ title(item) }}</b><template v-else>{{ title(item) }}</template>
+      <button type="button" class="ev" :class="[item.variant, { selected: item.key === selectedKey, tentative: isTentative(item), done: isDone(item) }]" :aria-pressed="item.key === selectedKey" @click="emit('select', item)">
+        <b v-if="item.variant !== 'free'"><template v-if="isDone(item)"><Icon name="check" class="done-ic" :stroke="2.4" /><span class="sr-only">{{ t('calendar.doneLabel') }} </span></template>{{ title(item) }}</b><template v-else>{{ title(item) }}</template>
         <span v-if="isTentative(item)" class="chips"><span class="chip waiting">{{ t('calendar.waitingForYou') }}</span></span>
         <span v-if="sub(item)" class="s">{{ sub(item) }}</span>
       </button>
@@ -67,4 +68,8 @@ button.ev:hover { box-shadow: 0 0 0 3px var(--focus); }
 .ev.free { border: 1.5px dashed var(--free-line); color: var(--muted); background: transparent; }
 /* Waiting for the person's reply: the time is only held. */
 .ev.tentative { border-style: dashed; border-color: var(--accent-mid); }
+/* Done: muted, a check before the title. */
+.ev.done { background: var(--neutral-bg); border: 1px solid var(--line); color: var(--ink-2); }
+.ev.done b { font-weight: 500; }
+.done-ic { inline-size: 14px; block-size: 14px; margin-inline-end: 6px; vertical-align: -2px; color: var(--ok-ink); }
 </style>

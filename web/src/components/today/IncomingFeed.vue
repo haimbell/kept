@@ -26,7 +26,7 @@ const providers = useProviders()
 const all = ref(false)
 const shown = computed(() => (all.value ? props.items : props.items.slice(0, props.limit)))
 const line = (item: IncomingItem) => {
-  const l = outcomeLine(item, props.timeZone, locale.value, props.now)
+  const l = outcomeLine(item, props.timeZone, locale.value, props.now, providers.name)
   return t(l.key, l.values)
 }
 /** What the item says happened changed (planned, done in the source, assigned): a pulse on a live reload. */

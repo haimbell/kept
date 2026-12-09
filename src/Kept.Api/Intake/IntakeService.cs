@@ -505,7 +505,8 @@ public sealed class IntakeService(
 
     /// <summary>
     /// The source says it is done: Kept suggests done and the owner confirms. For a response-policy task the mail thread
-    /// records the reply (the existing done suggestion); the owner and whoever replied are told.
+    /// records the reply (the existing done suggestion); the owner and whoever replied are told. When the source settles
+    /// it (<see cref="Signal.SettledInSource"/>), the owner's work is simply done (<see cref="SettleAsync"/>).
     /// </summary>
     private async Task ResolvedAsync(IncomingSignal row, Signal s, CancellationToken ct)
     {
@@ -537,6 +538,14 @@ public sealed class IntakeService(
             }
         }
 
+        // Settled in the source (a ticket that stopped being on us): the owner's own work is done, nothing to confirm.
+        // Never work, by the source's word (a ticket re-triaged as spam): dropped, not done.
+        if ((s.SettledInSource || s.DroppedInSource) && triggerId is null && item.OwnerId is { } owner && owner == row.UserId && item.Status is WorkStatus.Open or WorkStatus.Waiting)
+        {
+            await (s.DroppedInSource ? DropAsync(row, item.Id, owner, ct) : SettleAsync(row, item.Id, owner, ct));
+            return;
+        }
+
         if (item.Status != WorkStatus.Open)
         {
             return;
@@ -549,6 +558,90 @@ public sealed class IntakeService(
             await people.AlertAsync(who, kind, AlertLevel.Digest, item.Id, triggerId, item.Title, ct: ct);
         }
     }
+
+    /// <summary>
+    /// Done in the source, by the source's word: the work is done at the time it left (<see cref="IncomingSignal.ResolvedAt"/>),
+    /// its clock and commitments closed there. Today shows a done block ending then, as long as its estimate (the
+    /// triage's; the source's own record of time spent isn't read) but not before the stretch began, in place of what
+    /// was planned for it from then on. Incoming says "Done in Twenty".
+    /// </summary>
+    private async Task SettleAsync(IncomingSignal row, Guid itemId, Guid ownerId, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var at = row.ResolvedAt is { } r && r < now ? r : now;
+        var item = await db.WorkItems.SingleAsync(w => w.Id == itemId, ct);
+        item.Status = WorkStatus.Done;
+        item.WaitingUntil = null;
+        item.CompletedAt = at;
+        item.UpdatedAt = now;
+        foreach (var entry in await db.TimeEntries.Where(e => e.WorkItemId == itemId && e.End == null).ToListAsync(ct))
+        {
+            entry.End = at > entry.Start ? at : now;
+        }
+
+        foreach (var commitment in await db.Commitments.Where(c => c.WorkItemId == itemId && c.State == CommitmentState.Open).ToListAsync(ct))
+        {
+            commitment.State = commitment.DueAt >= at ? CommitmentState.Kept : CommitmentState.Missed;
+            commitment.ClosedAt = at;
+        }
+
+        // The done block takes the place of whatever was planned for it from then on.
+        var start = at.AddMinutes(-Math.Max(1, (int)Math.Ceiling(item.EffectiveEffortSeconds / 60.0)));
+        if ((row.LastActivityAt ?? row.OccurredAt) is var began && began > start && began < at) start = began;
+        foreach (var block in await db.ScheduledBlocks.Where(b => b.WorkItemId == itemId && b.End > start).ToListAsync(ct))
+        {
+            if (block.Start >= start) db.ScheduledBlocks.Remove(block);
+            else block.End = start;
+        }
+
+        db.ScheduledBlocks.Add(new ScheduledBlock { OrgId = item.OrgId, UserId = ownerId, WorkItemId = itemId, Start = start, End = at, PlannedAt = now });
+
+        db.PlanEvents.Add(new PlanEvent
+        {
+            OrgId = item.OrgId, WorkItemId = itemId, UserId = ownerId, Kind = PlanEventKind.Completed, ReasonCode = DoneInSourceReason,
+            Reason = $"Done in {IntakeRules.ProviderName(row.Provider)}", At = at,
+        });
+        await db.SaveChangesAsync(ct);
+        if (Replan)
+        {
+            await triggers.ReplanAsync(ownerId, itemId, ct);
+        }
+    }
+
+    /// <summary>
+    /// Never work, by the source's word (a ticket re-triaged as spam): the owner's task is dropped, its clock stopped and
+    /// its planned time given back; no done block. Incoming says "Dropped".
+    /// </summary>
+    private async Task DropAsync(IncomingSignal row, Guid itemId, Guid ownerId, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var item = await db.WorkItems.SingleAsync(w => w.Id == itemId, ct);
+        item.Status = WorkStatus.Dropped;
+        item.WaitingUntil = null;
+        item.CompletedAt = null;
+        item.UpdatedAt = now;
+        foreach (var entry in await db.TimeEntries.Where(e => e.WorkItemId == itemId && e.End == null).ToListAsync(ct))
+        {
+            entry.End = now;
+        }
+
+        db.PlanEvents.Add(new PlanEvent
+        {
+            OrgId = item.OrgId, WorkItemId = itemId, UserId = ownerId, Kind = PlanEventKind.Dropped, ReasonCode = DroppedInSourceReason,
+            Reason = $"Spam in {IntakeRules.ProviderName(row.Provider)}", At = now,
+        });
+        await db.SaveChangesAsync(ct);
+        if (Replan)
+        {
+            await triggers.ReplanAsync(ownerId, itemId, ct);
+        }
+    }
+
+    /// <summary>On a task Kept dropped because its source says it was never work (<see cref="DropAsync"/>).</summary>
+    public const string DroppedInSourceReason = "droppedInSource";
+
+    /// <summary>On a task Kept marked done because its source settled it (<see cref="SettleAsync"/>).</summary>
+    public const string DoneInSourceReason = "doneInSource";
 
     /// <summary>Work Kept already has for this signal: its own link, a source with the same id or thread, or its policy trigger.</summary>
     private async Task<WorkItem?> ExistingWorkAsync(IncomingSignal row, Signal s, CancellationToken ct)
