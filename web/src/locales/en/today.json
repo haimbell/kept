@@ -105,6 +105,16 @@
     "foldLabel": "Waiting on you",
     "fold": { "review": "{n} to review", "merged": "{n} merged", "closed": "{n} closed", "idle": "{n} idle" }
   },
+  "closedForYou": {
+    "line": "Closed for you: 1 already done in GitHub | Closed for you: {n} already done in GitHub",
+    "show": "Show",
+    "hide": "Hide",
+    "merged": "merged",
+    "completed": "completed",
+    "undo": "Undo",
+    "undoLabel": "Undo: open {title} again",
+    "undoFailed": "Couldn't open it again. Try again."
+  },
   "cleanup": {
     "open": "Cleanup: {n} past their deadline",
     "title": "Morning cleanup",

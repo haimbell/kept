@@ -14,7 +14,8 @@ public sealed record LinkedWork(Guid WorkItemId, Guid OwnerId, string Title, str
 /// intake, or "linked:" by agent_started or add_task), the task's own link (add_task's source_url, from before those
 /// were saved as sources), or the pull request an agent reported when it finished. When the issue closes or the PR
 /// merges, each such task the signals on the thread don't already speak for gets a "done in GitHub" signal of its own
-/// (<see cref="DoneAsync"/>), so Kept suggests done and the person confirms. An agent never marks it done.
+/// (<see cref="DoneAsync"/>): merged or completed, Kept closes the task (#192); not planned, a duplicate or closed
+/// unmerged, Kept suggests done and the person decides. Only GitHub's state decides; what an agent says never does.
 /// </summary>
 public sealed class GitHubLinkedWork(KeptDbContext db, TimeProvider clock)
 {
@@ -64,10 +65,11 @@ public sealed class GitHubLinkedWork(KeptDbContext db, TimeProvider clock)
 
     /// <summary>
     /// Leaves out the tasks a signal on the same thread already speaks for (the issue assigned to them, the review asked
-    /// of them, an earlier "done in GitHub"): those are resolved, or were, the usual way. And those Kept already suggests
-    /// done for (the PR merged and closed its issue too): one suggestion is enough.
+    /// of them, an earlier "done in GitHub"): those are resolved, or were, the usual way. And, unless
+    /// <paramref name="finished"/>, those Kept already suggests done for (the PR merged and closed its issue too): one
+    /// suggestion is enough. Finished work closes the task even when another thread only suggested it (#192).
     /// </summary>
-    public async Task<List<LinkedWork>> WithoutOwnSignalAsync(IReadOnlyList<LinkedWork> work, CancellationToken ct)
+    public async Task<List<LinkedWork>> WithoutOwnSignalAsync(IReadOnlyList<LinkedWork> work, CancellationToken ct, bool finished = false)
     {
         if (work.Count == 0) return [];
         var ids = work.Select(w => w.WorkItemId).Distinct().ToList();
@@ -75,16 +77,17 @@ public sealed class GitHubLinkedWork(KeptDbContext db, TimeProvider clock)
             .Where(s => s.WorkItemId != null && ids.Contains(s.WorkItemId.Value) && (s.SuggestDone || (s.Provider == SignalProviders.GitHub && s.ThreadId != null)))
             .Select(s => new { WorkItemId = s.WorkItemId!.Value, s.UserId, s.ThreadId, s.SuggestDone })
             .ToListAsync(ct);
-        return [.. work.Where(w => !spoken.Any(s => s.WorkItemId == w.WorkItemId && (s.SuggestDone || (s.UserId == w.OwnerId && s.ThreadId == w.Thread))))];
+        return [.. work.Where(w => !spoken.Any(s => s.WorkItemId == w.WorkItemId && ((s.SuggestDone && !finished) || (s.UserId == w.OwnerId && s.ThreadId == w.Thread))))];
     }
 
     /// <summary>
     /// The issue closed or the PR merged: one "done in GitHub" signal per person whose task is tied to it, for the sink.
     /// A task tied only by a URL gets the GitHub link saved first, so intake finds it by the thread like any other.
     /// </summary>
-    public async Task<List<Signal>> DoneAsync(IReadOnlyList<LinkedWork> work, DateTimeOffset at, SignalActor? by, bool merged, string? title, CancellationToken ct)
+    /// <param name="closedAs">How it left (<see cref="GitHubSignals.ClosedAs(GitHubIssue)"/>): whether the sink closes the task or suggests it.</param>
+    public async Task<List<Signal>> DoneAsync(IReadOnlyList<LinkedWork> work, DateTimeOffset at, SignalActor? by, string closedAs, string? title, CancellationToken ct)
     {
-        work = await WithoutOwnSignalAsync(work, ct);
+        work = await WithoutOwnSignalAsync(work, ct, GitHubSignals.Finished(closedAs));
         if (work.Count == 0) return [];
         var now = clock.GetUtcNow();
         foreach (var w in work.Where(w => !w.HasSource).DistinctBy(w => (w.WorkItemId, w.Thread)))
@@ -97,7 +100,7 @@ public sealed class GitHubLinkedWork(KeptDbContext db, TimeProvider clock)
         }
 
         await db.SaveChangesAsync(ct);
-        return [.. work.GroupBy(w => (w.OwnerId, w.Thread)).Select(g => GitHubSignals.Done(g.Key.OwnerId, g.Key.Thread, g.First().Url, string.IsNullOrWhiteSpace(title) ? g.First().Title : title, at, by, merged))];
+        return [.. work.GroupBy(w => (w.OwnerId, w.Thread)).Select(g => GitHubSignals.Done(g.Key.OwnerId, g.Key.Thread, g.First().Url, string.IsNullOrWhiteSpace(title) ? g.First().Title : title, at, by, closedAs))];
     }
 
     private sealed record Found(Guid Id, Guid OwnerId, string Title, string Thread, string? Url);

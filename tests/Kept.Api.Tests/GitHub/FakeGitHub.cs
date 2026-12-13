@@ -193,9 +193,15 @@ internal sealed class FakeGitHub : IGitHubClient
         return Task.FromResult(new GitHubSearchPage(items, page * 50 < list.Count));
     }
 
+    /// <summary>How many single issues were read (polling's one-by-one checks).</summary>
+    public int IssueReads => _issueReads;
+
+    private int _issueReads;
+
     public Task<GitHubIssue?> IssueAsync(string accessToken, string repo, int number, CancellationToken ct)
     {
         Owner(accessToken);
+        Interlocked.Increment(ref _issueReads);
         return Task.FromResult(Find(GitHubIds.Thread(repo, number)));
     }
 

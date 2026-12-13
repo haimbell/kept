@@ -65,7 +65,10 @@ public sealed record GitHubUser(long Id, string Login, string? Name = null, bool
 
 public sealed record GitHubInstallationInfo(long Id, string AccountLogin, string AccountType, string RepositorySelection, bool Suspended);
 
-/// <summary>An issue or pull request. Repo is "owner/repo", lower case. Body only to find a mention; never stored.</summary>
+/// <summary>
+/// An issue or pull request. Repo is "owner/repo", lower case. Body only to find a mention; never stored. StateReason:
+/// how a closed issue left ("completed", "not_planned", "duplicate"); GitHub leaves it out on older issues and on PRs.
+/// </summary>
 public sealed record GitHubIssue(
     string Repo,
     int Number,
@@ -82,12 +85,19 @@ public sealed record GitHubIssue(
     IReadOnlyList<GitHubUser> RequestedReviewers,
     string? Body,
     GitHubUser? ClosedBy = null,
-    IReadOnlyList<string>? Labels = null)
+    IReadOnlyList<string>? Labels = null,
+    string? StateReason = null)
 {
     /// <summary>"owner/repo#42": the thread every signal about it shares.</summary>
     public string Thread => GitHubIds.Thread(Repo, Number);
 
     public bool Merged => MergedAt is not null;
+
+    /// <summary>
+    /// Finished work (issue #192): a merged PR, or an issue closed as completed (GitHub's default, so no reason counts
+    /// too). Not planned, a duplicate, or a PR closed without merging is not.
+    /// </summary>
+    public bool Completed => Closed && (Merged || (!PullRequest && StateReason is null or "completed"));
 }
 
 /// <summary>A submitted review. State: APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED.</summary>

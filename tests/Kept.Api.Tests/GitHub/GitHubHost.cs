@@ -159,5 +159,6 @@ internal sealed partial class GitHubHost
         closed_at = i.ClosedAt,
         merged_at = i.MergedAt,
         merged = i.MergedAt is not null,
+        state_reason = i.StateReason,
     };
 }

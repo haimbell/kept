@@ -15,6 +15,7 @@ public sealed class GitHubServicesModule : IServiceModule
         services.AddScoped<GitHubInstallations>();
         services.AddScoped<GitHubWebhookIntake>();
         services.AddScoped<GitHubLinkedWork>();
+        services.AddScoped<GitHubClosedWork>();
         services.AddScoped<ISignalConnector, GitHubConnector>();
         services.AddScoped<IConnectionRevoker, GitHubRevoker>();
         services.AddSingleton(GitHubAppAssist.Source);

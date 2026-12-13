@@ -19,7 +19,9 @@ import AllDayEvents from './AllDayEvents.vue'
 import AgentAgenda from './AgentAgenda.vue'
 import AgentLane from './AgentLane.vue'
 import AgentLines from './AgentLines.vue'
+import ClosedForYou from './ClosedForYou.vue'
 import { agentsApi, type AgentDayRun } from '../../api/agents'
+import { closedForYouApi, type ClosedForYou as Closed } from '../../api/closedForYou'
 import { agentDay } from '../../lib/agentDay'
 import SchedulePanel from './SchedulePanel.vue'
 import PlanToast from './PlanToast.vue'
@@ -54,7 +56,8 @@ import { useLive } from '../../lib/live'
  * fields in its panel (TimeEdit); each change replans, and its toast offers Undo (composables/usePlanEdits).
  * All-day events sit above the hour grid as chips (AllDayEvents): each says whether it blocks the day and can be changed.
  * Beside the plan, My agents (#150): what the person's own coding agents did this day, on the same hours, never taking room
- * in the plan. Two lanes side by side on a computer; on a phone, two calendars to swipe between (or pick by the tabs).
+ * in the plan; above its hours, what waits on the person from them, and what Kept closed today because GitHub says it's
+ * done (ClosedForYou, with Undo). Two lanes side by side on a computer; on a phone, two calendars to swipe between (or pick by the tabs).
  * TodayView puts the Day/Week switch in the #toggle slot and the "need you" strip in #attention.
  */
 const emit = defineEmits<{ changed: [] }>()
@@ -104,6 +107,12 @@ async function loadAgents() {
   agentRuns.value = await agentsApi.day(date.value).then((r) => r.runs).catch(() => [])
 }
 watch(date, loadAgents, { immediate: true })
+// What Kept closed today because GitHub says it's done (#192): a line under the folded row, on today only.
+const closedForYou = ref<Closed[]>([])
+async function loadClosed() {
+  closedForYou.value = isToday.value ? await closedForYouApi.today().then((r) => r.items).catch(() => []) : []
+}
+watch(isToday, loadClosed, { immediate: true })
 const agents = computed(() => (day.value ? agentDay(agentRuns.value, day.value.dayStart, day.value.dayEnd, now.value) : { bars: [], lines: [], fold: { review: 0, merged: 0, closed: 0, idle: 0 } }))
 /** Everyone has the My agents lane, empty on a day no agent ran. */
 const hasAgents = computed(() => !!day.value)
@@ -198,13 +207,13 @@ const onDone = (item: IncomingItem) => afterFeedback(incoming.confirmDone(item))
 const onKeepOpen = (item: IncomingItem) => void incoming.keepOpen(item)
 
 async function refresh() {
-  await Promise.all([load(), incoming.load(), loadAgents()])
+  await Promise.all([load(), incoming.load(), loadAgents(), loadClosed()])
   panelRef.value?.reload()
   emit('changed')
 }
 /** Reloads the day without telling the strip: for when the strip itself changed something. */
 async function reload() {
-  await Promise.all([load(), incoming.load(), loadAgents()])
+  await Promise.all([load(), incoming.load(), loadAgents(), loadClosed()])
   panelRef.value?.reload()
 }
 defineExpose({ reload })
@@ -315,7 +324,10 @@ function readAloud() {
           <p class="lane-h">
             <button type="button" class="lane-btn" :aria-pressed="focused === 'agents'" :title="focused === 'agents' ? t('today.agents.even') : t('today.agents.widen')" @click="evenLanes('agents', $event)"><Icon name="bot" class="lane-ic" />{{ t('today.agents.title') }}</button>
           </p>
-          <div class="lane-top"><AgentLines :lines="agents.lines" :fold="agents.fold" :time-zone="day.timeZone" :selected-task-id="selectedTask" @open="openAgentTask" @changed="refresh" /></div>
+          <div class="lane-top">
+            <AgentLines :lines="agents.lines" :fold="agents.fold" :time-zone="day.timeZone" :selected-task-id="selectedTask" @open="openAgentTask" @changed="refresh" />
+            <ClosedForYou :items="closedForYou" :selected-task-id="selectedTask" @open="openTask" @changed="refresh" />
+          </div>
           <div class="wide agent-wide">
             <p v-if="!agents.bars.length" class="lane-empty">{{ t('today.agents.empty') }}</p>
             <AgentLane :bars="agents.bars" :day-start="day.dayStart" :time-zone="day.timeZone" :range="range" :hour-height="64" :now="now" :selected-task-id="selectedTask" @open="openAgentTask" />

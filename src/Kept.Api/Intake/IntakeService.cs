@@ -88,8 +88,9 @@ public sealed class IntakeService(
         {
             await TriageAsync(row, signal, ct);
         }
-        else if (signal.ResolvedInSource && !wasResolved)
+        else if (signal.ResolvedInSource && (!wasResolved || (signal.SettledInSource && row.SuggestDone)))
         {
+            // Newly done in the source; or Kept only suggested it and the source now settles it (GitHub's finished work, #192).
             await ResolvedAsync(row, signal, ct);
         }
         else if (!signal.ResolvedInSource && row.TriggerEventId is not null && Providers.IsMailbox(row.Provider))
@@ -506,7 +507,8 @@ public sealed class IntakeService(
     /// <summary>
     /// The source says it is done: Kept suggests done and the owner confirms. For a response-policy task the mail thread
     /// records the reply (the existing done suggestion); the owner and whoever replied are told. When the source settles
-    /// it (<see cref="Signal.SettledInSource"/>), the owner's work is simply done (<see cref="SettleAsync"/>).
+    /// it (<see cref="Signal.SettledInSource"/>: a Twenty ticket off us, a GitHub PR merged or issue completed), the
+    /// owner's work is simply done (<see cref="SettleAsync"/>).
     /// </summary>
     private async Task ResolvedAsync(IncomingSignal row, Signal s, CancellationToken ct)
     {
@@ -561,15 +563,22 @@ public sealed class IntakeService(
 
     /// <summary>
     /// Done in the source, by the source's word: the work is done at the time it left (<see cref="IncomingSignal.ResolvedAt"/>),
-    /// its clock and commitments closed there. Today shows a done block ending then, as long as its estimate (the
-    /// triage's; the source's own record of time spent isn't read) but not before the stretch began, in place of what
-    /// was planned for it from then on. Incoming says "Done in Twenty".
+    /// its clock and commitments closed there, and nothing suggests it any more. Today shows a done block ending then, as
+    /// long as its estimate (the triage's; the source's own record of time spent isn't read) but not before the stretch
+    /// began, in place of what was planned for it from then on. Incoming says "Done in Twenty".
+    /// GitHub's finished work (#192) is not the person's time on it (an agent's or a teammate's, often on another day):
+    /// no done block, as when they mark it done; its event is when Kept closed it and keeps how the task was, so Today's
+    /// "Closed for you" lists it and Undo puts it back (<see cref="Sources.GitHub.GitHubClosedWork"/>).
     /// </summary>
     private async Task SettleAsync(IncomingSignal row, Guid itemId, Guid ownerId, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var at = row.ResolvedAt is { } r && r < now ? r : now;
         var item = await db.WorkItems.SingleAsync(w => w.Id == itemId, ct);
+        var github = row.Provider == SignalProviders.GitHub;
+        var before = JsonSerializer.Serialize(new Sources.GitHub.SettledFrom(item.Status, item.WaitingUntil), Json);
+        row.SuggestDone = false;
+        await db.IncomingSignals.Where(s => s.WorkItemId == itemId && s.SuggestDone && s.Id != row.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.SuggestDone, false), ct);
         item.Status = WorkStatus.Done;
         item.WaitingUntil = null;
         item.CompletedAt = at;
@@ -585,21 +594,24 @@ public sealed class IntakeService(
             commitment.ClosedAt = at;
         }
 
-        // The done block takes the place of whatever was planned for it from then on.
-        var start = at.AddMinutes(-Math.Max(1, (int)Math.Ceiling(item.EffectiveEffortSeconds / 60.0)));
-        if ((row.LastActivityAt ?? row.OccurredAt) is var began && began > start && began < at) start = began;
-        foreach (var block in await db.ScheduledBlocks.Where(b => b.WorkItemId == itemId && b.End > start).ToListAsync(ct))
+        if (!github)
         {
-            if (block.Start >= start) db.ScheduledBlocks.Remove(block);
-            else block.End = start;
-        }
+            // The done block takes the place of whatever was planned for it from then on.
+            var start = at.AddMinutes(-Math.Max(1, (int)Math.Ceiling(item.EffectiveEffortSeconds / 60.0)));
+            if ((row.LastActivityAt ?? row.OccurredAt) is var began && began > start && began < at) start = began;
+            foreach (var block in await db.ScheduledBlocks.Where(b => b.WorkItemId == itemId && b.End > start).ToListAsync(ct))
+            {
+                if (block.Start >= start) db.ScheduledBlocks.Remove(block);
+                else block.End = start;
+            }
 
-        db.ScheduledBlocks.Add(new ScheduledBlock { OrgId = item.OrgId, UserId = ownerId, WorkItemId = itemId, Start = start, End = at, PlannedAt = now });
+            db.ScheduledBlocks.Add(new ScheduledBlock { OrgId = item.OrgId, UserId = ownerId, WorkItemId = itemId, Start = start, End = at, PlannedAt = now });
+        }
 
         db.PlanEvents.Add(new PlanEvent
         {
             OrgId = item.OrgId, WorkItemId = itemId, UserId = ownerId, Kind = PlanEventKind.Completed, ReasonCode = DoneInSourceReason,
-            Reason = $"Done in {IntakeRules.ProviderName(row.Provider)}", At = at,
+            Reason = $"Done in {IntakeRules.ProviderName(row.Provider)}", At = github ? now : at, Before = before,
         });
         await db.SaveChangesAsync(ct);
         if (Replan)

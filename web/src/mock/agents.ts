@@ -1,11 +1,13 @@
 import type { AgentDayRun } from '../api/agents'
+import type { ClosedForYou } from '../api/closedForYou'
 import { personPlan } from './person'
 
 /**
  * Dana's coding agents (GET /api/agent-runs?date=), on Tuesday 1 December at 10:30 (MOCK_NOW): the TrafficKnights API
  * side still going and its web side done earlier (the task shows its latest run), a billing migration from Monday that is
  * at it again this morning and isn't in her plan this week, one idle since Monday waiting on a client, one finished Monday
- * that she hasn't reviewed yet, and one whose PR was merged in GitHub, so it looks done (#183).
+ * that she hasn't reviewed yet, one whose PR was merged in GitHub, so Kept closed its task (#192, under "Closed for you"),
+ * and one whose PR was closed without merging, so it only looks done and she decides (#183).
  */
 type Run = Omit<AgentDayRun, 'dayFrom' | 'dayTo'> & { heard: Record<string, [from: string, to: string]> }
 /** heard: per day (local date), when it was first and last heard from that day; the API keeps that from the heartbeats. */
@@ -30,7 +32,17 @@ export const agentRuns: Run[] = [
     summary: 'Redirect keeps the tenant on SSO login.', pullRequestUrl: 'https://github.com/acme/platform-web/pull/86' }),
   run({ id: 'ag6', taskId: 'task-payout-csv', taskTitle: 'CSV export for affiliate payouts', repo: 'acme/platform-api', thread: 'acme/platform-api#205',
     state: 'finished', startedAt: '2026-11-30T13:00:00Z', lastSeenAt: '2026-11-30T15:20:00Z', finishedAt: '2026-11-30T15:20:00Z', heard: { '2026-11-30': ['2026-11-30T13:00:00Z', '2026-11-30T15:20:00Z'] },
-    summary: 'Payouts export as CSV per affiliate.', pullRequestUrl: 'https://github.com/acme/platform-api/pull/207', doneInSource: 'merged', doneSignalId: 'in-merged-207' }),
+    summary: 'Payouts export as CSV per affiliate.', pullRequestUrl: 'https://github.com/acme/platform-api/pull/207', taskOpen: false }),
+  run({ id: 'ag7', taskId: 'task-payout-banner', taskTitle: 'Payout banner on the affiliate dashboard', repo: 'acme/platform-web', thread: 'acme/platform-web#80',
+    state: 'finished', startedAt: '2026-11-30T09:00:00Z', lastSeenAt: '2026-11-30T10:10:00Z', finishedAt: '2026-11-30T10:10:00Z', heard: { '2026-11-30': ['2026-11-30T09:00:00Z', '2026-11-30T10:10:00Z'] },
+    summary: 'Banner shows the next payout date.', pullRequestUrl: 'https://github.com/acme/platform-web/pull/82', doneInSource: 'closed', doneSignalId: 'in-closed-82' }),
+]
+
+/** What Kept closed for Dana this morning because GitHub says it's done (GET /api/github/closed, #192). */
+export const closedForYou: ClosedForYou[] = [
+  { id: 'task-payout-csv', title: 'CSV export for affiliate payouts', url: 'https://github.com/acme/platform-api/pull/207', closedAs: 'merged', closedAt: '2026-12-01T07:05:00Z' },
+  { id: 'task-webhook-retries', title: 'Cap webhook retries for partner postbacks', url: 'https://github.com/acme/platform-api/issues/198', closedAs: 'completed', closedAt: '2026-12-01T07:05:00Z' },
+  { id: 'task-brand-logos', title: 'Brand logos missing on the partner report', url: 'https://github.com/acme/platform-web/pull/79', closedAs: 'merged', closedAt: '2026-12-01T08:12:00Z' },
 ]
 
 /**

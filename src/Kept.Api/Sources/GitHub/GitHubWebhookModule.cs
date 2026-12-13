@@ -21,8 +21,9 @@ namespace Kept.Api.Sources.GitHub;
 /// <item>installation and installation_repositories keep track of where the App is installed.</item>
 /// <item>issues, pull_request, pull_request_review, issue_comment and pull_request_review_comment become signals for
 /// the Kept people they concern (matched by their connected GitHub id or login; anyone else is ignored), and a close,
-/// merge or submitted review marks theirs done in the source, so Kept suggests done. A close or merge does the same for
-/// open tasks tied to the issue or PR by a link made in Kept (<see cref="GitHubLinkedWork"/>).</item>
+/// merge or submitted review marks theirs done in the source. A merge, or an issue closed as completed, closes their
+/// tasks on it; anything else done in GitHub only suggests done (#192). A close or merge does the same for open tasks
+/// tied to the issue or PR by a link made in Kept (<see cref="GitHubLinkedWork"/>).</item>
 /// </list>
 /// Without a reachable URL nothing arrives here and each person's connection polls instead.
 /// </summary>
@@ -169,9 +170,9 @@ public sealed class GitHubWebhookIntake(KeptDbContext db, ISignalSink sink, GitH
                             a.At, GitHubSignals.Actor(new GitHubUser(0, p.Login ?? a.Target.Login)), ct);
                         break;
                     case GitHubResolveThread t:
-                        count += await ResolveAsync(db.IncomingSignals.Where(s => s.ThreadId == t.Thread), t.At, t.By, ct, GitHubSignals.ClosedAs(t.Merged));
+                        count += await ResolveAsync(db.IncomingSignals.Where(s => s.ThreadId == t.Thread), t.At, t.By, ct, t.ClosedAs);
                         // Tasks tied to it by a link made in Kept (an agent, add_task, an agent's PR) with no signal of their own on it.
-                        foreach (var done in await linked.DoneAsync(await linked.ForThreadAsync(t.Thread, null, ct), t.At, t.By, t.Merged, t.Title, ct))
+                        foreach (var done in await linked.DoneAsync(await linked.ForThreadAsync(t.Thread, null, ct), t.At, t.By, t.ClosedAs, t.Title, ct))
                         {
                             await sink.UpsertAsync(done, ct);
                             count++;
