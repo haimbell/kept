@@ -4,9 +4,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { directionOf } from '../../i18n'
 import { teamApi, type PersonPlan } from '../../api/team'
-import type { Block, DayView } from '../../api/plan'
+import type { Block, DayView, WorkState } from '../../api/plan'
 import DayCalendar from '../DayCalendar.vue'
 import DateHeading from '../DateHeading.vue'
+import Icon from '../Icon.vue'
+import { shownTitle } from '../../lib/privateTitle'
 import { dayItems, dueChip, hourRange, isTentative, lateTaskIds, type CalendarItem } from '../../lib/planCalendar'
 import { blockGroupLabel, groupBlocks, titleLines } from '../../lib/managerCalendar'
 import { filterKindOf, type WeekFilterKind } from '../../lib/personWeekFilter'
@@ -16,9 +18,11 @@ import { addDays, formatMinutes, formatTime, todayIn } from '../../lib/time'
 /**
  * Person screen: their plan drawn like their own Today and Week (design: Week, Main), from GET /api/people/{id}/plan.
  * Day and Week share the URL (?view=day&date= or ?start=). Their tasks show as they see them, with due, "waiting for
- * {name}" and past-window chips; meetings, private work and busy constants are untitled busy time, leave has no reason,
- * and constants are room under each day, never at a time. Short tasks back to back are one "N tasks" block. Clicking a
- * task or a group emits it for the side panel; there is no drag or Start/Done here: those are the person's.
+ * {name}" and past-window chips, coloured by state (done, started, not started) with a legend; done work keeps its title
+ * and a check. Meetings show their title; private work and meetings from a private calendar are "Personal · busy"; busy
+ * constants and work that is gone are untitled busy time, leave has no reason, and constants are room under each day,
+ * never at a time. Short tasks back to back, of one state, are one "N tasks" block. Clicking a task or a group emits it
+ * for the side panel; there is no drag or Start/Done here: those are the person's.
  * With viewZone (yours, when it isn't theirs) times read on your clock, their clock beside it; their days stay their
  * days. The hours outside their working hours are striped: you can't reach them then.
  */
@@ -95,7 +99,7 @@ function kindOf(item: CalendarItem): WeekFilterKind | null {
 const groups = new Map<string, Block[]>()
 function items(d: DayView): CalendarItem[] {
   const shown = dayItems(d, { free: view.value === 'day' }).filter((i) => { const k = kindOf(i); return !k || !props.hidden.includes(k) })
-  const grouped = groupBlocks(shown)
+  const grouped = groupBlocks(shown, { done: true })
   for (const [k, v] of grouped.groups) groups.set(`${d.date}|${k}`, v)
   return grouped.items.map((i) => (i.key.startsWith('g:') ? { ...i, key: `${d.date}|${i.key}` } : i))
 }
@@ -133,7 +137,7 @@ function title(item: CalendarItem): string {
   if (g) return blockGroupLabel(g, tasksCount)
   const s = item.source
   if (s.type === 'block') return s.block.task?.title ?? s.block.recurring?.title ?? t('calendar.focus')
-  if (s.type === 'event') return s.event.kind === 'meeting' ? t('person.week.busy') : t('person.week.off')
+  if (s.type === 'event') return s.event.kind !== 'meeting' ? t('person.week.off') : s.event.title ? shownTitle(s.event.title, t) : t('person.week.busy')
   if (s.type === 'free') return t('calendar.free', { duration: fmt((Date.parse(item.end) - Date.parse(item.start)) / 60_000) })
   return ''
 }
@@ -158,6 +162,8 @@ function sub(item: CalendarItem): string | null {
   if (item.source.type !== 'block' || group(item.key)) return null
   const b = item.source.block
   if (b.recurring) return t('calendar.legend.recurring')
+  // Past time is what happened, not how it may move.
+  if (Date.parse(b.end) <= Date.now()) return null
   if (b.task?.horizon === 'whenThereIsRoom') return t('week.whenThereIsRoom')
   return b.blockType === 'deadline' ? null : t('week.flexible', { duration: fmt((Date.parse(b.end) - Date.parse(b.start)) / 60_000) })
 }
@@ -168,6 +174,10 @@ function lines(item: CalendarItem, height: number) {
   return Math.max(1, all - chipRow - (showSub(item, height) ? 1 : 0))
 }
 const showSub = (item: CalendarItem, height: number) => !!sub(item) && titleLines(height) - (chips(item).length ? 1 : 0) >= 3
+/** How far along a block's task is (a group's blocks share one state); null for anything else. */
+const stateOf = (item: CalendarItem): WorkState | null =>
+  (group(item.key)?.[0]?.state ?? (item.source.type === 'block' ? item.source.block.state : null)) ?? null
+const states: WorkState[] = ['done', 'started', 'notStarted']
 const mine = (item: CalendarItem) => (group(item.key)?.some(fromYou) ?? (item.source.type === 'block' && fromYou(item.source.block)))
 
 function select(item: CalendarItem) {
@@ -194,6 +204,9 @@ function select(item: CalendarItem) {
     </div>
     <p class="s pp-note">{{ t('person.plan.asYouSee', { name: personName }) }} {{ t(dual ? 'person.plan.yourClock' : 'person.plan.theirClock', { name: firstName }) }}</p>
     <slot name="filter" />
+    <div class="pp-legend" role="list" :aria-label="t('person.plan.stateLabel')">
+      <span v-for="s in states" :key="s" role="listitem"><span class="sq" :class="`st-${s}`"></span>{{ t(`person.plan.state.${s}`) }}</span>
+    </div>
 
     <p v-if="failed" class="error" role="alert">{{ t('person.error') }} <button class="link" type="button" @click="load">{{ t('common.retry') }}</button></p>
     <p v-else-if="!plan" class="muted">{{ t('common.loading') }}</p>
@@ -217,8 +230,8 @@ function select(item: CalendarItem) {
           <DayCalendar :day-start="d.dayStart" :time-zone="shown" shade-off-hours :items="items(d)" :now="d.date === today ? new Date().toISOString() : null" :hour-height="hourHeight"
             :range="range" compact :legend="false" selectable :selected-key="selectedKey" :working-hours="d.workingHours" :label="dayLabel(d.date)" @select="select">
             <template #block="{ item, height, oneline }">
-              <span class="pp-b" :class="{ mine: mine(item), grp: !!group(item.key) }" :title="title(item)">
-                <span class="t pp-clamp" dir="auto" :style="{ '-webkit-line-clamp': oneline ? 1 : lines(item, height) }">{{ title(item) }}</span>
+              <span class="pp-b" :class="[stateOf(item) && `st-${stateOf(item)}`, { mine: mine(item), grp: !!group(item.key) }]" :title="title(item)">
+                <span class="t pp-clamp" dir="auto" :style="{ '-webkit-line-clamp': oneline ? 1 : lines(item, height) }"><template v-if="stateOf(item) === 'done'"><Icon name="check" class="done-ic" :stroke="2.4" /><span class="sr-only">{{ t('calendar.doneLabel') }} </span></template>{{ title(item) }}</span>
                 <span v-if="chips(item).length && !oneline" class="pp-chips"><span v-for="c in chips(item)" :key="c.label" class="chip mini" :class="c.cls">{{ c.label }}</span></span>
                 <span v-if="!oneline && showSub(item, height)" class="s pp-sub">{{ sub(item) }}</span>
               </span>
@@ -264,6 +277,17 @@ function select(item: CalendarItem) {
 .chip.mini { block-size: 18px; padding-inline: 6px; font-size: 11px; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; line-height: 18px; }
 .pp-chips { min-inline-size: 0; overflow: hidden; }
 .pp-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-block-start: 10px; font-size: 12px; color: var(--muted); }
+.sq.st-done { background: var(--state-done-bg); border: 1px solid var(--focus-line); }
+.sq.st-started { background: var(--state-started-bg); border: 1px solid var(--focus-line); }
+.sq.st-notStarted { background: var(--state-not-started-bg); border: 1px solid var(--focus-line); }
+/* Their work by how far along it is: the fill is the state, the border still the type (deadline or focus). */
+.col :deep(.blk:has(.pp-b.st-notStarted)) { background: var(--state-not-started-bg); }
+.col :deep(.blk:has(.pp-b.st-started)) { background: var(--state-started-bg); }
+.col :deep(.blk:has(.pp-b.st-done)) { background: var(--state-done-bg); }
+.col :deep(.blk.done) { border-color: var(--focus-line); }
+.col :deep(.blk.deadline.done) { border-color: var(--deadline-line); border-width: 2px; }
+.col :deep(.blk.deadline.done.oneline) { border-width: 1px; border-inline-start-width: 3px; }
 /* Work you gave them: the block's start edge; a group of short tasks: stacked edges. */
 .col :deep(.blk:has(.pp-b.mine)) { border-inline-start: 4px solid var(--accent); }
 .col :deep(.blk:has(.pp-b.grp)) { box-shadow: 3px 3px 0 -1px var(--surface), 3px 3px 0 0 var(--line-2); }

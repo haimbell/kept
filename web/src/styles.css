@@ -79,6 +79,10 @@
   --shoulder-ink: #7c2d12;
   --off-a: #f2f4f7;
   --off-b: #f9fafb;
+  /* How far along someone's work is, on a manager's view of their plan (Person): the fill; the border stays the block type. */
+  --state-done-bg: #dcfae6;
+  --state-started-bg: #fef0c7;
+  --state-not-started-bg: #ffffff;
 
   /* The top bar: a dark violet band; nav items read --bar-ink, the active one --bar-ink-on over a --bar-mark underline. */
   --bar: #15112e;

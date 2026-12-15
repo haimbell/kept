@@ -27,9 +27,13 @@ public sealed record BlockTaskDto(
 public sealed record BlockRecurringDto(Guid Id, string Title, int MinMinutes, int TargetMinutes, int MaxMinutes, int PlannedMinutes, IReadOnlyList<string> Tags);
 
 /// <summary>blockType: deadline, focus or recurring (the design's chip and colour). Overlaps: what a pinned block sits on.</summary>
+/// <param name="State">
+/// How far along its task is, on a manager's view of someone's plan only (PersonPlanModule): done, started (open, with a
+/// block that began before now or time tracked) or notStarted. Null on the person's own plan and for recurring work.
+/// </param>
 public sealed record BlockDto(
     Guid? Id, DateTimeOffset Start, DateTimeOffset End, string BlockType, bool Pinned, int Part, int PartCount,
-    BlockTaskDto? Task, BlockRecurringDto? Recurring, IReadOnlyList<OverlapDto>? Overlaps = null);
+    BlockTaskDto? Task, BlockRecurringDto? Recurring, IReadOnlyList<OverlapDto>? Overlaps = null, string? State = null);
 
 public sealed record ShoulderDto(ShoulderKind Kind, DateTimeOffset Start, DateTimeOffset End, int Minutes, string? Context);
 
@@ -185,10 +189,10 @@ public sealed class PlanViewBuilder(KeptDbContext db, TimeProvider clock)
                 new BlockRecurringDto(r.Id, r.Title, r.MinMinutes, r.TargetMinutes, r.MaxMinutes, planned, r.Tags));
         }
 
-        // Past blocks of the person's done work: its title, marked done.
+        // Past blocks of the person's done work: its title and type, marked done.
         if (b.TaskId is { } doneId && _done.TryGetValue(doneId, out var d))
         {
-            return new BlockDto(b.ExistingId, b.Start, b.End, "focus", b.Pinned, b.Part, b.PartCount,
+            return new BlockDto(b.ExistingId, b.Start, b.End, d.TimeClass == TimeClass.DeadlineBound ? "deadline" : "focus", b.Pinned, b.Part, b.PartCount,
                 new BlockTaskDto(d.Id, d.Title, d.TimeClass, d.Horizon, d.Rank, d.Tags, Sources(d), d.TargetAt, d.DeadlineAt,
                     ContextName(d.ContextId, inputs), d.EffectiveEffortSeconds, d.GoalId, Done: true),
                 null);

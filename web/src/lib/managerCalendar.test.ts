@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Block } from '../api/plan'
+import type { Block, WorkState } from '../api/plan'
 import type { ManagerDay, ManagerItem } from '../api/team'
 import { groupBlocks, groupLabel, managerEntries, titleLines } from './managerCalendar'
 import type { CalendarItem } from './planCalendar'
@@ -37,9 +37,9 @@ describe('managerEntries', () => {
 })
 
 describe('groupBlocks', () => {
-  const block = (from: string, to: string, title: string, done = false): CalendarItem => {
+  const block = (from: string, to: string, title: string, done = false, state?: WorkState): CalendarItem => {
     const b = {
-      id: title, start: at(from), end: at(to), blockType: 'focus', pinned: false, part: 1, partCount: 1, recurring: null,
+      id: title, start: at(from), end: at(to), blockType: 'focus', pinned: false, part: 1, partCount: 1, recurring: null, state,
       task: { id: title, title, timeClass: 'flexible', horizon: 'today', rank: 50, tags: [], sources: [], targetAt: null, deadlineAt: null, context: null, effortSeconds: 900, goalId: null, done },
     } as Block
     return { key: `b:${title}`, variant: 'focus', start: b.start, end: b.end, source: { type: 'block', block: b } }
@@ -53,5 +53,15 @@ describe('groupBlocks', () => {
     expect([...groups.values()].flat().map((b) => b.task!.title)).toEqual(['Follow up · Lumen', 'Follow up · Ostra'])
     expect(items.map((i) => i.key)).toEqual([`g:${at('09:00')}`, 'b:Reply on #5743', 'b:Follow up · Vela'])
     expect(groupBlocks([block('09:00', '09:15', 'A'), block('09:15', '09:30', 'B'), block('09:30', '09:45', 'C')]).groups.size).toBe(1)
+  })
+
+  it('on a manager\'s view, groups done tickets too, one state to a group', () => {
+    const { items, groups } = groupBlocks([
+      block('09:00', '09:15', 'Ticket A', true, 'done'), block('09:15', '09:30', 'Ticket B', true, 'done'), block('09:30', '09:45', 'Ticket C', true, 'done'),
+      block('09:45', '10:00', 'Ticket D', false, 'started'), block('10:00', '10:15', 'Ticket E', false, 'started'), block('10:15', '10:30', 'Ticket F', false, 'started'),
+      block('10:30', '10:45', 'Ticket G', false, 'notStarted'),
+    ], { done: true })
+    expect([...groups.values()].map((g) => g.map((b) => b.state))).toEqual([['done', 'done', 'done'], ['started', 'started', 'started']])
+    expect(items.map((i) => i.key)).toEqual([`g:${at('09:00')}`, `g:${at('09:45')}`, 'b:Ticket G'])
   })
 })
