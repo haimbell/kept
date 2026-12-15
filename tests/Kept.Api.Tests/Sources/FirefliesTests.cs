@@ -31,8 +31,9 @@ public sealed class FirefliesTests(KeptApiFactory factory) : IClassFixture<KeptA
     private Task NameAsync(Guid id, string name) => _host.AsOrgAsync(async (_, db) =>
         await db.Users.Where(u => u.Id == id).ExecuteUpdateAsync(s => s.SetProperty(u => u.DisplayName, name), Ct));
 
-    private Task<List<IncomingSignal>> SignalsAsync() => _host.AsOrgAsync(async (_, db) =>
-        await db.IncomingSignals.AsNoTracking().Where(s => s.Provider == SignalProviders.Fireflies).ToListAsync(Ct));
+    /// <summary>The items from this test's meetings; other tests in the class share the database.</summary>
+    private Task<List<IncomingSignal>> SignalsAsync(params string[] meetings) => _host.AsOrgAsync(async (_, db) =>
+        await db.IncomingSignals.AsNoTracking().Where(s => s.Provider == SignalProviders.Fireflies && meetings.Contains(s.Channel)).ToListAsync(Ct));
 
     private Task<WorkItem> TaskAsync(Guid id) => _host.AsOrgAsync(async (_, db) => await db.WorkItems.AsNoTracking().SingleAsync(w => w.Id == id, Ct));
 
@@ -78,7 +79,7 @@ public sealed class FirefliesTests(KeptApiFactory factory) : IClassFixture<KeptA
         await _host.App.Services.GetRequiredService<SyncService>().RunDueAsync(Ct);
 
         // Maya's two items (two tasks, not one thread) and Noah's (first name, and he was in the meeting); not the group's or the client's.
-        var signals = await SignalsAsync();
+        var signals = await SignalsAsync("Brightpath weekly", "Late summary");
         Assert.Equal(["Check SSO pricing", "Review the contract", "Send the renewal quote"], signals.Select(s => s.Title).Order().ToArray());
         Assert.All(signals, s => Assert.Equal((IntakeOutcome.Created, SignalKind.ActionItem, "Brightpath weekly"), (s.Outcome, s.Kind, s.Channel)));
         var quote = signals.Single(s => s.Title == "Send the renewal quote");
@@ -132,7 +133,7 @@ public sealed class FirefliesTests(KeptApiFactory factory) : IClassFixture<KeptA
 
         // The next read went back three days before the last one.
         Assert.Equal(Nine - FirefliesConnector.Revisit, _host.Fireflies.Reads.Last());
-        signals = await SignalsAsync();
+        signals = await SignalsAsync("Brightpath weekly", "Late summary");
         Assert.Equal(4, signals.Count); // The same words in the same meeting are the same item, in either layout.
         Assert.True(signals.Single(s => s.Title == "Review the contract").SuggestDone);
         Assert.Equal(mayaId, signals.Single(s => s.Title == "Book the venue").UserId);

@@ -20,7 +20,10 @@ beforeEach(() => {
   // The strip's TransitionGroup looks for DOM elements when it re-renders; the test renderer has none.
   vi.stubGlobal('Element', class {})
 })
-afterEach(() => {
+afterEach(async () => {
+  // Unmount while the stub is still there: a re-render left pending would otherwise run without Element (CI only).
+  await flush()
+  for (const m of mounted.splice(0)) m.unmount()
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -36,6 +39,13 @@ const list = (deadlineAt: string | null): AttentionList => ({
   }],
 })
 
+const mounted: Array<{ unmount: () => void }> = []
+const open = async (c: Parameters<typeof mount>[0]) => {
+  const m = await mount(c, {})
+  mounted.push(m)
+  return m
+}
+
 let state: Attention
 const strip = (l: AttentionList) => defineComponent({
   setup() {
@@ -48,7 +58,7 @@ const button = (m: Awaited<ReturnType<typeof mount>>, label: string) => m.find('
 
 describe('a missed commitment Kept has already moved (clicks)', () => {
   it('says where Kept moved it and offers Confirm and Pick another time', async () => {
-    const m = await mount(strip(list(null)), {})
+    const m = await open(strip(list(null)))
     expect(textOf(m.root)).toContain('Missed Mon 13:40 · Initech follow-up · Kept moved it to 14:15')
     expect(button(m, 'Confirm 14:15')).toBeTruthy()
     expect(button(m, 'Pick another time')).toBeTruthy()
@@ -58,7 +68,7 @@ describe('a missed commitment Kept has already moved (clicks)', () => {
     const reschedule = vi.spyOn(memberApi, 'reschedule').mockResolvedValue({ id: 'c-2', dueAt: '2026-12-01T13:15:00Z', estimateSeconds: 3600, state: 'open' } as never)
     vi.spyOn(memberApi, 'attention').mockResolvedValue({ ...list('2026-12-03T15:00:00Z'), missed: [] })
     // Its deadline is Thursday: 15:15 today is still inside the window, so no reason is needed.
-    const m = await mount(strip(list('2026-12-03T15:00:00Z')), {})
+    const m = await open(strip(list('2026-12-03T15:00:00Z')))
     await m.click(button(m, 'Confirm 14:15'))
     await flush()
     expect(reschedule).toHaveBeenCalledWith('c-1', '2026-12-01T13:15:00Z', undefined)
@@ -68,7 +78,7 @@ describe('a missed commitment Kept has already moved (clicks)', () => {
 
   it('past the window, Confirm opens the form at Kept\'s time to say what happened first', async () => {
     const reschedule = vi.spyOn(memberApi, 'reschedule')
-    const m = await mount(strip(list(null)), {})
+    const m = await open(strip(list(null)))
     await m.click(button(m, 'Confirm 14:15'))
     await flush()
     expect(reschedule).not.toHaveBeenCalled()
@@ -77,7 +87,7 @@ describe('a missed commitment Kept has already moved (clicks)', () => {
   })
 
   it('Pick another time opens the form on its own date and time', async () => {
-    const m = await mount(strip(list(null)), {})
+    const m = await open(strip(list(null)))
     await m.click(button(m, 'Pick another time'))
     await flush()
     expect(m.router.currentRoute.value.query.attention).toBe('m:c-1')
