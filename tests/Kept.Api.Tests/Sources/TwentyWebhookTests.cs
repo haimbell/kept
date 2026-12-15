@@ -56,8 +56,14 @@ public sealed class TwentyWebhookTests(KeptApiFactory factory) : IClassFixture<K
     public async Task Connecting_registers_the_webhook_a_signed_ticket_event_syncs_at_once_and_disconnecting_removes_it()
     {
         _host.Twenty.RefuseWebhooks = false;
-        _host.Twenty.Webhooks.Clear();
         var admin = await AdminAsync();
+        // Start unconnected: another test in the class may have left a connection whose webhook is already registered.
+        foreach (var c in (await admin.GetFromJsonAsync<JsonElement>("/api/connections", Ct)).GetProperty("org").EnumerateArray().Where(c => c.TryGetProperty("twenty", out _)).ToList())
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/connections/{c.GetProperty("id").GetGuid()}", Ct)).StatusCode);
+        }
+
+        _host.Twenty.Webhooks.Clear();
         var saved = await admin.PutAsJsonAsync("/api/connections/twenty", new { baseUrl = "https://crm.example", apiKey = "k" }, Ct);
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         var connectionId = (await SourcesHost.Json(saved)).GetProperty("id").GetGuid();
