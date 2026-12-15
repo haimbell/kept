@@ -75,15 +75,18 @@ export function groupLabel(group: ManagerItem[], count: (n: number) => string): 
 export const titleLines = (height: number) => Math.max(1, Math.floor((height - 6) / 15))
 
 /**
- * The same grouping for a plan drawn like the person's own (Person screen): task blocks that are short and back to back
- * become one item, keyed `g:<start>`, standing for the blocks in `groups`. Done work stays on its own, marked done.
+ * The same grouping for a plan drawn like the person's own (Today, Week): task blocks that are short and back to back
+ * become one item, keyed `g:<start>`, standing for the blocks in `groups`. Done work stays on its own, marked done, unless
+ * `done` is set (a manager's view of someone's plan, where past tickets are read by state): then it groups too, and a run
+ * only holds blocks of one state (Block.state), so a group is coloured by it.
  */
-export function groupBlocks(items: CalendarItem[]): { items: CalendarItem[]; groups: Map<string, Block[]> } {
+export function groupBlocks(items: CalendarItem[], options: { done?: boolean } = {}): { items: CalendarItem[]; groups: Map<string, Block[]> } {
   const out: CalendarItem[] = []
   const groups = new Map<string, Block[]>()
   let run: CalendarItem[] = []
   const len = (i: CalendarItem) => ms(i.end) - ms(i.start)
-  const isShort = (i: CalendarItem) => i.source.type === 'block' && !!i.source.block.task && !i.source.block.task.done && len(i) <= SHORT_MS
+  const isShort = (i: CalendarItem) => i.source.type === 'block' && !!i.source.block.task && (options.done || !i.source.block.task.done) && len(i) <= SHORT_MS
+  const state = (i: CalendarItem) => (i.source as { block: Block }).block.state ?? null
   const flush = () => {
     if (run.length >= GROUP_MIN || (run.length === 2 && run.some((i) => len(i) < TINY_MS))) {
       const key = `g:${run[0]!.start}`
@@ -94,7 +97,7 @@ export function groupBlocks(items: CalendarItem[]): { items: CalendarItem[]; gro
   }
   for (const i of [...items].sort((a, b) => a.start.localeCompare(b.start))) {
     const last = run[run.length - 1]
-    if (isShort(i) && (!last || ms(i.start) - ms(last.end) <= GAP_MS)) {
+    if (isShort(i) && (!last || (ms(i.start) - ms(last.end) <= GAP_MS && state(i) === state(last)))) {
       run.push(i)
       continue
     }

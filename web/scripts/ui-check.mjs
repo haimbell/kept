@@ -90,10 +90,12 @@ const pages = [
   { name: 'team-one', path: '/team?team=team-support' },
   { name: 'person', path: `/team/${brendon}` },
   { name: 'person-day', path: `/team/${brendon}?view=day` },
+  // Past work as a manager sees it (#195): titles, done / started / not started, meetings by title, "Personal · busy".
+  { name: 'person-past-day', path: `/team/${brendon}?view=day&date=2026-11-30`, only: 'desktop' },
   { name: 'person-their-time', path: `/team/${brendon}?clock=theirs` },
   { name: 'person-task', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: 'Find more SMS deals' }).first().click() },
-  { name: 'person-group', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: '14 tasks' }).first().click() },
-  { name: 'person-group-open', path: `/team/${brendon}`, act: async (p) => { await p.locator('.pp .blk', { hasText: '14 tasks' }).first().click(); await p.locator('.tgl-item').nth(1).click() } },
+  { name: 'person-group', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: '9 tasks' }).first().click() },
+  { name: 'person-group-open', path: `/team/${brendon}`, act: async (p) => { await p.locator('.pp .blk', { hasText: '9 tasks' }).first().click(); await p.locator('.tgl-item').nth(1).click() } },
   { name: 'person-search', path: `/team/${brendon}`, act: async (p) => { await p.getByPlaceholder('Task title').fill('follow'); await p.getByPlaceholder('Task title').press('Enter') } },
   // Twenty sends its changes as they happen (#163): the webhook Kept registered, and one to add by hand.
   { name: 'twenty-webhook-live', path: '/settings/connector-apps', cookie: 'kept-mock-twenty=live', act: (p) => p.locator('.app-tile[data-key="twenty"]').first().click() },

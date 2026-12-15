@@ -1,6 +1,7 @@
 import type { IncomingItem } from '../api/incoming'
 import type { Block, CalendarEventView, DayView } from '../api/plan'
 import type { ManagerDay, ManagerItem, PersonHistory, PersonPlan, PersonTask, PersonTimeOff, PersonToday, PersonWeek, Weekday } from '../api/team'
+import { PRIVATE_TITLE } from '../lib/privateTitle'
 import { MOCK_NOW, ZONE, OFFSET, BRENDON } from './org'
 
 /**
@@ -254,7 +255,41 @@ export function inMalta<T>(value: T): T {
   return walk(value) as T
 }
 export const brendonWeek: PersonWeek = inMalta({ ...week, person: { ...week.person, country: 'MT' } })
-export const brendonPlan: PersonPlan = inMalta(personPlan)
+
+/**
+ * What Dana sees of his plan (PersonPlanModule.Redact, #195). Monday is past: most of its lead follow-ups and the Blexr
+ * call are done, the rest started; meetings show their titles; an hour he had for content is half "Personal · busy" (a
+ * private task) and half work since dropped (plain busy); Wednesday has a meeting from his private calendar.
+ */
+const meetingTitles: Record<string, string> = { [at('2026-11-30', '09:00')]: 'Weekly commercial sync', [at('2026-12-01', '12:00')]: 'Pipeline review with Dana' }
+const doneSince = new Set(['Catch-up call with Blexr', ...leads.slice(3).map((l) => `Follow up on new lead · ${l}`)])
+const meeting = (start: string, end: string, title: string): CalendarEventView => ({
+  id: `ev-${start}`, title, start, end, allDay: false, kind: 'meeting', fixed: true, audience: title && title !== PRIVATE_TITLE ? 'internal' : 'none', lateness: 'lateIsOk', url: null, blocksOverride: null,
+})
+function asManagerSees(p: PersonPlan): PersonPlan {
+  const days = p.week.days.map((d): DayView => {
+    const gone = d.blocks.filter((b) => d.date === WEEK_START && b.task?.title === 'Resume promoting previously created content')
+    const blocks = d.blocks.filter((b) => !gone.includes(b)).map((b) => (b.task && doneSince.has(b.task.title) ? { ...b, task: { ...b.task, done: true } } : b))
+    const events = [
+      ...d.events.map((e) => (meetingTitles[e.start] ? meeting(e.start, e.end, meetingTitles[e.start]!) : e)),
+      ...gone.flatMap((b) => {
+        const half = new Date((Date.parse(b.start) + Date.parse(b.end)) / 2).toISOString()
+        return [meeting(b.start, half, PRIVATE_TITLE), meeting(half, b.end, '')]
+      }),
+      ...(d.date === '2026-12-02' ? [meeting(at(d.date, '14:00'), at(d.date, '15:00'), PRIVATE_TITLE)] : []),
+    ].sort((a, b) => a.start.localeCompare(b.start))
+    return { ...d, blocks, events }
+  })
+  return { ...p, week: { ...p.week, days } }
+}
+/** Each task block's state, as the server sets it: done; started when its task has a block that began before now; else not started. */
+function withStates(p: PersonPlan): PersonPlan {
+  const blocks = p.week.days.flatMap((d) => d.blocks)
+  const started = new Set(blocks.filter((b) => b.task && Date.parse(b.start) < Date.parse(MOCK_NOW)).map((b) => b.task!.id))
+  const state = (b: Block): Block => (b.task ? { ...b, state: b.task.done ? 'done' : started.has(b.task.id) ? 'started' : 'notStarted' } : b)
+  return { ...p, week: { ...p.week, days: p.week.days.map((d) => ({ ...d, blocks: d.blocks.map(state) })) } }
+}
+export const brendonPlan: PersonPlan = withStates(inMalta(asManagerSees(personPlan)))
 
 /** A commitment that lapsed on Monday and that the plan has already put at 10:30 today: "Kept moved it to 10:30" (#184). */
 export const movedMiss = {

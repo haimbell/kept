@@ -80,7 +80,12 @@ export interface Block extends Span {
   recurring: BlockRecurring | null
   /** What this pinned block sits on (empty when nothing). */
   overlaps?: Overlap[]
+  /** How far along its task is, on a manager's view of someone's plan only (GET /api/people/{id}/plan); else absent or null. */
+  state?: WorkState | null
 }
+
+/** done; started: open, with a block that began before now or time tracked; notStarted. */
+export type WorkState = 'done' | 'started' | 'notStarted'
 
 export type ShoulderKind = 'switch' | 'prep' | 'wrapUp'
 

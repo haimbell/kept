@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Kept.Core.Calendar;
+using Kept.Core.Integrations;
 using Kept.Core.Notifications;
 using Kept.Core.Organisations;
 using Kept.Core.People;
@@ -482,7 +483,7 @@ public sealed class ManagerTests(KeptApiFactory factory) : IClassFixture<KeptApi
     }
 
     [Fact]
-    public async Task The_person_plan_looks_like_their_own_week_but_never_shows_meetings_constants_leave_or_private_work()
+    public async Task The_person_plan_looks_like_their_own_week_but_never_shows_private_meetings_constants_leave_or_private_work()
     {
         factory.Clock.Set(NineLocal);
         var dana = await factory.ManagerAsync();
@@ -496,7 +497,9 @@ public sealed class ManagerTests(KeptApiFactory factory) : IClassFixture<KeptApi
             db.Constants.Add(therapy);
             therapyId = therapy.Id;
             db.Constants.Add(new Constant { OrgId = org, OwnerId = maya.Id, Name = "Gym class", Days = [DayOfWeek.Thursday], DurationMinutes = 60, WindowStart = new(12, 0), WindowEnd = new(13, 0), ManagerSees = ConstantVisibility.Busy });
-            db.CalendarEvents.Add(new CalendarEvent { OrgId = org, UserId = maya.Id, Title = "Doctor appointment", Start = Local("10:00"), End = Local("11:00") });
+            // From her personal calendar, marked Private: hers alone.
+            var personal = db.Connections.Add(new Connection { OrgId = org, Provider = "google-calendar", Scope = ConnectionScope.User, UserId = maya.Id, ConnectedById = maya.Id, DisplayName = "maya@gmail.example", Private = true }).Entity;
+            db.CalendarEvents.Add(new CalendarEvent { OrgId = org, UserId = maya.Id, ConnectionId = personal.Id, Title = "Doctor appointment", Start = Local("10:00"), End = Local("11:00") });
             db.CalendarEvents.Add(new CalendarEvent { OrgId = org, UserId = maya.Id, Title = "Fertility clinic", Start = Local("00:00", 1), End = Local("00:00", 2), AllDay = true, Kind = CalendarEventKind.Leave });
             db.WorkItems.Add(new WorkItem { OrgId = org, OwnerId = maya.Id, CreatedById = maya.Id, Title = "Secret side project", EffortSeconds = 3600, Private = true, Horizon = Horizon.Today });
             return Task.CompletedTask;
@@ -517,13 +520,82 @@ public sealed class ManagerTests(KeptApiFactory factory) : IClassFixture<KeptApi
         Assert.Contains("Renewal plan · Ostra", titles);
         Assert.Contains("Call Lumen to set a meeting", titles);
         Assert.Equal([given], plan.GetProperty("fromYou").EnumerateArray().Select(x => x.GetGuid()));
-        // Busy and leave carry no title; constants are never placed in time, only known room.
-        Assert.All(days.SelectMany(d => d.GetProperty("events").EnumerateArray()), e => Assert.Equal("", e.GetProperty("title").GetString()));
+        // The private meeting and private work are "Personal · busy", busy and leave carry no title; constants are never
+        // placed in time, only known room.
+        Assert.All(days.SelectMany(d => d.GetProperty("events").EnumerateArray()), e => Assert.Contains(e.GetProperty("title").GetString(), new[] { "", WorkItem.PrivateTitle }));
         Assert.All(days, d => Assert.Empty(d.GetProperty("constants").EnumerateArray()));
         var thursday = days.Single(d => d.GetProperty("date").GetString() == "2026-12-03");
-        Assert.Contains(thursday.GetProperty("events").EnumerateArray(), e => e.GetProperty("kind").GetString() == "meeting" && e.GetProperty("start").GetDateTimeOffset() <= Local("10:00"));
+        Assert.Contains(thursday.GetProperty("events").EnumerateArray(), e => e.GetProperty("kind").GetString() == "meeting" && e.GetProperty("start").GetDateTimeOffset() <= Local("10:00")
+            && e.GetProperty("title").GetString() == WorkItem.PrivateTitle);
         Assert.Equal(45, Assert.Single(plan.GetProperty("rooms").GetProperty("2026-12-03").EnumerateArray()).GetProperty("minutes").GetInt32());
 
         Assert.Equal(HttpStatusCode.Forbidden, (await other.Client.GetAsync($"/api/people/{maya.Id}/plan", Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_person_plan_shows_past_work_by_title_and_state_meetings_by_title_and_gone_work_as_busy()
+    {
+        factory.Clock.Set(NineLocal);
+        var dana = await factory.ManagerAsync();
+        var maya = await factory.MemberAsync("maya.past@example.com");
+        await CreateTeamAsync(dana, "Sales past", null, maya.Id);
+        var managerId = (await dana.GetFromJsonAsync<JsonElement>("/api/me", Ct)).GetProperty("id").GetGuid();
+        Guid doneId = Guid.Empty, startedId = Guid.Empty, trackedId = Guid.Empty, freshId = Guid.Empty;
+        await factory.AsOrgAsync((db, org) =>
+        {
+            var personal = db.Connections.Add(new Connection { OrgId = org, Provider = "google-calendar", Scope = ConnectionScope.User, UserId = maya.Id, ConnectedById = maya.Id, DisplayName = "maya@gmail.example", Private = true }).Entity;
+            var work = db.Connections.Add(new Connection { OrgId = org, Provider = "google-calendar", Scope = ConnectionScope.User, UserId = maya.Id, ConnectedById = maya.Id, DisplayName = "maya@halden.example" }).Entity;
+            db.CalendarEvents.Add(new CalendarEvent { OrgId = org, UserId = maya.Id, ConnectionId = work.Id, Title = "Pipeline review", Start = Local("13:00"), End = Local("14:00"), Url = "https://meet.example/abc" });
+            db.CalendarEvents.Add(new CalendarEvent { OrgId = org, UserId = maya.Id, ConnectionId = personal.Id, Title = "Dentist", Start = Local("15:00"), End = Local("16:00") });
+
+            // Yesterday: deadline work done (Dana gave it), an hour on work still open, work since dropped, a private errand done.
+            var done = new WorkItem { OrgId = org, OwnerId = maya.Id, CreatedById = managerId, Title = "Ship the Ostra contract", EffortSeconds = 3600, TimeClass = TimeClass.DeadlineBound, DeadlineAt = Local("17:00", -1), Status = WorkStatus.Done, CompletedAt = Local("11:00", -1) };
+            var started = new WorkItem { OrgId = org, OwnerId = maya.Id, CreatedById = maya.Id, Title = "Renewal deck", EffortSeconds = 3 * 3600, Horizon = Horizon.ThisWeek };
+            var tracked = new WorkItem { OrgId = org, OwnerId = maya.Id, CreatedById = maya.Id, Title = "Call Lumen back", EffortSeconds = 1800, Horizon = Horizon.ThisWeek };
+            var fresh = new WorkItem { OrgId = org, OwnerId = maya.Id, CreatedById = maya.Id, Title = "Quarterly numbers", EffortSeconds = 3600, Horizon = Horizon.ThisWeek };
+            var dropped = new WorkItem { OrgId = org, OwnerId = maya.Id, CreatedById = maya.Id, Title = "Old lead clean-up", EffortSeconds = 3600, Status = WorkStatus.Dropped };
+            var errand = new WorkItem { OrgId = org, OwnerId = maya.Id, CreatedById = maya.Id, Title = "Private errand", EffortSeconds = 3600, Private = true, Status = WorkStatus.Done, CompletedAt = Local("16:00", -1) };
+            db.WorkItems.AddRange(done, started, tracked, fresh, dropped, errand);
+            (doneId, startedId, trackedId, freshId) = (done.Id, started.Id, tracked.Id, fresh.Id);
+            foreach (var (item, from) in new[] { (done, "10:00"), (started, "11:00"), (dropped, "14:00"), (errand, "15:00") })
+            {
+                db.ScheduledBlocks.Add(new ScheduledBlock { OrgId = org, UserId = maya.Id, WorkItemId = item.Id, Start = Local(from, -1), End = Local(from, -1).AddHours(1), PlannedAt = Local("08:00", -1) });
+            }
+
+            db.TimeEntries.Add(new TimeEntry { OrgId = org, UserId = maya.Id, WorkItemId = tracked.Id, Start = Local("12:00", -1), End = Local("12:10", -1), Source = TimeEntrySource.Prompt });
+            return Task.CompletedTask;
+        });
+
+        var body = await dana.GetStringAsync($"/api/people/{maya.Id}/plan?start=2026-12-03", Ct);
+        foreach (var secret in new[] { "Dentist", "Private errand", "Old lead", "meet.example" })
+        {
+            Assert.False(body.Contains(secret, StringComparison.OrdinalIgnoreCase), $"plan leaked {secret}");
+        }
+
+        var plan = JsonDocument.Parse(body).RootElement;
+        var days = plan.GetProperty("week").GetProperty("days").EnumerateArray().ToList();
+        var blocks = days.SelectMany(d => d.GetProperty("blocks").EnumerateArray()).Where(b => b.GetProperty("task").ValueKind == JsonValueKind.Object).ToList();
+        string StateOf(Guid id) => blocks.First(b => b.GetProperty("task").GetProperty("id").GetGuid() == id).GetProperty("state").GetString()!;
+        // Done work keeps its title, its type (deadline) and the done mark; open work is started only once Start recorded time, not because its block passed.
+        var doneBlock = Assert.Single(blocks, b => b.GetProperty("task").GetProperty("id").GetGuid() == doneId);
+        Assert.Equal(("Ship the Ostra contract", "deadline", true, "done"), (doneBlock.GetProperty("task").GetProperty("title").GetString(),
+            doneBlock.GetProperty("blockType").GetString(), doneBlock.GetProperty("task").GetProperty("done").GetBoolean(), doneBlock.GetProperty("state").GetString()));
+        Assert.Contains(doneId, plan.GetProperty("fromYou").EnumerateArray().Select(x => x.GetGuid()));
+        Assert.Equal(("notStarted", "started", "notStarted"), (StateOf(startedId), StateOf(trackedId), StateOf(freshId)));
+
+        var events = days.SelectMany(d => d.GetProperty("events").EnumerateArray()).ToList();
+        (string? Title, string? Url) At(DateTimeOffset start) => events.Where(e => e.GetProperty("start").GetDateTimeOffset() == start)
+            .Select(e => (e.GetProperty("title").GetString(), e.GetProperty("url").GetString())).Single();
+        // Meetings by title (never a link); the private calendar's and the private errand as "Personal · busy"; dropped work as busy.
+        Assert.Equal(("Pipeline review", null), At(Local("13:00")));
+        Assert.Equal((WorkItem.PrivateTitle, null), At(Local("15:00")));
+        Assert.Equal((WorkItem.PrivateTitle, null), At(Local("15:00", -1)));
+        Assert.Equal(("", null), At(Local("14:00", -1)));
+        Assert.DoesNotContain(days.SelectMany(d => d.GetProperty("blocks").EnumerateArray()), b => b.GetProperty("task").ValueKind == JsonValueKind.Null && b.GetProperty("recurring").ValueKind == JsonValueKind.Null);
+
+        // Her own plan is unchanged: no state, the errand by name.
+        var own = await maya.Client.GetStringAsync("/api/week?start=2026-12-03", Ct);
+        Assert.Contains("Private errand", own);
+        Assert.DoesNotContain("\"state\":\"", own);
     }
 }

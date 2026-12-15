@@ -99,7 +99,13 @@
     "nextDay": "Next day",
     "backToToday": "Today",
     "backToThisWeek": "This week",
-    "asYouSee": "{name}'s plan as you see it: their tasks as they see them; meetings and private work only as busy time.",
+    "asYouSee": "{name}'s plan as you see it: their tasks as they see them, coloured by how far along they are, and their meetings; private work and private calendars only as “Personal · busy”.",
+    "stateLabel": "How far along their work is",
+    "state": {
+      "done": "Done",
+      "started": "Started",
+      "notStarted": "Not started"
+    },
     "waitingFor": "waiting for {name}",
     "waitingCount": "{n} waiting for {name}",
     "deadlineBound": "Deadline-bound",
