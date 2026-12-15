@@ -46,6 +46,15 @@ describe('agentDay', () => {
     expect(fold).toEqual({ review: 2, merged: 1, closed: 0, idle: 1 })
   })
 
+  it('a finished run whose task is done (Kept closed it for GitHub, #192) leaves the fold and keeps its bar for the day', () => {
+    const closedToday = run({ id: 'c', state: 'finished', lastSeenAt: '2026-12-01T08:10:00Z', finishedAt: '2026-12-01T08:10:00Z', dayTo: '2026-12-01T08:10:00Z', taskOpen: false })
+    const closedEarlier = run({ id: 'e', state: 'finished', dayFrom: null, dayTo: null, startedAt: '2026-11-30T07:00:00Z', lastSeenAt: '2026-11-30T15:00:00Z', finishedAt: '2026-11-30T15:00:00Z', taskOpen: false })
+    const { bars, lines, fold } = agentDay([closedToday, closedEarlier], dayStart, dayEnd, now)
+    expect(bars.map((b) => b.run.id)).toEqual(['c'])
+    expect(lines).toEqual([])
+    expect(fold).toEqual({ review: 0, merged: 0, closed: 0, idle: 0 })
+  })
+
   it("doesn't call a past day's working run live", () => {
     const r = run({ dayFrom: '2026-11-30T07:00:00Z', dayTo: '2026-11-30T09:00:00Z', startedAt: '2026-11-30T07:00:00Z' })
     expect(agentDay([r], '2026-11-29T22:00:00Z', dayStart, now).bars).toMatchObject([{ end: '2026-11-30T09:00:00.000Z', live: false }])

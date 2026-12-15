@@ -69,21 +69,44 @@ public static class GitHubSignals
         LastActivityAt = at,
     };
 
-    /// <summary>The same signal, done in GitHub (closed, merged, reviewed, unassigned, answered): Kept suggests done.</summary>
-    /// <param name="closedAs">"merged" or "closed" when the issue or PR itself left; null when only the person's part is done.</param>
+    /// <summary>
+    /// The same signal, done in GitHub (closed, merged, reviewed, unassigned, answered): Kept suggests done. When the issue
+    /// or PR itself left as finished work (<see cref="Finished"/>), GitHub settles it and Kept closes the task itself (#192).
+    /// </summary>
+    /// <param name="closedAs">How the issue or PR itself left (<see cref="ClosedAs(GitHubIssue)"/>); null when only the person's part is done.</param>
     public static Signal Resolved(Signal s, DateTimeOffset at, SignalActor? by, string? closedAs = null) => s with
     {
-        ResolvedInSource = true, ResolvedAt = at, ResolvedBy = by,
+        ResolvedInSource = true, ResolvedAt = at, ResolvedBy = by, SettledInSource = Finished(closedAs),
         Hints = closedAs is null ? s.Hints : new Dictionary<string, string>(s.Hints) { [SignalHints.ClosedAs] = closedAs },
     };
 
-    public static string ClosedAs(bool merged) => merged ? "merged" : "closed";
+    /// <summary>A PR that merged.</summary>
+    public const string Merged = "merged";
+
+    /// <summary>An issue closed as completed, or with no reason (GitHub's default).</summary>
+    public const string Completed = "completed";
+
+    /// <summary>A PR closed without merging.</summary>
+    public const string Unmerged = "unmerged";
+
+    /// <summary>From before #192: closed, but how (completed or not planned) wasn't kept. Polling asks GitHub once.</summary>
+    public const string Closed = "closed";
+
+    /// <summary>
+    /// How the issue or PR left, for <see cref="SignalHints.ClosedAs"/>: merged, unmerged (a PR closed without merging), or
+    /// the issue's own reason: completed (also when GitHub gives none), not_planned, duplicate.
+    /// </summary>
+    public static string ClosedAs(GitHubIssue i) => i.Merged ? Merged : i.PullRequest ? Unmerged : i.StateReason is { Length: > 0 } why ? why : Completed;
+
+    /// <summary>Finished work, by GitHub's word: merged, or completed. Anything else is the person's to decide.</summary>
+    public static bool Finished(string? closedAs) => closedAs is Merged or Completed;
 
     /// <summary>
     /// A task tied to the issue or PR by a link made in Kept (an agent, add_task, an agent's PR), with no signal of its
-    /// own on it: the issue closed or the PR merged, so Kept suggests done. Born resolved; the person confirms.
+    /// own on it: the issue or PR left. Born resolved. Merged or completed, Kept closes the task (#192); not planned, a
+    /// duplicate or closed unmerged, Kept suggests done and the person decides. Never by what an agent says, only by GitHub.
     /// </summary>
-    public static Signal Done(Guid ownerId, string thread, string? url, string title, DateTimeOffset at, SignalActor? by, bool merged)
+    public static Signal Done(Guid ownerId, string thread, string? url, string title, DateTimeOffset at, SignalActor? by, string closedAs)
     {
         var hash = thread.LastIndexOf('#');
         var repo = hash > 0 ? thread[..hash] : thread;
@@ -96,14 +119,21 @@ public static class GitHubSignals
             ThreadId = thread,
             Url = url ?? $"https://github.com/{repo}/issues/{thread[(hash + 1)..]}",
             Title = GitHubText.Clip(string.IsNullOrWhiteSpace(title) ? thread : title.Trim(), 300),
-            Snippet = GitHubText.Clip(merged ? $"{thread} was merged" : $"{thread} was closed", GitHubText.MaxSnippet),
+            Snippet = GitHubText.Clip(closedAs switch
+            {
+                Merged => $"{thread} was merged",
+                Completed => $"{thread} was completed",
+                Unmerged => $"{thread} was closed without merging",
+                _ => $"{thread} was closed as {closedAs.Replace('_', ' ')}",
+            }, GitHubText.MaxSnippet),
             Channel = repo,
             OccurredAt = at,
             LastActivityAt = at,
             ResolvedInSource = true,
             ResolvedAt = at,
             ResolvedBy = by,
-            Hints = new Dictionary<string, string> { [SignalHints.ClosedAs] = ClosedAs(merged) },
+            SettledInSource = Finished(closedAs),
+            Hints = new Dictionary<string, string> { [SignalHints.ClosedAs] = closedAs },
         };
     }
 }
@@ -125,9 +155,10 @@ public sealed record GitHubResolve(GitHubTarget Target, string ExternalId, DateT
 
 /// <summary>
 /// The issue or PR closed or merged: every open signal on it, for everyone, is done, and so is every open task tied to
-/// it by a link made in Kept (<see cref="GitHubLinkedWork"/>).
+/// it by a link made in Kept (<see cref="GitHubLinkedWork"/>). ClosedAs (<see cref="GitHubSignals.ClosedAs(GitHubIssue)"/>)
+/// says whether that closes their tasks or only suggests it.
 /// </summary>
-public sealed record GitHubResolveThread(string Thread, DateTimeOffset At, SignalActor? By, bool Merged = false, string? Title = null) : GitHubEffect;
+public sealed record GitHubResolveThread(string Thread, DateTimeOffset At, SignalActor? By, string ClosedAs = GitHubSignals.Completed, string? Title = null) : GitHubEffect;
 
 /// <summary>The person commented in the thread: their mentions there from before are answered.</summary>
 public sealed record GitHubAnswered(GitHubTarget Target, string Thread, DateTimeOffset At) : GitHubEffect;
@@ -167,7 +198,7 @@ public static class GitHubEvents
                         effects.Add(new GitHubResolve(GitHubTarget.Of(reviewer), GitHubIds.ReviewId(item.Thread), at, Actor(sender)));
                         break;
                     case "closed":
-                        effects.Add(new GitHubResolveThread(item.Thread, item.MergedAt ?? item.ClosedAt ?? at, Actor(sender), item.Merged, item.Title));
+                        effects.Add(new GitHubResolveThread(item.Thread, item.MergedAt ?? item.ClosedAt ?? at, Actor(sender), GitHubSignals.ClosedAs(item), item.Title));
                         break;
                     case "opened" or "reopened" or "ready_for_review" when !item.Closed:
                         foreach (var a in item.Assignees.Where(a => !SameAs(a, item.Author)))

@@ -3,6 +3,7 @@ using System.Net;
 using Kept.Api.Intake;
 using Kept.Core.Integrations;
 using Kept.Core.Intake;
+using Kept.Core.Planning;
 using Kept.Core.Security;
 using Kept.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -20,8 +21,10 @@ namespace Kept.Api.Sources.GitHub;
 /// <item>@mentions in descriptions and comments of issues and PRs changed since the cursor. Answered by the person's
 /// own comment in the thread, or the thread closed: resolved.</item>
 /// <item>The person's open tasks tied to an issue or PR by a link made in Kept (an agent, add_task, an agent's PR) with
-/// no signal of their own on it: closed or merged, Kept suggests done (<see cref="GitHubLinkedWork"/>).</item>
+/// no signal of their own on it: closed or merged, the same as a signal of theirs (<see cref="GitHubLinkedWork"/>).</item>
 /// </list>
+/// An issue or PR that left as finished work (merged, or completed) closes the person's task on it; one closed as not
+/// planned, a duplicate or unmerged only suggests done (#192). Suggestions from before that get the same rule once.
 /// The cursor is an ISO instant with a small overlap; upserts are idempotent, so seeing a change twice is harmless.
 /// </summary>
 public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, GitHubLinkedWork linked, ISecretProtector secrets, IOptions<GitHubOptions> options,
@@ -81,7 +84,11 @@ public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, GitH
             await AssignedAsync(run, known, ct);
             await ReviewsAsync(run, known, ct);
             await MentionsAsync(run, known, ct);
-            if (pull.UserId is { } user) await LinkedAsync(run, user, known, ct);
+            if (pull.UserId is { } user)
+            {
+                await LinkedAsync(run, user, known, ct);
+                await SettleSuggestedAsync(run, user, ct);
+            }
         }
         catch (GitHubRateLimitedException e)
         {
@@ -123,7 +130,7 @@ public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, GitH
             if (issue is { Closed: false } && issue.Assignees.Any(a => a.Id == run.Creds.UserId)) continue;
             // Closed, merged, reassigned or gone.
             var at = issue?.MergedAt ?? issue?.ClosedAt ?? run.Now;
-            run.Signals.Add(GitHubSignals.Resolved(IntakeService.ToSignal(k), at, issue?.ClosedBy is { } by ? GitHubSignals.Actor(by) : null, issue is { Closed: true } ? GitHubSignals.ClosedAs(issue.Merged) : null));
+            run.Signals.Add(GitHubSignals.Resolved(IntakeService.ToSignal(k), at, issue?.ClosedBy is { } by ? GitHubSignals.Actor(by) : null, issue is { Closed: true } ? GitHubSignals.ClosedAs(issue) : null));
         }
     }
 
@@ -148,7 +155,7 @@ public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, GitH
             if (pr is { Closed: false } && pr.RequestedReviewers.Any(r => r.Id == run.Creds.UserId)) continue;
             // Merged, closed, or no longer asked: the person reviewed it (or was taken off it).
             var at = pr?.MergedAt ?? pr?.ClosedAt ?? run.Now;
-            run.Signals.Add(GitHubSignals.Resolved(IntakeService.ToSignal(k), at, pr is { Closed: false } ? run.Self : null, pr is { Closed: true } ? GitHubSignals.ClosedAs(pr.Merged) : null));
+            run.Signals.Add(GitHubSignals.Resolved(IntakeService.ToSignal(k), at, pr is { Closed: false } ? run.Self : null, pr is { Closed: true } ? GitHubSignals.ClosedAs(pr) : null));
         }
     }
 
@@ -164,7 +171,7 @@ public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, GitH
             var open = known.Where(k => k.ThreadId == i.Thread && GitHubIds.IsMentionIn(k.ExternalId, i.Thread)).ToList();
             if (i.Closed)
             {
-                foreach (var k in open) run.Signals.Add(GitHubSignals.Resolved(IntakeService.ToSignal(k), i.MergedAt ?? i.ClosedAt ?? run.Now, null, GitHubSignals.ClosedAs(i.Merged)));
+                foreach (var k in open) run.Signals.Add(GitHubSignals.Resolved(IntakeService.ToSignal(k), i.MergedAt ?? i.ClosedAt ?? run.Now, null, GitHubSignals.ClosedAs(i)));
                 continue;
             }
 
@@ -208,7 +215,8 @@ public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, GitH
     {
         // A thread with an open signal is the steps above's; one a signal already spoke for is settled.
         var tracked = known.Select(k => k.ThreadId).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        var work = await linked.WithoutOwnSignalAsync([.. (await linked.ForOwnerAsync(userId, ct)).Where(w => !tracked.Contains(w.Thread))], ct);
+        // A task Kept only suggests done for is still checked: its other issue or PR may finish it (#192).
+        var work = await linked.WithoutOwnSignalAsync([.. (await linked.ForOwnerAsync(userId, ct)).Where(w => !tracked.Contains(w.Thread))], ct, finished: true);
         var threads = work.Select(w => w.Thread).Distinct().Order(StringComparer.Ordinal).ToList();
         foreach (var thread in InTurn(threads, run.Now, MaxLinkedChecks))
         {
@@ -216,7 +224,55 @@ public sealed class GitHubConnector(IGitHubClient github, KeptDbContext db, GitH
             // Still open, or gone (deleted, no access): nothing to say.
             if (issue is not { Closed: true }) continue;
             run.Signals.AddRange(await linked.DoneAsync([.. work.Where(w => w.Thread == thread)], issue.MergedAt ?? issue.ClosedAt ?? run.Now,
-                issue.ClosedBy is { } by ? GitHubSignals.Actor(by) : null, issue.Merged, issue.Title, ct));
+                issue.ClosedBy is { } by ? GitHubSignals.Actor(by) : null, GitHubSignals.ClosedAs(issue), issue.Title, ct));
+        }
+    }
+
+    // ---------- Done in GitHub, only suggested before #192 ----------
+
+    /// <summary>
+    /// Tasks still waiting on the person's Mark done for GitHub work that closed before Kept closed finished work itself
+    /// (#192) get the same rule once: merged or completed, the signal comes again settled, and the sink closes the task.
+    /// One kept only as "closed" (completed or not planned wasn't kept then) is asked of GitHub, a few per sync in turns;
+    /// not planned, a duplicate or unmerged, its suggestion stays and now says so, so it isn't asked again.
+    /// </summary>
+    private async Task SettleSuggestedAsync(Run run, Guid userId, CancellationToken ct)
+    {
+        var rows = await db.IncomingSignals.AsNoTracking()
+            .Where(s => s.Provider == SignalProviders.GitHub && s.UserId == userId && s.SuggestDone && s.ResolvedInSource && s.ThreadId != null && s.HintsJson != null)
+            .Where(s => db.WorkItems.Any(w => w.Id == s.WorkItemId && w.OwnerId == userId && w.Status == WorkStatus.Open))
+            .OrderBy(s => s.ResolvedAt).Take(200).ToListAsync(ct);
+        var unknown = new List<IncomingSignal>();
+        foreach (var row in rows)
+        {
+            var how = ClosedAsOf(row.HintsJson);
+            if (GitHubSignals.Finished(how)) run.Signals.Add(GitHubSignals.Resolved(IntakeService.ToSignal(row), row.ResolvedAt ?? run.Now, null, how));
+            else if (how == GitHubSignals.Closed) unknown.Add(row);
+        }
+
+        var threads = unknown.Select(r => r.ThreadId!).Distinct().Order(StringComparer.Ordinal).ToList();
+        foreach (var thread in InTurn(threads, run.Now, MaxLinkedChecks))
+        {
+            // Reopened, or gone (deleted, no access): it stays as it is.
+            if (await run.IssueAsync(thread, ct) is not { Closed: true } issue) continue;
+            foreach (var row in unknown.Where(r => r.ThreadId == thread))
+            {
+                run.Signals.Add(GitHubSignals.Resolved(IntakeService.ToSignal(row), row.ResolvedAt ?? run.Now, null, GitHubSignals.ClosedAs(issue)));
+            }
+        }
+    }
+
+    /// <summary>The <see cref="SignalHints.ClosedAs"/> a stored signal carries, if any.</summary>
+    public static string? ClosedAsOf(string? hintsJson)
+    {
+        try
+        {
+            return hintsJson is not null && System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(hintsJson) is { } hints
+                && hints.TryGetValue(SignalHints.ClosedAs, out var how) ? how : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
         }
     }
 

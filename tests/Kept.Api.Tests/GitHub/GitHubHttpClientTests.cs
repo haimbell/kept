@@ -38,4 +38,16 @@ public sealed class GitHubHttpClientTests
         var e = await Assert.ThrowsAsync<GitHubApiException>(() => client.SearchAsync("gho_x", "is:issue assignee:@me", 1, Ct));
         Assert.Equal(expected, e.Message);
     }
+
+    [Fact]
+    public async Task An_issue_read_by_polling_keeps_how_it_was_closed()
+    {
+        const string body = """
+            {"number":80,"title":"Old export","html_url":"https://github.com/halden/api/issues/80","state":"closed","state_reason":"not_planned",
+             "repository_url":"https://api.github.com/repos/halden/api","created_at":"2026-12-01T09:00:00Z","closed_at":"2026-12-02T09:00:00Z"}
+            """;
+        var client = new GitHubHttpClient(new HttpClient(new Canned(HttpStatusCode.OK, body)));
+        var issue = await client.IssueAsync("gho_x", "halden/api", 80, Ct);
+        Assert.Equal(("not_planned", false, "not_planned"), (issue!.StateReason, issue.Completed, GitHubSignals.ClosedAs(issue)));
+    }
 }

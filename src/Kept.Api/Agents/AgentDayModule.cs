@@ -1,6 +1,6 @@
 using System.Security.Claims;
-using System.Text.Json;
 using Kept.Api.Platform;
+using Kept.Api.Sources.GitHub;
 using Kept.Core.Agents;
 using Kept.Core.Intake;
 using Kept.Core.Planning;
@@ -15,8 +15,9 @@ namespace Kept.Api.Agents;
 /// A task's latest agent run on a day, for My agents on Today (issue #150): the run, its task, and when it was first
 /// and last heard from on that day (null when it was quiet all day). Runs never take room in the plan.
 /// </summary>
-/// <param name="TaskOpen">The task still waits on the person; once they mark it done it doesn't.</param>
-/// <param name="DoneInSource">"merged" or "closed": the issue or PR looks done in GitHub and Kept suggests done (issue #183).</param>
+/// <param name="TaskOpen">The task still waits on the person; once it is done (by them, or by Kept for finished GitHub work, #192) it doesn't.</param>
+/// <param name="DoneInSource">"merged" or "closed": the issue or PR looks done in GitHub and Kept suggests done (issue #183);
+/// finished work (merged, completed) Kept closes itself, so this is mostly a PR closed unmerged or an issue not planned.</param>
 /// <param name="DoneSignalId">The Incoming signal that suggests it: Mark done confirms it there (POST /api/incoming/{id}/done).</param>
 public sealed record AgentDayRunDto(
     Guid Id, string Repo, string Branch, string? Thread, string? Client, AgentSessionState State,
@@ -67,7 +68,7 @@ public sealed class AgentDayModule : IEndpointModule
             var ids = shown.Select(r => r.Session.WorkItemId).Distinct().ToList();
             var planned = await db.ScheduledBlocks.AsNoTracking().Where(b => ids.Contains(b.WorkItemId!.Value) && b.End > now)
                 .Select(b => b.WorkItemId!.Value).Distinct().ToListAsync(ct);
-            // Merged or closed in GitHub: the person's "looks done", theirs to confirm (an agent never marks it done).
+            // Closed in GitHub but not finished work (not planned, unmerged): the person's "looks done", theirs to confirm.
             var looksDone = (await db.IncomingSignals.AsNoTracking()
                     .Where(s => s.UserId == me.Id && s.SuggestDone && s.WorkItemId != null && ids.Contains(s.WorkItemId.Value))
                     .OrderByDescending(s => s.ResolvedAt).Select(s => new { s.Id, WorkItemId = s.WorkItemId!.Value, s.HintsJson }).ToListAsync(ct))
@@ -86,18 +87,7 @@ public sealed class AgentDayModule : IEndpointModule
         }).RequireAuthorization();
 
     /// <summary>"merged" when GitHub said so (<see cref="SignalHints.ClosedAs"/>), else "closed".</summary>
-    private static string ClosedAs(string? hintsJson)
-    {
-        try
-        {
-            return hintsJson is not null && JsonSerializer.Deserialize<Dictionary<string, string>>(hintsJson) is { } hints
-                && hints.TryGetValue(SignalHints.ClosedAs, out var how) && how == "merged" ? "merged" : "closed";
-        }
-        catch (JsonException)
-        {
-            return "closed";
-        }
-    }
+    private static string ClosedAs(string? hintsJson) => GitHubConnector.ClosedAsOf(hintsJson) == GitHubSignals.Merged ? "merged" : "closed";
 
     private static DateTimeOffset Midnight(DateOnly day, TimeZoneInfo zone)
     {

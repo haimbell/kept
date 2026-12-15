@@ -16,12 +16,35 @@ public sealed class GitHubEventsTests
     private static readonly GitHubUser Dana = new(1, "dana-gh");
     private static readonly GitHubUser Maya = new(2, "maya-gh");
 
-    private static object Issue(bool pr = false, string state = "open", string? body = null) => new
+    private static object Issue(bool pr = false, string state = "open", string? body = null, string? stateReason = null, bool merged = true) => new
     {
         number = 5, title = "Fix VAT", html_url = $"https://github.com/halden/billing/{(pr ? "pull" : "issues")}/5", state, body,
         user = GitHubHost.User(Dana), updated_at = Now.AddMinutes(-1), created_at = Now.AddHours(-1),
-        merged_at = state == "closed" && pr ? Now : (DateTimeOffset?)null,
+        merged_at = state == "closed" && pr && merged ? Now : (DateTimeOffset?)null, state_reason = stateReason,
     };
+
+    [Theory]
+    [InlineData("issues", null, true, "completed", true)]
+    [InlineData("issues", "completed", true, "completed", true)]
+    [InlineData("issues", "not_planned", true, "not_planned", false)]
+    [InlineData("issues", "duplicate", true, "duplicate", false)]
+    [InlineData("pull_request", null, true, "merged", true)]
+    [InlineData("pull_request", null, false, "unmerged", false)]
+    public void A_close_says_how_it_left_and_only_merged_or_completed_is_finished(string eventName, string? stateReason, bool merged, string closedAs, bool finished)
+    {
+        var pr = eventName == "pull_request";
+        var payload = pr
+            ? (object)new { action = "closed", pull_request = Issue(pr: true, state: "closed", merged: merged), sender = GitHubHost.User(Dana), repository = Repo }
+            : new { action = "closed", issue = Issue(state: "closed", stateReason: stateReason), sender = GitHubHost.User(Dana), repository = Repo };
+        var closed = Assert.IsType<GitHubResolveThread>(Assert.Single(Map(eventName, payload)));
+        Assert.Equal((closedAs, finished), (closed.ClosedAs, GitHubSignals.Finished(closed.ClosedAs)));
+
+        // A signal resolved by it is settled in GitHub (Kept closes the task) only when the work is finished.
+        var signal = GitHubSignals.Resolved(GitHubSignals.Assigned(GitHubJson.Issue(JsonSerializer.SerializeToElement(Issue(pr, "closed", stateReason: stateReason, merged: merged)), JsonSerializer.SerializeToElement(Repo))!, null, Now), Now, null, closed.ClosedAs);
+        Assert.Equal((true, finished, closedAs), (signal.ResolvedInSource, signal.SettledInSource, signal.Hints[SignalHints.ClosedAs]));
+        // Reviewed, unassigned, answered: only the person's part is done, never settled.
+        Assert.False(GitHubSignals.Resolved(signal with { SettledInSource = false }, Now, null).SettledInSource);
+    }
 
     [Fact]
     public void Assigned_and_review_requested_emit_for_the_person_named()
@@ -54,7 +77,7 @@ public sealed class GitHubEventsTests
     public void Closed_merged_and_submitted_reviews_resolve_and_unknown_events_map_to_nothing()
     {
         var closed = Assert.IsType<GitHubResolveThread>(Assert.Single(Map("pull_request", new { action = "closed", pull_request = Issue(pr: true, state: "closed"), sender = GitHubHost.User(Dana), repository = Repo })));
-        Assert.Equal(("halden/billing#5", Now), (closed.Thread, closed.At));
+        Assert.Equal(("halden/billing#5", Now, "merged"), (closed.Thread, closed.At, closed.ClosedAs));
 
         var submitted = Map("pull_request_review", new
         {

@@ -1,5 +1,5 @@
 import type { NotificationsInfo, PushDevice } from '../api/notifications'
-import { agentRunsOn } from './agents'
+import { agentRunsOn, closedForYou } from './agents'
 import { afterLive } from './live'
 import { withTwenty } from './twenty'
 import { firefliesFeed } from './connectionFeed'
@@ -116,6 +116,8 @@ const routes: Route[] = [
   ['GET', /^\/api\/day$/, (_, q) => ok(ownDay(q.get('date')))],
   ['GET', /^\/api\/week$/, () => ok(ownWeek)],
   ['GET', /^\/api\/agent-runs$/, (_, q) => ok({ runs: agentRunsOn(q.get('date')) })],
+  ['GET', /^\/api\/github\/closed$/, () => ok({ items: closedForYou })],
+  ['POST', /^\/api\/github\/closed\/[^/]+\/undo$/, () => ({ status: 204 })],
   ['GET', /^\/api\/attention$/, () => ok({ unassigned: missions, toAccept: [meetingItem], missed: [], team: [], handledToday: [], routines: [] })],
   ['GET', /^\/api\/tasks\/table$/, (_, q) => ok(tableFor(q.get('who')))],
   ['POST', /^\/api\/tasks\/[^/]+\/seen$/, () => ok({ seen: true })],

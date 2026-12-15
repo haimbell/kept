@@ -304,12 +304,14 @@ public sealed class GitHubTests(KeptApiFactory factory) : IClassFixture<KeptApiF
         Assert.True(review.GetProperty("resolvedInSource").GetBoolean());
         Assert.True(review.GetProperty("suggestDone").GetBoolean());
 
-        // The issue closes: the assignment and the mention on it are done too.
+        // The issue closes as completed (GitHub's default, no reason given): the assignment and the mention on it are done
+        // too, and finished work closes Noa's task on it with nothing to confirm (#192).
         var closed = issue with { Closed = true, ClosedAt = Now.AddMinutes(-1), UpdatedAt = Now.AddMinutes(-1) };
         await _host.DeliverAsync("issues", new { action = "closed", issue = GitHubHost.IssueObject(closed), sender = GitHubHost.User(dana), repository = repo });
         items = await _host.IncomingAsync(client);
         Assert.All(items, i => Assert.True(i.GetProperty("resolvedInSource").GetBoolean()));
-        Assert.True(items.Single(i => i.GetProperty("kind").GetString() == "assignedIssue").GetProperty("suggestDone").GetBoolean());
+        assigned = items.Single(i => i.GetProperty("kind").GetString() == "assignedIssue");
+        Assert.Equal((false, "done"), (assigned.GetProperty("suggestDone").GetBoolean(), assigned.GetProperty("work").GetProperty("status").GetString()));
     }
 
     [Fact]
@@ -336,11 +338,35 @@ public sealed class GitHubTests(KeptApiFactory factory) : IClassFixture<KeptApiF
         });
         Assert.True((await _host.IncomingAsync(client)).Single(i => i.GetProperty("kind").GetString() == "mention").GetProperty("resolvedInSource").GetBoolean());
 
+        // Merged: finished work, so Kept closes Tom's task itself (#192).
         var merged = pr with { Closed = true, MergedAt = Now.AddMinutes(-2), ClosedAt = Now.AddMinutes(-2), UpdatedAt = Now.AddMinutes(-2) };
         await _host.DeliverAsync("pull_request", new { action = "closed", pull_request = GitHubHost.IssueObject(merged), sender = GitHubHost.User(oren), repository = repo });
         var assigned = (await _host.IncomingAsync(client)).Single(i => i.GetProperty("kind").GetString() == "assignedIssue");
         Assert.True(assigned.GetProperty("resolvedInSource").GetBoolean());
-        Assert.True(assigned.GetProperty("suggestDone").GetBoolean());
+        Assert.Equal((false, "done"), (assigned.GetProperty("suggestDone").GetBoolean(), assigned.GetProperty("work").GetProperty("status").GetString()));
+    }
+
+    [Fact]
+    public async Task A_pull_request_closed_unmerged_or_an_issue_not_planned_only_suggests_done()
+    {
+        var (client, _, me, _) = await PersonAsync("ido-gh", 1006);
+        var oren = GitHub.Person(2005, "oren-unmerged-gh", "Oren Shalev");
+        var repo = GitHubHost.Repo("halden/portal");
+        var pr = FakeGitHub.Issue("halden/portal", 90, "Try a new banner", oren, Now.AddMinutes(-40), pr: true, assignees: [me]);
+        var issue = FakeGitHub.Issue("halden/portal", 91, "Banner on every page", oren, Now.AddMinutes(-40), assignees: [me]);
+        await _host.DeliverAsync("pull_request", new { action = "opened", pull_request = GitHubHost.IssueObject(pr), sender = GitHubHost.User(oren), repository = repo });
+        await _host.DeliverAsync("issues", new { action = "opened", issue = GitHubHost.IssueObject(issue), sender = GitHubHost.User(oren), repository = repo });
+
+        var at = Now.AddMinutes(-2);
+        await _host.DeliverAsync("pull_request", new { action = "closed", pull_request = GitHubHost.IssueObject(pr with { Closed = true, ClosedAt = at, UpdatedAt = at }), sender = GitHubHost.User(oren), repository = repo });
+        await _host.DeliverAsync("issues", new { action = "closed", issue = GitHubHost.IssueObject(issue with { Closed = true, ClosedAt = at, UpdatedAt = at, StateReason = "not_planned" }), sender = GitHubHost.User(oren), repository = repo });
+        var items = await _host.IncomingAsync(client);
+        Assert.Equal(2, items.Count);
+        Assert.All(items, i => Assert.Equal((true, true, "open"),
+            (i.GetProperty("resolvedInSource").GetBoolean(), i.GetProperty("suggestDone").GetBoolean(), i.GetProperty("work").GetProperty("status").GetString())));
+        var hints = await _host.AsOrgAsync((_, db) => db.IncomingSignals.AsNoTracking().Where(s => s.ThreadId == pr.Thread || s.ThreadId == issue.Thread)
+            .OrderBy(s => s.ThreadId).Select(s => s.HintsJson).ToListAsync(Ct));
+        Assert.Equal(["unmerged", "not_planned"], hints.Select(GitHubConnector.ClosedAsOf));
     }
 
     [Fact]

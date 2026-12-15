@@ -36,6 +36,13 @@ const pages = [
   { name: 'today-agent-working', path: '/today', only: 'desktop', act: (p) => p.locator('.agent-lane .blk.working', { hasText: 'TrafficKnights' }).click() },
   // What waits on you, folded into one row (#183): opened, the merged one has Mark done.
   { name: 'today-agents-review', path: '/today', only: 'desktop', act: (p) => p.locator('.agent-fold .fold-h').click() },
+  // Closed for you (#192): what Kept closed today because GitHub says it's done (merged, completed), shown with Undo.
+  { name: 'today-closed-for-you', path: '/today', only: 'desktop', act: async (p) => { await p.locator('.agent-fold .fold-h').click(); await p.locator('.closed-you .cy-h').click() } },
+  { name: 'today-closed-for-you-phone', path: '/today', only: 'phone', act: async (p) => {
+    await p.emulateMedia({ reducedMotion: 'reduce' })
+    await p.locator('.lane-tabs button').nth(1).click()
+    await p.locator('.closed-you .cy-h').click()
+  } },
   { name: 'today-agents-empty', path: '/today?date=2026-12-03', only: 'desktop' },
   { name: 'today-agents-monday', path: '/today?date=2026-11-30', only: 'desktop' },
   // All work (#145): every task by status, with saved filters, search and sort; a row opens the same task card.
@@ -55,7 +62,7 @@ const pages = [
     await row('Reach out to Cipher Ads').getByRole('button', { name: 'Still on it' }).click()
     await row('SMS rates').getByRole('button', { name: 'Waiting on someone' }).click()
     await row('payout check').getByRole('button', { name: 'Not relevant' }).click()
-    await p.getByRole('button', { name: /^Closed for you/ }).click()
+    await p.getByRole('dialog').getByRole('button', { name: /^Closed for you/ }).click()
     await p.locator('.list').evaluate((l) => l.scrollTo(0, 0))
   } },
   { name: 'cleanup-task', path: '/today', act: async (p) => {
