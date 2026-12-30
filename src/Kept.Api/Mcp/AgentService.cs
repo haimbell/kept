@@ -414,7 +414,7 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
         return text + " " + MovesText(c, outcome.Inputs, outcome.Plan.Report.Moves, item.Id, ownerId);
     }
 
-    /// <summary>Whether one of the person's own all-day events blocks the day: yes, no, or calendar (only out of office blocks).</summary>
+    /// <summary>Whether one of the person's own all-day events blocks the day: yes, no, or calendar (only their own time off blocks).</summary>
     public async Task<string> AllDayBlocksAsync(McpContext c, string name, string? date, string blocks)
     {
         var t = c.Text;

@@ -52,6 +52,7 @@ public sealed class ConnectorSession(string credentials, string? cursor)
 public sealed record CalendarPage(IReadOnlyList<CalendarItem> Items, IReadOnlyList<string> Removed, bool FullWindow);
 
 /// <summary>An event as the calendar reports it, before Kept classifies it.</summary>
+/// <param name="OrganisedByOther">Someone else made it: "OOO" on it may be about them.</param>
 public sealed record CalendarItem(
     string ExternalId,
     string Title,
@@ -61,7 +62,8 @@ public sealed record CalendarItem(
     bool OutOfOffice,
     bool Free,
     IReadOnlyList<string> OtherAttendees,
-    string? Url);
+    string? Url,
+    bool OrganisedByOther = false);
 
 public sealed record MailThreadRef(string ThreadId);
 
