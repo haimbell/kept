@@ -2,13 +2,13 @@ import type { FeedbackResult } from './incoming'
 import type { Routine } from './routines'
 import { query, request } from './http'
 import type { Horizon, Task, TimeClass, TaskStatus } from './tasks'
-import type { MoveKind, Source, Span } from './plan'
+import type { MoveKind, Source, Span, UndoOffer } from './plan'
 
 /** The member screens' API: the task panel and its actions, commitments, Needs attention, constants, hours, contexts. */
 
 export type PlanEventKind =
   | 'created' | 'updated' | 'claimed' | 'completed' | 'reopened' | 'dropped' | 'scheduled' | 'moved' | 'movedPastWindow'
-  | 'split' | 'shrunk' | 'unscheduled' | 'missed' | 'escalated' | 'started' | 'notDone' | 'committed' | 'declined' | 'cantByThen' | 'reprioritised'
+  | 'split' | 'shrunk' | 'unscheduled' | 'missed' | 'escalated' | 'started' | 'notDone' | 'committed' | 'declined' | 'cantByThen' | 'reprioritised' | 'undone'
 
 export type MoveReasonCode = 'outOfOffice' | 'waitingOnSomeone' | 'agreedWithManager' | 'other'
 export const moveReasonCodes: MoveReasonCode[] = ['outOfOffice', 'waitingOnSomeone', 'agreedWithManager', 'other']
@@ -327,7 +327,7 @@ export const memberApi = {
   notDone: (id: string) => request<Task>('POST', `/api/tasks/${id}/not-done`),
   /** Drops a task that came from your tools; similar: also ignore things like it from now on. */
   notRelevant: (id: string, similar: boolean) => request<FeedbackResult>('POST', `/api/tasks/${id}/not-relevant`, { similar }),
-  move: (id: string, body: MoveRequest) => request<{ pastWindow: boolean; windowEnd: string | null; placed: Span }>('POST', `/api/tasks/${id}/move`, body),
+  move: (id: string, body: MoveRequest) => request<{ pastWindow: boolean; windowEnd: string | null; placed: Span; undo?: UndoOffer | null }>('POST', `/api/tasks/${id}/move`, body),
   setTags: (id: string, tags: string[]) => request<{ tags: string[] }>('PUT', `/api/tasks/${id}/tags`, { tags }),
   setNotes: (id: string, notes: string | null) => request<{ notes: string | null }>('PUT', `/api/tasks/${id}/notes`, { notes }),
 

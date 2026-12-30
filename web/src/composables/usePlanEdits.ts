@@ -1,20 +1,15 @@
-import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../api/http'
 import { memberApi, type ConstantFields, type ConstantView } from '../api/member'
-import { planApi, type Block, type ConstantRoom, type Overlap } from '../api/plan'
+import { planApi, type Block, type ConstantRoom, type Overlap, type UndoOffer } from '../api/plan'
 import type { DragCheck, DragTarget } from './useCalendarDrag'
 import { everyDayFields, hm, type DragMode } from '../lib/dragPlan'
 import type { CalendarItem } from '../lib/planCalendar'
 import { overlapWhat } from '../lib/overlaps'
 import { formatMinutes, formatTime, minutesFrom } from '../lib/time'
+import { useUndo } from './useUndo'
 
-/** A short message after a change, with what you can do next (Undo, Every day instead, Open in calendar). */
-export interface PlanToast {
-  message: string
-  actions: { label: string; run?: () => void; href?: string }[]
-  error?: boolean
-}
+export type { PlanToast } from './useUndo'
 
 export interface PlanEditOptions {
   /** Reloads the plan after a change; the change shows once this resolves. */
@@ -37,14 +32,11 @@ const fieldsOf = (c: ConstantView): ConstantFields => ({ name: c.name, days: c.d
  */
 export function usePlanEdits(options: PlanEditOptions) {
   const { t, locale } = useI18n()
-  const toast = ref<PlanToast | null>(null)
+  const { toast, show, dismiss, actions, withOthers, added, moved } = useUndo({ reload: options.reload })
   const now = () => options.now?.() ?? Date.now()
   const time = (instant: string) => formatTime(instant, options.timeZone(), locale.value)
   const weekday = (date: string) => new Intl.DateTimeFormat(locale.value, { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
   const fmt = (m: number) => formatMinutes(m, locale.value)
-
-  const show = (message: string, actions: PlanToast['actions'] = [], error = false) => void (toast.value = { message, actions, error })
-  const dismiss = () => void (toast.value = null)
 
   function failed(e: unknown) {
     const field = e instanceof ApiError ? Object.keys(e.fieldErrors)[0] : undefined
@@ -110,33 +102,34 @@ export function usePlanEdits(options: PlanEditOptions) {
   // ---- Tasks and recurring work: pin where it is put ----
 
   async function moveBlock(block: Block, title: string, target: DragTarget, mode: DragMode) {
-    const before = { start: block.start, end: block.end, pinned: block.pinned }
     let effort: number | null = null
     let overlaps: Overlap[] = []
+    let offer: UndoOffer | null = null
     const ok = await run(
       async () => {
         const edited = await planApi.editBlock(block.id!, { start: target.start, end: target.end, pinned: true })
         effort = edited.effortSeconds
         overlaps = edited.overlaps ?? []
+        offer = edited.undo ?? null
       },
       () => {
-        const undo = { label: t('planEdit.undo'), run: undoing(() => planApi.editBlock(block.id!, before)) }
+        const undo = offer ? actions(offer) : []
         if (overlaps.length > 0) {
-          return show(t('planEdit.overlaps', { what: overlapWhat(overlaps, t) }), [{ label: t('planEdit.keepAnyway'), run: dismiss }, undo])
+          return show(t('planEdit.overlaps', { what: overlapWhat(overlaps, t) }), [{ label: t('planEdit.keepAnyway'), run: dismiss }, ...undo])
         }
         const message = mode === 'move'
           ? t('planEdit.taskMoved', { title, when: `${weekday(options.dateOf(target.dayStart))} ${time(target.start)}` })
           : t(effort !== null ? 'planEdit.taskResizedEstimate' : 'planEdit.taskResized', { title, duration: fmt(minutesFrom(target.start, target.end)) })
-        show(message, [undo])
+        show(withOthers(message, offer), undo)
       },
     )
     return ok
   }
 
   async function unpin(block: Block, title: string) {
-    const at = { start: block.start, end: block.end }
-    await run(() => planApi.editBlock(block.id!, { ...at, pinned: false }), () =>
-      show(t('planEdit.unpinned', { title }), [{ label: t('planEdit.undo'), run: undoing(() => planApi.editBlock(block.id!, { ...at, pinned: true })) }]))
+    let offer: UndoOffer | null = null
+    await run(async () => { offer = (await planApi.editBlock(block.id!, { start: block.start, end: block.end, pinned: false })).undo ?? null }, () =>
+      show(withOthers(t('planEdit.unpinned', { title }), offer), offer ? actions(offer) : []))
   }
 
   // ---- Constants: that day only, or every day ----
@@ -200,7 +193,7 @@ export function usePlanEdits(options: PlanEditOptions) {
     if (s.type === 'constant') return void (await moveConstant(s.constant, dayStart, target, mode, scope))
   }
 
-  return { toast, dismiss, show, check, sameDay, limits, blocked, drop, save, unpin }
+  return { toast, dismiss, show, added, moved, check, sameDay, limits, blocked, drop, save, unpin }
 }
 
 export type PlanEdits = ReturnType<typeof usePlanEdits>

@@ -1,5 +1,5 @@
 import { query, request } from './http'
-import type { Source } from './plan'
+import type { Source, UndoOffer } from './plan'
 
 export type TaskStatus = 'open' | 'done' | 'dropped' | 'waiting'
 export type Horizon = 'today' | 'thisWeek' | 'whenThereIsRoom'
@@ -34,6 +34,8 @@ export interface Task {
   createdById: string
   createdAt: string
   completedAt: string | null
+  /** Only on create, when it was planned at once (planNow or pinAt). */
+  undo?: UndoOffer | null
 }
 
 export interface TaskFields {
@@ -67,6 +69,8 @@ export interface NewTask extends TaskFields {
   ownerId?: string
   pinAt?: string
   pinAnyway?: boolean
+  /** Plan it before answering, so the answer says what moved and can be undone. */
+  planNow?: boolean
 }
 
 /** The latest run of your coding agents on a task (issue #142). */

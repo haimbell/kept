@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../../api/http'
 import { planApi, type FitView } from '../../api/plan'
 import type { PersonRef } from '../../api/team'
 import { tasksApi } from '../../api/tasks'
+import { useUndo } from '../../composables/useUndo'
 import { formatMinutes, formatTime } from '../../lib/time'
 
 /**
@@ -29,7 +30,7 @@ const by = ref('')
 const fit = ref<FitView | null>(null)
 const busy = ref(false)
 const error = ref('')
-const done = ref('')
+const undo = useUndo({ reload: async () => emit('assigned') })
 
 const effortSeconds = computed(() => Math.round(Math.max(0, amount.value) * (unit.value === 'hours' ? 3600 : 60)))
 const deadline = computed(() => (by.value ? new Date(by.value).toISOString() : undefined))
@@ -38,7 +39,7 @@ const name = computed(() => props.people?.find((p) => p.id === who.value)?.name 
 
 watch([who, title, amount, unit, by], () => {
   fit.value = null
-  done.value = ''
+  undo.dismiss()
 })
 
 const when = (iso: string) =>
@@ -67,17 +68,21 @@ async function assign() {
   busy.value = true
   error.value = ''
   try {
-    await tasksApi.create({
+    const created = await tasksApi.create({
       title: title.value.trim(),
       ownerId: who.value,
       managerEffortSeconds: effortSeconds.value,
       deadlineAt: deadline.value ?? null,
       timeClass: deadline.value ? 'deadlineBound' : 'flexible',
       splittable: effortSeconds.value > 2 * 3600,
+      planNow: true,
     })
-    done.value = t('team.assign.done', { name: name.value })
+    const text = undo.withOthers(t('team.assign.done', { name: name.value }), created.undo)
     title.value = ''
     fit.value = null
+    // After the form has cleared: the watch above lets go of the last message.
+    await nextTick()
+    undo.show(text, created.undo?.moved ? undo.actions(created.undo) : [])
     emit('assigned')
   } catch (e) {
     error.value = e instanceof ApiError ? Object.values(e.fieldErrors).flat().join(' ') || t('team.error') : t('team.error')
@@ -135,7 +140,10 @@ async function assign() {
         </li>
       </ul>
     </div>
-    <p v-if="done" class="ok" role="status">{{ done }}</p>
+    <p v-if="undo.toast.value" :class="undo.toast.value.error ? 'error' : 'ok'" role="status">
+      {{ undo.toast.value.message }}
+      <button v-for="a in undo.toast.value.actions" :key="a.label" class="link" type="button" @click="a.run?.()">{{ a.label }}</button>
+    </p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
   </form>
 </template>

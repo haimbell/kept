@@ -19,6 +19,9 @@ import LiveDot from '../LiveDot.vue'
 import ProviderIcon from '../sources/ProviderIcon.vue'
 import MoveDialog from '../member/MoveDialog.vue'
 import TaskPanel from '../member/TaskPanel.vue'
+import PlanToast from '../today/PlanToast.vue'
+import { useUndo } from '../../composables/useUndo'
+import type { UndoOffer } from '../../api/plan'
 
 /**
  * All work (design: TasksTable; issue #145), its own page at /work in the top bar: every task you own by status, with saved
@@ -188,10 +191,15 @@ const selectedOf = computed(() => {
 const open = (id: string) => void router.replace({ query: { ...route.query, task: id } })
 const close = () => void router.replace({ query: { ...route.query, task: undefined } })
 const moving = ref<Panel | null>(null)
-function moved() {
-  moving.value = null
-  void load()
+async function reload() {
+  await load()
   emit('changed')
+}
+const undo = useUndo({ reload })
+async function moved(title: string, offer: UndoOffer | null) {
+  moving.value = null
+  await reload()
+  undo.moved(title, offer)
 }
 </script>
 
@@ -312,6 +320,7 @@ function moved() {
   </div>
 
   <MoveDialog v-if="moving" :panel="moving" :time-zone="zone" @close="moving = null" @moved="moved" />
+  <PlanToast :toast="undo.toast.value" @close="undo.dismiss" />
 </template>
 
 <style scoped>

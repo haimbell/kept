@@ -56,6 +56,21 @@ internal sealed class PlanEventConfiguration : IEntityTypeConfiguration<PlanEven
     }
 }
 
+internal sealed class UndoableChangeConfiguration : IEntityTypeConfiguration<UndoableChange>
+{
+    public void Configure(EntityTypeBuilder<UndoableChange> c)
+    {
+        c.OrgTable("plan_changes");
+        c.Property(x => x.State).HasColumnType("jsonb");
+        c.HasIndex(x => new { x.UserId, x.At });
+        c.HasIndex(x => new { x.ActorId, x.At });
+        c.HasOne<WorkItem>().WithMany().HasForeignKey(x => x.WorkItemId).OnDelete(DeleteBehavior.Cascade);
+        c.HasOne<RecurringWork>().WithMany().HasForeignKey(x => x.RecurringWorkId).OnDelete(DeleteBehavior.Cascade);
+        c.User(x => x.UserId, DeleteBehavior.Cascade);
+        c.User(x => x.ActorId, DeleteBehavior.Cascade);
+    }
+}
+
 internal sealed class GoalConfiguration : IEntityTypeConfiguration<Goal>
 {
     public void Configure(EntityTypeBuilder<Goal> goal)

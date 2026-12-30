@@ -187,6 +187,32 @@ export interface BlockEdit {
   pinned: boolean
 }
 
+/**
+ * With the answer to a change: undo it by id. moved: how many other blocks it moved. pushedEarlier: how many an earlier change
+ * of the same task moved that can still go back on their own (earlierId, with onlyPushed).
+ */
+export interface UndoOffer {
+  id: string
+  moved: number
+  earlierId: string | null
+  pushedEarlier: number
+}
+
+/** What stayed, and why: its old time is taken or has passed, or it was changed or started since. */
+export interface UndoLeft {
+  title: string | null
+  recurring: boolean
+  why: 'taken' | 'passed' | 'movedByHand' | 'started'
+}
+
+export interface UndoResult {
+  title: string | null
+  dropped: boolean
+  subjectBack: boolean
+  putBack: number
+  left: UndoLeft[]
+}
+
 export interface WeekView {
   start: string
   timeZone: string
@@ -228,7 +254,9 @@ export const planApi = {
    * overlaps says what a pinned block now sits on (allowed, but worth saying).
    */
   editBlock: (id: string, body: BlockEdit) =>
-    request<{ id: string; start: string; end: string; pinned: boolean; effortSeconds: number | null; overlaps?: Overlap[] }>('PUT', `/api/plan/blocks/${id}`, body),
+    request<{ id: string; start: string; end: string; pinned: boolean; effortSeconds: number | null; overlaps?: Overlap[]; undo?: UndoOffer | null }>('PUT', `/api/plan/blocks/${id}`, body),
+  /** Puts back a change from the last 24 hours with everything it pushed aside; onlyPushed leaves the changed task where it is now. */
+  undoChange: (id: string, onlyPushed = false) => request<UndoResult>('POST', `/api/plan/changes/${id}/undo`, { onlyPushed }),
   fit: (body: FitRequest) => request<FitView>('POST', '/api/plan/fit', body),
   /**
    * Whether one of your all-day events blocks the day: true or false overrides the calendar, null goes back to it.

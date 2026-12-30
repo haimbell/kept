@@ -8,6 +8,9 @@ import Icon from '../Icon.vue'
 import MoveDialog from '../member/MoveDialog.vue'
 import TaskPanel from '../member/TaskPanel.vue'
 import CleanupPicks from './CleanupPicks.vue'
+import PlanToast from './PlanToast.vue'
+import { useUndo } from '../../composables/useUndo'
+import type { UndoOffer } from '../../api/plan'
 import ProviderChip from '../sources/ProviderChip.vue'
 
 /**
@@ -29,6 +32,12 @@ const error = ref(false)
 const result = ref<CleanupResult | null>(null)
 const openTask = ref<string | null>(null)
 const moving = ref<Panel | null>(null)
+const undo = useUndo({ reload: () => load() })
+async function moved(title: string, offer: UndoOffer | null) {
+  moving.value = null
+  await load()
+  undo.moved(title, offer)
+}
 const opened = computed(() => data.value?.tasks.find((x) => x.id === openTask.value) ?? null)
 
 onMounted(() => {
@@ -172,7 +181,8 @@ async function save() {
       </template>
     </div>
   </div>
-  <MoveDialog v-if="moving" :panel="moving" :time-zone="zone" @close="moving = null" @moved="moving = null; load()" />
+  <MoveDialog v-if="moving" :panel="moving" :time-zone="zone" @close="moving = null" @moved="moved" />
+  <PlanToast :toast="undo.toast.value" @close="undo.dismiss" />
 </template>
 
 <style scoped>

@@ -3,14 +3,17 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import type { TaskPanel as Panel } from '../api/member'
+import type { UndoOffer } from '../api/plan'
 import DayCalendar from '../components/DayCalendar.vue'
 import Icon from '../components/Icon.vue'
 import AddTask from '../components/member/AddTask.vue'
 import MoveDialog from '../components/member/MoveDialog.vue'
 import TaskPanel from '../components/member/TaskPanel.vue'
+import PlanToast from '../components/today/PlanToast.vue'
 import SchedulePanel from '../components/today/SchedulePanel.vue'
 import TodayMore from '../components/today/TodayMore.vue'
 import { useDaySelection } from '../composables/useDaySelection'
+import { useUndo } from '../composables/useUndo'
 import { canSpeak, daySpeech, speak } from '../lib/readAloud'
 import { useDay } from '../composables/useDay'
 import { dayItems } from '../lib/planCalendar'
@@ -35,14 +38,17 @@ const addSlot = ref<{ start: string; minutes: number; today: boolean } | null>(n
 async function changed() {
   await load()
 }
-async function moved() {
+const undo = useUndo({ reload: load })
+async function moved(title: string, offer: UndoOffer | null) {
   moving.value = null
   await load()
+  undo.moved(title, offer)
 }
-async function added() {
+async function added(title: string, offer: UndoOffer | null) {
   addSlot.value = null
   close()
   await load()
+  undo.added(title, offer)
 }
 async function skipped() {
   close()
@@ -101,6 +107,7 @@ function readAloud() {
 
   <MoveDialog v-if="moving && day" :panel="moving" :time-zone="day.timeZone" @close="moving = null" @moved="moved" />
   <AddTask v-if="addSlot && day" :time-zone="day.timeZone" :slot="addSlot" @close="addSlot = null" @added="added" />
+  <PlanToast :toast="undo.toast.value" @close="undo.dismiss" />
 </template>
 
 <style scoped>

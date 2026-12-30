@@ -44,6 +44,7 @@
     "moved": "Moved to {when}",
     "movedBy": "{who} moved it to {when}",
     "movedNoTime": "Moved",
+    "undone": "{who} put it back at {when}",
     "movedPastWindow": "{who} moved it past the window to {when}",
     "splitAround": "Split around {title}",
     "split": "Split to fit",

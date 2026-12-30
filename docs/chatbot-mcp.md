@@ -13,3 +13,9 @@ Kept is an MCP server at `https://<your Kept host>/mcp` (Streamable HTTP, statel
 - **Metadata:** `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`.
 
 `/mcp` accepts only bearer tokens, never the browser cookie. Work from a person's private accounts is left out of what the MCP endpoint returns to anyone else.
+
+## Undo
+
+When `add_task` or `reschedule` moves other work, the answer offers to put it back. `undo` takes back the person's latest change from the last 24 hours, or the latest one to a named `task`: a task just added is dropped, a moved one goes back, and so does everything it pushed aside. With `what=pushed_work` the task stays where it is now and only the work it pushed goes back.
+
+Work moved by hand, pinned or started since stays, and the answer names what couldn't go back. Whoever made a change can undo it, and so can the person whose plan it is, with one exception: a task someone else gave them is answered with `reply_to_task`, not undone. A manager undoing a change on someone's plan doesn't see the titles of that person's own work.

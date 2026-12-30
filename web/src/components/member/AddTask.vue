@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../../api/http'
-import type { Overlap } from '../../api/plan'
+import type { Overlap, UndoOffer } from '../../api/plan'
 import { tasksApi, type Horizon } from '../../api/tasks'
 import { parseEffort } from '../../lib/duration'
 import { fromLocalInput, toLocalInput } from '../../lib/moveSlots'
@@ -19,7 +19,7 @@ import { formatMinutes, formatTime } from '../../lib/time'
  * and the dialog offers "Pin anyway (overlaps …)" or "Let Kept place it".
  */
 const props = defineProps<{ timeZone: string; slot?: { start: string; minutes: number; today: boolean } | null }>()
-const emit = defineEmits<{ close: []; added: [] }>()
+const emit = defineEmits<{ close: []; added: [title: string, undo: UndoOffer | null] }>()
 const { t, locale } = useI18n()
 
 const title = ref('')
@@ -88,7 +88,7 @@ async function submit(how: 'normal' | 'anyway' | 'place' = 'normal') {
   busy.value = true
   error.value = null
   try {
-    await tasksApi.create({
+    const created = await tasksApi.create({
       title: title.value.trim(),
       effortSeconds: seconds,
       horizon: horizon.value,
@@ -97,8 +97,9 @@ async function submit(how: 'normal' | 'anyway' | 'place' = 'normal') {
       pinAt: pinned ? pinAt.value! : undefined,
       pinAnyway: pinned && how === 'anyway' ? true : undefined,
       tags: tags.value.split(',').map((x) => x.trim()).filter(Boolean),
+      planNow: true,
     })
-    emit('added')
+    emit('added', created.title, created.undo ?? null)
   } catch (e) {
     const overlaps = e instanceof ApiError && e.status === 409 ? (e.body as { overlaps?: Overlap[] } | undefined)?.overlaps : undefined
     if (overlaps?.length) clash.value = overlaps

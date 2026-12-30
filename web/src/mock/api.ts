@@ -119,6 +119,18 @@ const routes: Route[] = [
   ['GET', /^\/api\/github\/closed$/, () => ok({ items: closedForYou })],
   ['POST', /^\/api\/github\/closed\/[^/]+\/undo$/, () => ({ status: 204 })],
   ['GET', /^\/api\/attention$/, () => ok({ unassigned: missions, toAccept: [meetingItem], missed: [], team: [], handledToday: [], routines: [] })],
+  // A change to the plan and its Undo (#201): what it pushed goes back, one old time was taken meanwhile.
+  ['POST', /^\/api\/tasks$/, (_, __, body) => ({ status: 201, body: { ...(body as object), id: 'mock-added', undo: { id: 'change-add', moved: 3, earlierId: null, pushedEarlier: 0 } } })],
+  ['POST', /^\/api\/tasks\/[^/]+\/move$/, (_, __, body) => {
+    const start = (body as { start: string }).start
+    return ok({ pastWindow: false, windowEnd: null, placed: { start, end: start }, undo: { id: 'change-move', moved: 1, earlierId: 'change-add', pushedEarlier: 3 } })
+  }],
+  ['PUT', /^\/api\/plan\/blocks\/([^/]+)$/, (m, __, body) => ok({ id: m[1], ...(body as object), effortSeconds: null, overlaps: [], undo: { id: 'change-drag', moved: 2, earlierId: null, pushedEarlier: 0 } })],
+  ['POST', /^\/api\/plan\/changes\/([^/]+)\/undo$/, (m) => ok({
+    title: m[1] === 'change-add' ? 'Test the signup page on a phone' : 'Find more SMS deals in the UK', dropped: m[1] === 'change-add', subjectBack: m[1] !== 'change-add', putBack: 2,
+    left: m[1] === 'change-add' ? [{ title: 'Follow up with Brightpath about the payout check', recurring: false, why: 'taken' }] : [],
+  })],
+  ['POST', /^\/api\/plan\/fit$/, () => ok({ fits: true, placement: [{ start: '2026-12-01T09:00:00Z', end: '2026-12-01T10:00:00Z' }], missingMinutes: 0, risk: null, moves: [] })],
   ['GET', /^\/api\/tasks\/table$/, (_, q) => ok(tableFor(q.get('who')))],
   ['POST', /^\/api\/tasks\/[^/]+\/seen$/, () => ok({ seen: true })],
   ['GET', /^\/api\/tasks\/([^/]+)\/panel$/, (m) => { const p = panel(m[1]!); return p ? ok(p) : { status: 404 } }],
@@ -191,6 +203,8 @@ function withMovedMiss(cookie: string, path: string, found: MockAnswer): MockAns
 
 export function answer(method: string, url: string, body: unknown, cookie = ''): MockAnswer | null {
   const { pathname, searchParams } = new URL(url, 'http://mock')
+  // kept-mock-language=he (ui-check undo-done-he): the same person with Kept in Hebrew.
+  if (pathname === '/api/me' && method === 'GET' && cookie.includes('kept-mock-language=he')) return ok({ ...me, language: 'he' })
   for (const [m, pattern, respond] of routes) {
     const match = m === method ? pathname.match(pattern) : null
     if (match) return withMovedMiss(cookie, pathname, withTwenty(cookie, pathname, afterLive(cookie, pathname, searchParams, respond(match, searchParams, body))))

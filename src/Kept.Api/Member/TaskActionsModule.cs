@@ -49,7 +49,7 @@ public sealed record NotesRequest(string? Notes);
 
 public sealed record MoveRequest(DateTimeOffset Start, int? Minutes = null, string? ReasonCode = null, string? Note = null);
 
-public sealed record MoveResultDto(bool PastWindow, DateTimeOffset? WindowEnd, SpanDto Placed);
+public sealed record MoveResultDto(bool PastWindow, DateTimeOffset? WindowEnd, SpanDto Placed, UndoDto? Undo = null);
 
 public sealed record TagsRequest(string[] Tags);
 
@@ -105,10 +105,12 @@ public sealed class TaskActionsModule : IEndpointModule
             return result.Ok ? Results.Ok(TaskDto.From(result.Value!)) : result.ToHttp();
         });
 
-        tasks.MapPost("/move", async (Guid id, MoveRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, PlanningService planning, TimeProvider clock, CancellationToken ct) =>
+        tasks.MapPost("/move", async (Guid id, MoveRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, PlanningService planning, PlanChangeService changes, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
-            return (await TaskActions.MoveAsync(me, id, request, db, planning, clock, ct)).ToHttp();
+            var change = await changes.BeginAsync(me.Id, [clock.GetUtcNow(), request.Start], id, ct: ct);
+            var result = await TaskActions.MoveAsync(me, id, request, db, planning, clock, ct);
+            return (result.Ok ? result with { Value = result.Value! with { Undo = await changes.CompleteAsync(change, me, ct) } } : result).ToHttp();
         });
 
         tasks.MapPut("/tags", async (Guid id, TagsRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, TimeProvider clock, CancellationToken ct) =>

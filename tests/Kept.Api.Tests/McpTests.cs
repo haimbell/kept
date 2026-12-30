@@ -78,7 +78,7 @@ public sealed class McpTests : IClassFixture<KeptApiFactory>
 
         var tools = await mcp.ListToolsAsync(cancellationToken: Ct);
         Assert.Superset(
-            new HashSet<string> { "get_plan", "am_i_overloaded", "add_task", "check_capacity", "reschedule", "update_status", "claim_mission", "search", "team_load", "recap", "explain", "list_missions", "waiting_for_me", "reply_to_task", "set_all_day_blocks" },
+            new HashSet<string> { "get_plan", "am_i_overloaded", "add_task", "check_capacity", "reschedule", "update_status", "claim_mission", "search", "team_load", "recap", "explain", "list_missions", "waiting_for_me", "reply_to_task", "set_all_day_blocks", "undo" },
             tools.Select(t => t.Name).ToHashSet());
 
         var (fit, fitError) = await mcp.CallAsync("check_capacity", new { effort_minutes = 60 });

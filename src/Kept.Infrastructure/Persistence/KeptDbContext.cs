@@ -43,6 +43,7 @@ public sealed class KeptDbContext(DbContextOptions<KeptDbContext> options, ICurr
 
     public DbSet<WorkItem> WorkItems => Set<WorkItem>();
     public DbSet<PlanEvent> PlanEvents => Set<PlanEvent>();
+    public DbSet<UndoableChange> PlanChanges => Set<UndoableChange>();
     public DbSet<Goal> Goals => Set<Goal>();
     public DbSet<Context> Contexts => Set<Context>();
     public DbSet<UserContextSetting> UserContextSettings => Set<UserContextSetting>();

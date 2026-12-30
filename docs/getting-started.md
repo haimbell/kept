@@ -72,6 +72,8 @@ All of these are in the menu under your initials, top right:
 
 **Something is planned at a bad time.** Drag it on Today, or open it and pick a time. It stays pinned there and Kept plans everything else around it. Your chatbot can move it too.
 
+**A change moved other work and I want it back.** Choose **Undo** in the message at the bottom of the page, or tell your chatbot to undo it, within 24 hours. The change and everything it pushed aside go back. Work you've since moved, pinned or started stays where it is, and Kept names anything whose old time is taken or has passed. If you've already moved the task somewhere better, choose **Put back only what it pushed**.
+
 **I forgot my password.** Ask your admin to reset it from People and teams. You then sign in with a one-time password and choose a new one.
 
 **I'm off tomorrow.** Put it in your calendar as an all-day event called “OOO”, “Vacation” or “Annual leave” (or the same in Hebrew), or as Google's out-of-office event. Kept plans nothing that day, even if the event is marked free. If you work that day after all, open the event on Today and choose **Doesn't block**. An all-day event with any other title is shown as a note; if Kept still plans work that day, open the event on Today and choose **Blocks my day**. You don't need to add public holidays: Kept gives everyone their country's holidays (the country comes from your time zone, or your admin sets it).

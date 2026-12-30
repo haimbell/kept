@@ -16,7 +16,7 @@ public sealed record BlockEdit(DateTimeOffset Start, DateTimeOffset End, bool Pi
 /// The block after the edit, the task's estimate when a resize changed it, and what a pinned block now sits on
 /// (meetings, time off, other pinned blocks): allowed, but the person is told.
 /// </summary>
-public sealed record BlockEditDto(Guid Id, DateTimeOffset Start, DateTimeOffset End, bool Pinned, int? EffortSeconds, IReadOnlyList<OverlapDto> Overlaps);
+public sealed record BlockEditDto(Guid Id, DateTimeOffset Start, DateTimeOffset End, bool Pinned, int? EffortSeconds, IReadOnlyList<OverlapDto> Overlaps, UndoDto? Undo = null);
 
 /// <summary>
 /// PUT /api/plan/blocks/{id}: the person moves or resizes one of their own blocks on the calendar (drag, or the
@@ -34,7 +34,7 @@ public sealed class BlockModule : IEndpointModule
 
     public void Map(IEndpointRouteBuilder app) =>
         app.MapPut("/api/plan/blocks/{id:guid}", async (Guid id, BlockEdit request, ClaimsPrincipal principal, UserManager<KeptUser> users,
-            KeptDbContext db, PlanningService planning, TimeProvider clock, CancellationToken ct) =>
+            KeptDbContext db, PlanningService planning, PlanChangeService changes, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
             var block = await db.ScheduledBlocks.SingleOrDefaultAsync(b => b.Id == id && b.UserId == me.Id, ct);
@@ -66,6 +66,7 @@ public sealed class BlockModule : IEndpointModule
                 return Results.ValidationProblem(errors);
             }
 
+            var change = await changes.BeginAsync(me.Id, [block.Start, request.Start], block.WorkItemId, block.RecurringWorkId, ct: ct);
             int? effort = null;
             var oldMinutes = (int)Math.Round((block.End - block.Start).TotalMinutes);
             WorkItem? task = null;
@@ -122,6 +123,6 @@ public sealed class BlockModule : IEndpointModule
             var overlaps = block.Pinned && target is not null
                 ? Overlaps.Find(block.Start, block.End, target.Inputs, Overlaps.Of(target.Plan), block.Id)
                 : [];
-            return Results.Ok(new BlockEditDto(block.Id, block.Start, block.End, block.Pinned, effort, overlaps));
+            return Results.Ok(new BlockEditDto(block.Id, block.Start, block.End, block.Pinned, effort, overlaps, await changes.CompleteAsync(change, me, ct)));
         }).RequireAuthorization();
 }
