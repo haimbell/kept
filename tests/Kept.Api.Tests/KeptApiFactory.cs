@@ -1,5 +1,7 @@
 using Kept.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -49,6 +51,17 @@ public sealed class KeptApiFactory : WebApplicationFactory<Program>, IAsyncLifet
             services.AddSingleton<Kept.Api.Email.IEmailSender>(Email);
             services.AddSingleton<ILogEventSink>(Logs);
             services.AddSingleton<Kept.Api.Holidays.IHolidaySource>(Holidays);
+            // The test client drops expired cookies by the real clock, while the app stamps them by the test's: a session
+            // cookie has no expiry to compare. The sign-in itself still expires by the app's clock.
+            services.PostConfigure<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme, o =>
+            {
+                var signingIn = o.Events.OnSigningIn;
+                o.Events.OnSigningIn = context =>
+                {
+                    context.Properties.IsPersistent = false;
+                    return signingIn(context);
+                };
+            });
         });
     }
 
