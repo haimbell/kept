@@ -199,6 +199,7 @@ public sealed class MailboxTests(KeptApiFactory factory) : IClassFixture<KeptApi
     [Fact]
     public async Task A_person_says_whether_an_all_day_event_blocks_and_sync_keeps_it()
     {
+        factory.Clock.Set(L(3, "08:00"));
         var noa = await _host.MemberAsync("noa.allday@example.com");
         const string box = "noa.allday.cal@example.com";
         _host.Google.Events[box] = [new GoogleEvent("e-bday", "confirmed", "Dana's birthday", null, null, new DateOnly(2026, 12, 8), new DateOnly(2026, 12, 9), "default", null, [], null)];
