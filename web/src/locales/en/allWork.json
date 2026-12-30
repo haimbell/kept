@@ -95,6 +95,7 @@
     "waiting": "set it waiting",
     "missed": "missed its time",
     "movedPastWindow": "moved it past its window",
+    "undone": "put it back",
     "started": "started it",
     "notDone": "said it's not done",
     "committed": "accepted it",

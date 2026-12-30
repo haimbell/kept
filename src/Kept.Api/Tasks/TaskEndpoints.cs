@@ -37,7 +37,8 @@ public sealed record TaskDto(
     Guid? OwnerId,
     Guid CreatedById,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? CompletedAt)
+    DateTimeOffset? CompletedAt,
+    UndoDto? Undo = null)
 {
     public static TaskDto From(WorkItem i) => new(
         i.Id, i.Title, i.Notes, i.TimeClass, i.Horizon, i.Rank, i.RankPinned, i.EffortSeconds, i.ManagerEffortSeconds, i.HintEffortSeconds,
@@ -71,6 +72,7 @@ public sealed record TaskFields(
 /// PinAt: put the new task on your own calendar at that start, pinned, for its whole effort (Add's "Pin to this time");
 /// the rest of the week is planned around it. If that stretch overlaps a meeting, time off or another pinned block the
 /// answer is 409 with what it overlaps, unless PinAnyway.
+/// PlanNow: plan its owner's week before answering, so the answer can offer Undo; otherwise it is placed when the plan is next read.
 /// </summary>
 public sealed record CreateTaskRequest(
     string Title,
@@ -95,7 +97,8 @@ public sealed record CreateTaskRequest(
     bool Unassigned = false,
     Guid? OwnerId = null,
     DateTimeOffset? PinAt = null,
-    bool PinAnyway = false)
+    bool PinAnyway = false,
+    bool PlanNow = false)
 {
     public TaskFields Fields => new(Title, Notes, TimeClass, Horizon, Rank, RankPinned, EffortSeconds, ManagerEffortSeconds, MinBlockMinutes,
         Splittable, ContextId, TargetAt, DeadlineAt, NotBefore, DependsOn, GoalId, ExternalItemId, Tags, SourceUrl);
@@ -156,7 +159,7 @@ public static class TaskEndpoints
         });
 
         tasks.MapPost("/", async (CreateTaskRequest request, ClaimsPrincipal principal, KeptDbContext db, UserManager<KeptUser> users,
-            PlanningService planning, TimeProvider clock, CancellationToken ct) =>
+            PlanningService planning, PlanChangeService changes, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
             var errors = await ValidateAsync(request.Fields, db);
@@ -221,6 +224,10 @@ public static class TaskEndpoints
                 pin = new ScheduledBlock { OrgId = me.OrgId, UserId = me.Id, WorkItemId = item.Id, Start = start, End = end, Pinned = true };
             }
 
+            var now = clock.GetUtcNow();
+            var change = owner is { } planOf && (request.PlanNow || pin is not null)
+                ? await changes.BeginAsync(planOf, pin is null ? [now] : [pin.Start], item.Id, added: true, ct: ct)
+                : null;
             db.WorkItems.Add(item);
             db.PlanEvents.Add(new PlanEvent { OrgId = me.OrgId, WorkItemId = item.Id, ActorId = me.Id, Kind = PlanEventKind.Created });
             if (pin is not null)
@@ -230,12 +237,18 @@ public static class TaskEndpoints
             }
 
             await db.SaveChangesAsync(ct);
-            if (pin is not null)
+            UndoDto? undo = null;
+            if (change is not null)
             {
-                await planning.PlanAsync(me.Id, pinWeek, ReplanMode.Week, ct);
+                foreach (var week in change.Weeks)
+                {
+                    await planning.PlanAsync(change.UserId, week, ReplanMode.Week, ct);
+                }
+
+                undo = await changes.CompleteAsync(change, me, ct);
             }
 
-            return Results.Created($"/api/tasks/{item.Id}", TaskDto.From(item));
+            return Results.Created($"/api/tasks/{item.Id}", TaskDto.From(item) with { Undo = undo });
         });
 
         tasks.MapPut("/{id:guid}", async (Guid id, TaskFields request, ClaimsPrincipal principal, KeptDbContext db, UserManager<KeptUser> users) =>

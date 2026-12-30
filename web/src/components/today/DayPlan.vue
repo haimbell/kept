@@ -9,7 +9,7 @@ import DateHeading from '../DateHeading.vue'
 import LiveDot from '../LiveDot.vue'
 import TaskGroupList from '../TaskGroupList.vue'
 import { groupBlocks } from '../../lib/managerCalendar'
-import type { Block } from '../../api/plan'
+import type { Block, UndoOffer } from '../../api/plan'
 import Icon from '../Icon.vue'
 import AddTask from '../member/AddTask.vue'
 import DayAgenda from '../member/DayAgenda.vue'
@@ -247,9 +247,10 @@ const moving = ref<Panel | null>(null)
 async function moveNow() {
   if (nowTask.value) moving.value = await memberApi.panel(nowTask.value.id)
 }
-async function moved() {
+async function moved(title: string, undo: UndoOffer | null) {
   moving.value = null
   await refresh()
+  edits.moved(title, undo)
 }
 
 // ---- Add (from the header, or from a free slot with its time), and Read aloud (in the More menu) ----
@@ -263,10 +264,11 @@ function closeAdd() {
   adding.value = false
   addSlot.value = null
 }
-async function added() {
+async function added(title: string, undo: UndoOffer | null) {
   closeAdd()
   closePanel()
   await refresh()
+  edits.added(title, undo)
 }
 function readAloud() {
   if (day.value) speak(daySpeech(day.value, t, locale.value, now.value), locale.value)

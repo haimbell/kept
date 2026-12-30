@@ -44,6 +44,7 @@
     "moved": "הוזז ל־{when}",
     "movedBy": "{who} הזיז/ה ל־{when}",
     "movedNoTime": "הוזז",
+    "undone": "{who} החזיר/ה ל־{when}",
     "movedPastWindow": "{who} הזיז/ה אל מעבר לחלון, ל־{when}",
     "splitAround": "פוצל סביב {title}",
     "split": "פוצל כדי להיכנס",

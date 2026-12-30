@@ -47,9 +47,13 @@ describe('changing the plan by hand', () => {
     expect(e.toast.value?.message).toBe('Put back.')
   })
 
-  it('a dropped task is pinned there, and Undo puts it back unpinned', async () => {
-    const edit = vi.spyOn(planApi, 'editBlock').mockResolvedValue({ id: 'b1', start: '', end: '', pinned: true, effortSeconds: null })
-    const { e } = await edits()
+  const undo = { id: 'ch1', moved: 0, earlierId: null, pushedEarlier: 0 }
+  const put = { title: 'Write the report', dropped: false, subjectBack: true, putBack: 0, left: [] }
+
+  it('a dropped task is pinned there, and Undo puts it back with what it pushed', async () => {
+    const edit = vi.spyOn(planApi, 'editBlock').mockResolvedValue({ id: 'b1', start: '', end: '', pinned: true, effortSeconds: null, undo })
+    const change = vi.spyOn(planApi, 'undoChange').mockResolvedValue(put)
+    const { e, reload } = await edits()
 
     await e.drop(blockItem(), 'move', { dayStart: monday, start: dayAt('14:00'), end: dayAt('15:00') })
     expect(edit).toHaveBeenCalledWith('b1', { start: dayAt('14:00'), end: dayAt('15:00'), pinned: true })
@@ -57,7 +61,49 @@ describe('changing the plan by hand', () => {
 
     e.toast.value!.actions[0]!.run!()
     await flush()
-    expect(edit).toHaveBeenLastCalledWith('b1', { start: dayAt('10:00'), end: dayAt('11:00'), pinned: false })
+    expect(change).toHaveBeenCalledWith('ch1', false)
+    expect(reload).toHaveBeenCalledTimes(2)
+    expect(e.toast.value?.message).toBe('Put back.')
+
+    edit.mockResolvedValue({ id: 'b1', start: '', end: '', pinned: true, effortSeconds: null, undo: { ...undo, moved: 2 } })
+    change.mockResolvedValue({ ...put, putBack: 1, left: [{ title: 'Call the bank', recurring: false, why: 'taken' }] })
+    await e.drop(blockItem(), 'move', { dayStart: monday, start: dayAt('14:00'), end: dayAt('15:00') })
+    expect(e.toast.value?.message).toBe('Write the report moved to Mon 14:00 and pinned there. 2 other blocks moved.')
+    e.toast.value!.actions[0]!.run!()
+    await flush()
+    expect(e.toast.value?.message).toBe("Put back. 1 other block went back. Call the bank couldn't go back: its old time is taken.")
+  })
+
+  it('an added task offers Undo only when other work made room for it', async () => {
+    vi.spyOn(planApi, 'undoChange').mockResolvedValue({ ...put, title: 'Call the bank', dropped: true, subjectBack: false, putBack: 2 })
+    const { e } = await edits()
+    e.added('Call the bank', undo)
+    expect(e.toast.value).toBeNull()
+    e.added('Call the bank', { ...undo, moved: 2 })
+    expect(e.toast.value?.message).toBe('Call the bank is in your plan. 2 other blocks moved.')
+    e.toast.value!.actions[0]!.run!()
+    await flush()
+    expect(e.toast.value?.message).toBe('Call the bank is off the plan. 2 other blocks went back.')
+  })
+
+  it('a moved task that had pushed work aside can put only that back', async () => {
+    const change = vi.spyOn(planApi, 'undoChange').mockResolvedValue({ ...put, subjectBack: false, putBack: 3 })
+    const { e } = await edits()
+    e.moved('Call the bank', { id: 'ch2', moved: 0, earlierId: 'ch1', pushedEarlier: 3 })
+    expect(e.toast.value?.actions.map((a) => a.label)).toEqual(['Put back only what it pushed (3)', 'Undo'])
+    e.toast.value!.actions[0]!.run!()
+    await flush()
+    expect(change).toHaveBeenCalledWith('ch1', true)
+    expect(e.toast.value?.message).toBe('3 other blocks went back.')
+  })
+
+  it('says so when a change can no longer be undone', async () => {
+    vi.spyOn(planApi, 'undoChange').mockRejectedValue(new ApiError(404, {}))
+    const { e } = await edits()
+    e.moved('Call the bank', undo)
+    e.toast.value!.actions[0]!.run!()
+    await flush()
+    expect(e.toast.value).toMatchObject({ message: "Couldn't undo that. The plan is as you see it.", error: true })
   })
 
   it('resizing a task says its estimate changed', async () => {
@@ -69,7 +115,8 @@ describe('changing the plan by hand', () => {
 
   it('a task dropped onto a meeting stays, and the toast names what it overlaps', async () => {
     const sync = { kind: 'meeting' as const, id: 'e1', title: 'Leadership sync', start: dayAt('14:00'), end: dayAt('14:30') }
-    const edit = vi.spyOn(planApi, 'editBlock').mockResolvedValue({ id: 'b1', start: '', end: '', pinned: true, effortSeconds: null, overlaps: [sync] })
+    const edit = vi.spyOn(planApi, 'editBlock').mockResolvedValue({ id: 'b1', start: '', end: '', pinned: true, effortSeconds: null, overlaps: [sync], undo })
+    const change = vi.spyOn(planApi, 'undoChange').mockResolvedValue(put)
     const { e } = await edits()
 
     await e.drop(blockItem(), 'move', { dayStart: monday, start: dayAt('14:00'), end: dayAt('15:00') })
@@ -79,12 +126,12 @@ describe('changing the plan by hand', () => {
     expect(e.toast.value).toBeNull()
     expect(edit).toHaveBeenCalledTimes(1)
 
-    edit.mockResolvedValue({ id: 'b1', start: '', end: '', pinned: true, effortSeconds: null, overlaps: [sync, { ...sync, id: 'e2', title: 'Client call' }] })
+    edit.mockResolvedValue({ id: 'b1', start: '', end: '', pinned: true, effortSeconds: null, overlaps: [sync, { ...sync, id: 'e2', title: 'Client call' }], undo })
     await e.drop(blockItem(), 'move', { dayStart: monday, start: dayAt('14:00'), end: dayAt('15:00') })
     expect(e.toast.value?.message).toBe('Overlaps 2 meetings')
     e.toast.value!.actions[1]!.run!()
     await flush()
-    expect(edit).toHaveBeenLastCalledWith('b1', { start: dayAt('10:00'), end: dayAt('11:00'), pinned: false })
+    expect(change).toHaveBeenCalledWith('ch1', false)
   })
 
   it('meetings stay in the calendar they came from', async () => {

@@ -82,6 +82,21 @@ const pages = [
   // Two coding agents on it: one working, one finished and waiting for review.
   { name: 'task-agents', path: '/today', act: (p) => p.getByText('Onboard TrafficKnights').filter({ visible: true }).first().click() },
   { name: 'task-change', path: '/today', only: 'desktop', act: async (p) => { await p.getByText('Onboard TrafficKnights').filter({ visible: true }).first().click(); await p.getByRole('button', { name: 'Change' }).click() } },
+  // Undo (#201): adding a task that pushed other work, putting it back (one old time taken), and a move of a task that had pushed work earlier.
+  { name: 'undo-added', path: '/today', act: (p) => addTask(p) },
+  { name: 'undo-done', path: '/today', act: async (p) => { await addTask(p); await p.locator('.plan-toast').getByRole('button', { name: 'Undo' }).click() } },
+  { name: 'undo-done-he', path: '/today', cookie: 'kept-mock-language=he', act: async (p) => { await addTask(p); await p.locator('.plan-toast .link').click() } },
+  { name: 'undo-moved', path: '/today', act: async (p) => {
+    await p.getByText('Find more SMS deals in the UK').filter({ visible: true }).first().click()
+    await p.getByRole('button', { name: 'Move', exact: true }).filter({ visible: true }).last().click()
+    await p.locator('.dlg button[type=submit], .dlg .btn.pri').first().click()
+  } },
+  { name: 'undo-assigned', path: `/team/${brendon}`, only: 'desktop', act: async (p) => {
+    const form = p.locator('form.assign')
+    await form.getByRole('textbox').first().fill('Test the signup page on a phone')
+    await form.locator('button[type=submit]').click()
+    await form.locator('.btn.pri').click()
+  } },
   // Live updates (#156): the server says something changed; a task arrives from Gmail and pushes a block later, an agent
   // starts, the message shows in Incoming. Caught mid-way (glow, glide) and once it has landed.
   { name: 'live-landing', path: '/today', keep: true, act: (p) => liveChange(p, 650) },
@@ -194,6 +209,14 @@ async function liveChange(page, ms) {
   await page.context().addCookies([{ name: 'kept-mock-live', value: '1', url: page.url() }])
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('kept:live', { detail: { topics: ['plan', 'incoming', 'agents'], users: null } })))
   await page.waitForTimeout(ms)
+}
+
+/** Adds a task from Today's Add button. */
+async function addTask(page) {
+  await page.locator('.actions .add').click()
+  await page.locator('.dlg input').first().fill('Test the signup page on a phone')
+  await page.locator('.dlg .btn.pri').click()
+  await page.locator('.plan-toast').waitFor()
 }
 
 /** Invites someone from People and teams. */

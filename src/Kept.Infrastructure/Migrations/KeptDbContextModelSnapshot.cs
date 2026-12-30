@@ -18,13 +18,13 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209041643_ConnectionPendingReads";
+    public override string LastMigrationId => "20261230063824_PlanChanges";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -3341,6 +3341,75 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Kept.Core.Planning.UndoableChange", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("ActorId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("actor_id");
+
+                b.Property<bool>("Added")
+                    .HasColumnType("boolean")
+                    .HasColumnName("added");
+
+                b.Property<DateTimeOffset>("At")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("at");
+
+                b.Property<int>("Moved")
+                    .HasColumnType("integer")
+                    .HasColumnName("moved");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<Guid?>("RecurringWorkId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("recurring_work_id");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("state");
+
+                b.Property<DateTimeOffset?>("UndoneAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("undone_at");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<Guid?>("WorkItemId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("work_item_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_plan_changes");
+
+                b.HasIndex("OrgId")
+                    .HasDatabaseName("ix_plan_changes_org_id");
+
+                b.HasIndex("RecurringWorkId")
+                    .HasDatabaseName("ix_plan_changes_recurring_work_id");
+
+                b.HasIndex("WorkItemId")
+                    .HasDatabaseName("ix_plan_changes_work_item_id");
+
+                b.HasIndex("ActorId", "At")
+                    .HasDatabaseName("ix_plan_changes_actor_id_at");
+
+                b.HasIndex("UserId", "At")
+                    .HasDatabaseName("ix_plan_changes_user_id_at");
+
+                b.ToTable("plan_changes");
+            });
+
         modelBuilder.Entity("Kept.Core.Planning.UserContextSetting", b =>
             {
                 b.Property<Guid>("Id")
@@ -5606,6 +5675,42 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("WorkItemId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .HasConstraintName("fk_time_entries_work_items_work_item_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Planning.UndoableChange", b =>
+            {
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("ActorId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_plan_changes_asp_net_users_actor_id");
+
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_plan_changes_organisations_org_id");
+
+                b.HasOne("Kept.Core.Planning.RecurringWork", null)
+                    .WithMany()
+                    .HasForeignKey("RecurringWorkId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("fk_plan_changes_recurring_work_recurring_work_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_plan_changes_asp_net_users_user_id");
+
+                b.HasOne("Kept.Core.Planning.WorkItem", null)
+                    .WithMany()
+                    .HasForeignKey("WorkItemId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("fk_plan_changes_work_items_work_item_id");
             });
 
         modelBuilder.Entity("Kept.Core.Planning.UserContextSetting", b =>

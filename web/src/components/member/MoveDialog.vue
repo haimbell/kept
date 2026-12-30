@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError } from '../../api/http'
 import { memberApi, moveReasonCodes, type MoveReasonCode, type TaskPanel } from '../../api/member'
-import { planApi, type DayView } from '../../api/plan'
+import { planApi, type DayView, type UndoOffer } from '../../api/plan'
 import { formatSlot, fromLocalInput, moveSlots, type MoveSlot } from '../../lib/moveSlots'
 import { addDays, formatTime, todayIn } from '../../lib/time'
 
@@ -12,7 +12,7 @@ import { addDays, formatTime, todayIn } from '../../lib/time'
  * move still happens, but a one-tap reason comes first and the manager sees it with the new time.
  */
 const props = defineProps<{ panel: TaskPanel; timeZone: string }>()
-const emit = defineEmits<{ close: []; moved: [] }>()
+const emit = defineEmits<{ close: []; moved: [title: string, undo: UndoOffer | null] }>()
 const { t, locale } = useI18n()
 
 const slots = ref<MoveSlot[]>([])
@@ -85,13 +85,13 @@ async function submit() {
   busy.value = true
   error.value = null
   try {
-    await memberApi.move(props.panel.id, {
+    const result = await memberApi.move(props.panel.id, {
       start: selected.value.start,
       minutes: selected.value.minutes,
       reasonCode: pastWindow.value ? reason.value : undefined,
       note: pastWindow.value && note.value.trim() ? note.value.trim() : undefined,
     })
-    emit('moved')
+    emit('moved', props.panel.title, result.undo ?? null)
   } catch (e) {
     error.value = e instanceof ApiError && e.status === 400 ? Object.values(e.fieldErrors)[0]?.[0] ?? t('move.failed') : t('move.failed')
   } finally {

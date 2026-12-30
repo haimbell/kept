@@ -66,6 +66,14 @@ public static class KeptTools
         [Description("Why. Required when it moves past its window.")] string? reason = null) =>
         Run(services, "reschedule", McpCaller.WriteScope, true, (a, c) => a.MoveAsync(c, task, to, reason));
 
+    [McpServerTool(Name = "undo", Title = "Undo a change to the plan")]
+    [Description("Undoes the person's latest add_task or reschedule (or drag in the app) from the last 24 hours: the task goes back where it was, or is dropped if it was just added, and the other work it pushed aside goes back too. Work moved by hand, pinned or started since stays, and the answer says what couldn't go back. "
+        + "Use what=pushed_work when the task should stay where it is now and only the work it had pushed aside should go back. Only call it when the person asks.")]
+    public static Task<string> Undo(IServiceProvider services,
+        [Description("Optional: the task the change was about, its id or words from its title. Defaults to the latest change.")] string? task = null,
+        [Description("everything (default) or pushed_work.")] string what = "everything") =>
+        Run(services, "undo", McpCaller.WriteScope, true, (a, c) => a.UndoAsync(c, task, what));
+
     [McpServerTool(Name = "set_all_day_blocks", Title = "Does an all-day event block the day")]
     [Description("Says whether one of the person's all-day calendar events blocks the day. By default only out-of-office events block; birthdays, reminders and other all-day entries don't. get_plan lists all-day events and whether they block.")]
     public static Task<string> SetAllDayBlocks(IServiceProvider services,

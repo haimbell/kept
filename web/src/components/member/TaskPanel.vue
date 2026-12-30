@@ -260,6 +260,7 @@ function historyText(h: HistoryEntry): string {
     case 'scheduled': text = at ? t('task.history.scheduled', { when: when(at) }) : t('task.history.scheduledNoTime'); break
     case 'moved': text = at ? t(h.actor ? 'task.history.movedBy' : 'task.history.moved', { who, when: when(at) }) : t('task.history.movedNoTime'); break
     case 'movedPastWindow': text = t('task.history.movedPastWindow', { who, when: at ? when(at) : '' }); break
+    case 'undone': text = at ? t('task.history.undone', { who, when: when(at) }) : t('planEdit.undone'); break
     case 'split': text = h.causeTitle ? t('task.history.splitAround', { title: h.causeTitle }) : t('task.history.split'); break
     case 'missed': text = at ? t('task.history.missedNewTime', { when: when(at) }) : t('task.history.missed'); break
     case 'committed': text = at ? t('task.history.committed', { who, when: when(at) }) : t('task.history.committedNoTime', { who }); break

@@ -68,4 +68,7 @@ public enum PlanEventKind
 
     /// <summary>Set waiting on someone (the morning cleanup, or a ticket that is someone else's move in Twenty).</summary>
     Waiting = 20,
+
+    /// <summary>Put back by Undo: where it was before the change that moved it.</summary>
+    Undone = 21,
 }

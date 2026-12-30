@@ -24,7 +24,7 @@ namespace Kept.Api.Mcp;
 /// task access rules). Every write replans the affected week and says what moved, so nothing changes silently.
 /// </summary>
 public sealed class AgentService(KeptDbContext db, PlanningService planning, PlanViewBuilder views, IScheduler scheduler, SearchService search, AcceptanceService acceptance,
-    GitHubLinkedWork links, TimeProvider clock)
+    GitHubLinkedWork links, PlanChangeService changes, TimeProvider clock)
 {
     // ---------- Reading the plan ----------
 
@@ -271,6 +271,7 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
             item.TargetAt = deadline;
         }
 
+        var change = await changes.BeginAsync(ownerId, [clock.GetUtcNow()], item.Id, added: true);
         db.WorkItems.Add(item);
         db.PlanEvents.Add(new PlanEvent { OrgId = c.Me.OrgId, WorkItemId = item.Id, ActorId = c.Me.Id, Kind = PlanEventKind.Created, Reason = AddedThroughMcp });
         if (thread is not null)
@@ -302,7 +303,7 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
             }
         }
 
-        return text + " " + MovesText(c, outcome.Inputs, outcome.Plan.Report.Moves, item.Id, ownerId);
+        return text + " " + MovesText(c, outcome.Inputs, outcome.Plan.Report.Moves, item.Id, ownerId) + UndoText(t, await changes.CompleteAsync(change, c.Me));
     }
 
     public async Task<string> CheckCapacityAsync(McpContext c, int effortMinutes, string? deadline, string? person, int? minBlockMinutes, bool? splittable)
@@ -382,6 +383,7 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
             throw new McpException(t.T("needsReason", item.Title, t.When(window!.Value)));
         }
 
+        var change = await changes.BeginAsync(ownerId, [clock.GetUtcNow(), start], item.Id, refresh: true);
         var changed = new List<string> { "notBefore" };
         item.NotBefore = start;
         if (past)
@@ -411,7 +413,61 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
 
         var outcome = await planning.PlanAsync(ownerId, t.Today);
         var text = t.T("moved", item.Title, Placement(t, outcome, item.Id)) + (past ? t.T("movedPast") : "");
-        return text + " " + MovesText(c, outcome.Inputs, outcome.Plan.Report.Moves, item.Id, ownerId);
+        return text + " " + MovesText(c, outcome.Inputs, outcome.Plan.Report.Moves, item.Id, ownerId) + UndoText(t, await changes.CompleteAsync(change, c.Me));
+    }
+
+    /// <summary>Offered only when other work moved: "Say undo to put it all back", or, for a task that moved on, only what it had pushed.</summary>
+    private static string UndoText(McpText t, UndoDto undo) =>
+        (undo.Moved > 0 ? " " + t.T("undoOffer") : "") + (undo.PushedEarlier > 0 ? " " + t.T("undoPushedOffer", undo.PushedEarlier) : "");
+
+    /// <summary>Puts back the caller's latest change to a plan (or the latest one to a task), or only the other work it pushed aside.</summary>
+    public async Task<string> UndoAsync(McpContext c, string? task, string what)
+    {
+        var t = c.Text;
+        var onlyPushed = what.Trim().ToLowerInvariant() switch
+        {
+            "everything" or "" => false,
+            "pushed_work" => true,
+            _ => throw new McpException(t.T("badUndo")),
+        };
+        var item = string.IsNullOrWhiteSpace(task) ? null : await FindTaskAsync(c, task);
+        var change = await changes.FindAsync(c.Me, item?.Id, onlyPushed) ?? throw new McpException(t.T("nothingToUndo"));
+        var (status, result) = await changes.UndoAsync(c.Me, change.Id, onlyPushed);
+        if (status == UndoStatus.Given)
+        {
+            throw new McpException(t.T("undoGiven"));
+        }
+
+        if (result is null)
+        {
+            throw new McpException(t.T("nothingToUndo"));
+        }
+
+        string Name(UndoLeftDto l) => l.Title is { } title ? $"\"{title}\"" : l.Recurring ? t.T("someRecurring") : t.T("busy");
+        var subject = result.Title is { } s ? $"\"{s}\"" : t.T("someRecurring");
+        var lines = new List<string>();
+        if (result.Dropped)
+        {
+            lines.Add(t.T("undoDropped", subject));
+        }
+        else if (result.SubjectBack)
+        {
+            lines.Add(t.T("undoMoved", subject));
+        }
+
+        if (result.PutBack > 0)
+        {
+            lines.Add(t.T(result.PutBack == 1 ? "undoBackOne" : "undoBack", result.PutBack));
+        }
+
+        lines.AddRange(result.Left.Take(8).Select(l => t.T(l.Why switch
+        {
+            UndoLeft.MovedByHand => "undoByHand",
+            UndoLeft.Started => "undoStarted",
+            UndoLeft.Passed => "undoPassed",
+            _ => "undoTaken",
+        }, Name(l))));
+        return lines.Count == 0 ? t.T("undoAlready") : string.Join(" ", lines);
     }
 
     /// <summary>Whether one of the person's own all-day events blocks the day: yes, no, or calendar (only out of office blocks).</summary>

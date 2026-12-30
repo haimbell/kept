@@ -27,7 +27,7 @@ onBeforeUnmount(() => clearTimeout(timer))
   <div class="plan-toast-host" aria-live="polite">
     <div v-if="toast" class="plan-toast" :class="{ error: toast.error }" :role="toast.error ? 'alert' : 'status'"
       @pointerenter="held = true" @pointerleave="held = false" @focusin="held = true" @focusout="held = false">
-      <span class="msg" dir="auto">{{ toast.message }}</span>
+      <span class="msg">{{ toast.message }}</span>
       <template v-for="a in toast.actions" :key="a.label">
         <a v-if="a.href" class="link" :href="a.href" target="_blank" rel="noopener noreferrer">{{ a.label }} ↗</a>
         <button v-else class="link" type="button" @click="a.run?.()">{{ a.label }}</button>
