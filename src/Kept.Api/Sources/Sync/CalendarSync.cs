@@ -10,7 +10,9 @@ namespace Kept.Api.Sources.Sync;
 
 /// <summary>
 /// A person's calendar into <see cref="CalendarEvent"/>: meetings (client or internal by their attendees), leave
-/// (out of office), notes (other all-day events, which block nothing unless the person says so) and holds. Client meetings are "be on time". Free time and focus blocks are skipped.
+/// (out of office, and all-day events whose title says the person is away), notes (other all-day events, which block
+/// nothing unless the person says so) and holds. Client meetings are "be on time". Timed events marked free are skipped;
+/// all-day ones are kept, because people mark "OOO" free so that colleagues they invite don't show as busy.
 /// Meetings with others in the next two days are also signals, so the Incoming feed shows what the calendar brought.
 /// </summary>
 public sealed class CalendarSync(KeptDbContext db, ClientResolver clients, ISignalSink sink, TimeProvider clock)
@@ -24,13 +26,16 @@ public sealed class CalendarSync(KeptDbContext db, ClientResolver clients, ISign
     public async Task SyncAsync(Connection connection, ICalendarSource source, ConnectorSession session, CancellationToken ct)
     {
         var userId = connection.UserId ?? throw new InvalidOperationException("A calendar belongs to a person.");
-        var zoneId = await db.Users.Where(u => u.Id == userId).Select(u => u.TimeZone).SingleAsync(ct);
-        var zone = PolicyPeople.Zone(zoneId);
+        var person = await db.Users.Where(u => u.Id == userId).Select(u => new { u.OrgId, u.TimeZone, u.DisplayName }).SingleAsync(ct);
+        var zone = PolicyPeople.Zone(person.TimeZone);
         var now = clock.GetUtcNow();
         var (from, to) = (now.AddDays(-PastDays), now.AddDays(AheadDays));
 
         var page = await source.ReadCalendarAsync(session, from, to, ct);
         await clients.LoadAsync(ct);
+        var colleagues = page.Items.Any(i => i.AllDay && i.OrganisedByOther)
+            ? await db.Users.Where(u => u.OrgId == person.OrgId && u.Id != userId).Select(u => u.DisplayName).ToListAsync(ct)
+            : [];
 
         var stored = await db.CalendarEvents.Where(e => e.ConnectionId == connection.Id).ToListAsync(ct);
         var byId = stored.Where(e => e.ExternalId is not null).ToDictionary(e => e.ExternalId!);
@@ -42,7 +47,7 @@ public sealed class CalendarSync(KeptDbContext db, ClientResolver clients, ISign
             var (start, end) = item.AllDay
                 ? (PlanningCalendar.At(DateOnly.FromDateTime(item.Start.UtcDateTime), TimeOnly.MinValue, zone), PlanningCalendar.At(DateOnly.FromDateTime(item.End.UtcDateTime), TimeOnly.MinValue, zone))
                 : (item.Start.ToUniversalTime(), item.End.ToUniversalTime());
-            var skip = item.Free || end <= start || end < from || start > to;
+            var skip = (item.Free && !item.AllDay) || end <= start || end < from || start > to;
             if (skip)
             {
                 if (byId.Remove(item.ExternalId, out var gone)) db.CalendarEvents.Remove(gone);
@@ -60,7 +65,7 @@ public sealed class CalendarSync(KeptDbContext db, ClientResolver clients, ISign
             e.Start = start;
             e.End = end;
             e.AllDay = item.AllDay;
-            e.OutOfOffice = item.OutOfOffice;
+            e.OutOfOffice = item.OutOfOffice || (item.AllDay && TimeOffTitle.SaysAway(item.Title, person.DisplayName, item.OrganisedByOther, colleagues));
             e.Audience = Audience(item.OtherAttendees);
             e.Fixed = item.OtherAttendees.Count > 0;
             // The person's Blocks override survives every sync.

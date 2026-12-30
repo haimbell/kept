@@ -33,7 +33,8 @@ public sealed class GoogleCalendarConnector(IGoogleClient google, TimeProvider c
             var result = await google.ListEventsAsync(token, syncToken is null ? from : null, syncToken is null ? to : null, syncToken, page, ct);
             foreach (var e in result.Items)
             {
-                if (e.Status == "cancelled")
+                // Where the person works and their focus time are settings of the day, not events: never kept.
+                if (e.Status == "cancelled" || e.EventType is "workingLocation" or "focusTime")
                 {
                     removed.Add(e.Id);
                     continue;
@@ -61,7 +62,8 @@ public sealed class GoogleCalendarConnector(IGoogleClient google, TimeProvider c
                     .Select(a => a.Email.ToLowerInvariant())
                     .ToList();
                 items.Add(new CalendarItem(e.Id, e.Summary ?? "", start, end, allDay, e.EventType == "outOfOffice",
-                    e.Transparency == "transparent" || e.EventType is "workingLocation" or "focusTime", others, e.HtmlLink));
+                    e.Transparency == "transparent", others, e.HtmlLink,
+                    OrganisedByOther: e.Organizer is { Self: false } o && !o.Email.Equals(self, StringComparison.OrdinalIgnoreCase)));
             }
 
             page = result.NextPageToken;

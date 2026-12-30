@@ -67,7 +67,7 @@ public static class KeptTools
         Run(services, "reschedule", McpCaller.WriteScope, true, (a, c) => a.MoveAsync(c, task, to, reason));
 
     [McpServerTool(Name = "set_all_day_blocks", Title = "Does an all-day event block the day")]
-    [Description("Says whether one of the person's all-day calendar events blocks the day. By default only out-of-office events block; birthdays, reminders and other all-day entries don't. get_plan lists all-day events and whether they block.")]
+    [Description("Says whether one of the person's all-day calendar events blocks the day. By default out-of-office events block, and so do events whose title says the person is away (OOO, vacation, annual leave); birthdays, reminders, a colleague's time off and other all-day entries don't. get_plan lists all-day events and whether they block.")]
     public static Task<string> SetAllDayBlocks(IServiceProvider services,
         [Description("Words from the event's title.")] string @event,
         [Description("yes (blocks the day), no (doesn't), or calendar (back to the calendar's setting).")] string blocks,
