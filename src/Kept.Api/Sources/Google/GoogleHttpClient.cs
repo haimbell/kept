@@ -105,7 +105,8 @@ public sealed class GoogleHttpClient(HttpClient http, IOptions<GoogleOptions> op
                     e.TryGetProperty("attendees", out var a)
                         ? [.. a.EnumerateArray().Select(x => new GoogleAttendee(Str(x, "email") ?? "", Bool(x, "self"), Bool(x, "resource")))]
                         : [],
-                    Str(e, "htmlLink")));
+                    Str(e, "htmlLink"),
+                    e.TryGetProperty("organizer", out var o) ? new GoogleOrganizer(Str(o, "email") ?? "", Bool(o, "self")) : null));
             }
         }
 

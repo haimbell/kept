@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -231,5 +233,99 @@ public sealed class MailboxTests(KeptApiFactory factory) : IClassFixture<KeptApi
         // Someone else's event isn't theirs to change.
         var other = await _host.MemberAsync("ido.allday@example.com");
         Assert.Equal(HttpStatusCode.NotFound, (await other.Client.PutAsJsonAsync($"/api/calendar-events/{id}/blocks", new { blocks = true }, Ct)).StatusCode);
+    }
+
+    /// <summary>An ordinary all-day event on 8 December 2026, as Google sends it.</summary>
+    private static GoogleEvent AllDay(string id, string title, bool free = false, string type = "default", string? organiser = null) =>
+        new(id, "confirmed", title, null, null, new DateOnly(2026, 12, 8), new DateOnly(2026, 12, 9), type, free ? "transparent" : null, [], null,
+            organiser is null ? null : new GoogleOrganizer(organiser, false));
+
+    [Fact]
+    public async Task An_all_day_event_that_says_the_person_is_away_blocks_even_when_marked_free()
+    {
+        factory.Clock.Set(L(3, "08:00"));
+        var noa = await _host.MemberAsync("noa.ooo@example.com");
+        const string box = "noa.ooo.cal@example.com";
+        _host.Google.Events[box] =
+        [
+            AllDay("e-free-ooo", "OOO", free: true),
+            AllDay("e-busy-ooo", "Annual leave"),
+            AllDay("e-free-type", "Gone fishing", free: true, type: "outOfOffice"),
+            AllDay("e-free-bday", "Dana's birthday", free: true),
+            AllDay("e-dana", "Dana OOO", free: true, organiser: "dana@example.com"),
+            AllDay("e-dana-bare", "OOO", organiser: "dana@example.com"),
+            AllDay("e-home", "Home", free: true, type: "workingLocation"),
+            new GoogleEvent("e-gym", "confirmed", "OOO gym", L(8, "18:00"), L(8, "19:00"), null, null, "default", "transparent", [], null),
+        ];
+        await _host.ConnectGoogleAsync(noa.Client, "calendar", box);
+        var connection = await ConnectionIdAsync(noa.Id, "google-calendar");
+        await SyncAsync(noa.Client, connection);
+
+        Task<Dictionary<string, CalendarEventKind>> KindsAsync() =>
+            _host.AsOrgAsync(async (_, db) => await db.CalendarEvents.Where(e => e.ConnectionId == connection).ToDictionaryAsync(e => e.ExternalId!, e => e.Kind, Ct));
+        var kinds = await KindsAsync();
+        // Working locations and timed free events are still skipped; other free all-day events are notes.
+        Assert.Equal(["e-busy-ooo", "e-dana", "e-dana-bare", "e-free-bday", "e-free-ooo", "e-free-type"], kinds.Keys.Order());
+        Assert.All(["e-free-ooo", "e-busy-ooo", "e-free-type"], id => Assert.Equal(CalendarEventKind.Leave, kinds[id]));
+        // A colleague's time off on this calendar doesn't take the person's day.
+        Assert.All(["e-dana", "e-dana-bare", "e-free-bday"], id => Assert.Equal(CalendarEventKind.Note, kinds[id]));
+
+        // The person works that day after all, and sync keeps their choice.
+        var ooo = await _host.AsOrgAsync(async (_, db) => await db.CalendarEvents.Where(e => e.ConnectionId == connection && e.ExternalId == "e-free-ooo").Select(e => e.Id).SingleAsync(Ct));
+        Assert.Equal(HttpStatusCode.NoContent, (await noa.Client.PutAsJsonAsync($"/api/calendar-events/{ooo}/blocks", new { blocks = false }, Ct)).StatusCode);
+        _host.Google.Changes[box] = [AllDay("e-free-ooo", "OOO", free: true), AllDay("e-busy-ooo", "Annual leave planning")];
+        await SyncAsync(noa.Client, connection);
+        kinds = await KindsAsync();
+        Assert.Equal((CalendarEventKind.Note, CalendarEventKind.Note), (kinds["e-free-ooo"], kinds["e-busy-ooo"]));
+    }
+
+    [Fact]
+    public async Task Time_off_someone_else_entered_blocks_only_the_person_it_names()
+    {
+        factory.Clock.Set(L(3, "08:00"));
+        var noa = await _host.MemberAsync("noa.assist@example.com");
+        await _host.AsOrgAsync(async (_, db) =>
+        {
+            (await db.Users.SingleAsync(u => u.Id == noa.Id, Ct)).DisplayName = "Noa Peretz";
+            await db.SaveChangesAsync(Ct);
+        });
+        const string box = "noa.assist.cal@example.com";
+        _host.Google.Events[box] =
+        [
+            AllDay("e-named", "Noa Peretz - OOO", free: true, organiser: "assistant@example.com"),
+            AllDay("e-other", "Tom Levi - OOO", free: true, organiser: "assistant@example.com"),
+        ];
+        await _host.ConnectGoogleAsync(noa.Client, "calendar", box);
+        var connection = await ConnectionIdAsync(noa.Id, "google-calendar");
+        await SyncAsync(noa.Client, connection);
+        var kinds = await _host.AsOrgAsync(async (_, db) => await db.CalendarEvents.Where(e => e.ConnectionId == connection).ToDictionaryAsync(e => e.ExternalId!, e => e.Kind, Ct));
+        Assert.Equal((CalendarEventKind.Leave, CalendarEventKind.Note), (kinds["e-named"], kinds["e-other"]));
+    }
+
+    [Fact]
+    public async Task Upgrading_reads_each_calendar_in_full_once_so_time_off_skipped_earlier_is_found()
+    {
+        factory.Clock.Set(L(3, "08:00"));
+        var noa = await _host.MemberAsync("noa.upgrade@example.com");
+        const string box = "noa.upgrade.cal@example.com";
+        _host.Google.Events[box] = [];
+        await _host.ConnectGoogleAsync(noa.Client, "calendar", box);
+        var connection = await ConnectionIdAsync(noa.Id, "google-calendar");
+        await SyncAsync(noa.Client, connection);
+
+        // It was in the calendar all along, but an incremental read never brings it.
+        _host.Google.Events[box] = [AllDay("e-old-ooo", "OOO", free: true)];
+        await SyncAsync(noa.Client, connection);
+        Task<int> LeaveAsync() => _host.AsOrgAsync(async (_, db) => await db.CalendarEvents.CountAsync(e => e.ConnectionId == connection && e.Kind == CalendarEventKind.Leave, Ct));
+        Assert.Equal(0, await LeaveAsync());
+
+        await _host.AsOrgAsync(async (_, db) =>
+        {
+            var migrator = db.GetService<IMigrator>();
+            await migrator.MigrateAsync("20261209041643_ConnectionPendingReads", Ct);
+            await migrator.MigrateAsync(cancellationToken: Ct);
+        });
+        await SyncAsync(noa.Client, connection);
+        Assert.Equal(1, await LeaveAsync());
     }
 }

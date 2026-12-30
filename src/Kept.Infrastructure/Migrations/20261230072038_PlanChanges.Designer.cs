@@ -14,8 +14,8 @@ using NpgsqlTypes;
 namespace Kept.Infrastructure.Migrations;
 
 [DbContext(typeof(KeptDbContext))]
-[Migration("20261230063824_PlanChanges")]
-partial class _20261230063824_PlanChanges
+[Migration("20261230072038_PlanChanges")]
+partial class _20261230072038_PlanChanges
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)

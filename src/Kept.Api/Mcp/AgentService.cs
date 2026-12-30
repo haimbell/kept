@@ -470,7 +470,7 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
         return lines.Count == 0 ? t.T("undoAlready") : string.Join(" ", lines);
     }
 
-    /// <summary>Whether one of the person's own all-day events blocks the day: yes, no, or calendar (only out of office blocks).</summary>
+    /// <summary>Whether one of the person's own all-day events blocks the day: yes, no, or calendar (only their own time off blocks).</summary>
     public async Task<string> AllDayBlocksAsync(McpContext c, string name, string? date, string blocks)
     {
         var t = c.Text;

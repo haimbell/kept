@@ -76,7 +76,7 @@ All of these are in the menu under your initials, top right:
 
 **I forgot my password.** Ask your admin to reset it from People and teams. You then sign in with a one-time password and choose a new one.
 
-**I'm off tomorrow.** Put it in your calendar as an all-day event. If Kept still plans work that day, open the event on Today and choose **Blocks my day**. You don't need to add public holidays: Kept gives everyone their country's holidays (the country comes from your time zone, or your admin sets it).
+**I'm off tomorrow.** Put it in your calendar as an all-day event called “OOO”, “Vacation” or “Annual leave” (or the same in Hebrew), or as Google's out-of-office event. Kept plans nothing that day, even if the event is marked free. If you work that day after all, open the event on Today and choose **Doesn't block**. An all-day event with any other title is shown as a note; if Kept still plans work that day, open the event on Today and choose **Blocks my day**. You don't need to add public holidays: Kept gives everyone their country's holidays (the country comes from your time zone, or your admin sets it).
 
 ---
 

@@ -46,7 +46,11 @@ public sealed record GoogleEvent(
     string? EventType,
     string? Transparency,
     IReadOnlyList<GoogleAttendee> Attendees,
-    string? HtmlLink);
+    string? HtmlLink,
+    GoogleOrganizer? Organizer = null);
+
+/// <summary>Who organises an event. Self: the owner of the calendar it was read from.</summary>
+public sealed record GoogleOrganizer(string Email, bool Self);
 
 public sealed record GoogleEventsPage(IReadOnlyList<GoogleEvent> Items, string? NextPageToken, string? NextSyncToken);
 

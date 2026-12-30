@@ -21,7 +21,7 @@ Each person connects their own Google Calendar and Gmail, and may connect severa
 
 ## What Kept reads
 
-- **Calendar:** events, read-only. It never creates, changes or answers an event, and doesn't read descriptions or attachments.
+- **Calendar:** events, read-only. It never creates, changes or answers an event, and doesn't read descriptions or attachments. An all-day event blocks the day when it is an out-of-office event or its title says the person is away (“OOO”, “Vacation”, “Annual leave”, “חופשה”), marked free or busy. One that names someone else (“Dana OOO”) doesn't, and one that someone else organised does only if it names the person. Other all-day events are notes that don't block. The person can change this for each event on Today. Timed events marked free, working locations and focus time are skipped.
 - **Gmail:** Kept reads with `format=metadata` and only fetches threads from known clients (contacts and company domains in the CRM) and the senders a policy names. It looks at the latest message of a client thread only to check whether it needs a reply, and never stores it. When you open a task that came from a thread, the start of its latest message is shown to you only, and not stored.
 - **Shared inbox:** sender, subject and time of threads, and whether the team replied; assigned to the team by a response policy.
 

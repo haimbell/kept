@@ -20,7 +20,7 @@ public sealed class CalendarEvent : IOrgScoped
     public DateTimeOffset End { get; set; }
     public bool AllDay { get; set; }
 
-    /// <summary>The source calendar marks it out of office. Out of office is leave; other all-day events are notes.</summary>
+    /// <summary>The source calendar marks it out of office, or its title says the person is away (<see cref="TimeOffTitle"/>). Out of office is leave; other all-day events are notes.</summary>
     public bool OutOfOffice { get; set; }
 
     /// <summary>
