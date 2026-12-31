@@ -7,13 +7,14 @@ import { memberApi, type AttentionList } from '../../api/member'
 import type { Attention } from '../../composables/useAttention'
 import { routinesApi } from '../../api/routines'
 import { formatEffort } from '../../lib/effort'
+import DoesntFitCard from './DoesntFitCard.vue'
 import { cadenceLine, dueDate, leadLine } from '../../lib/routines'
 
 /**
  * The Needs attention forms (design: Attention), shown in Today's "need you" drawer: claim or pass on a mission, reply to
  * a task someone gave you (accept it with your estimate at Kept's time, pick a time, or say you can't by then and
  * why: any reply clears it), accept a manager's routine once (or decline it), say what happened to a missed commitment and
- * when instead, and mark a team move seen. With `only` (an item key such as a:task-id) just that item; without it
+ * when instead, choose what happens with work you gave that doesn't fit in time, and mark a team move seen. With `only` (an item key such as a:task-id) just that item; without it
  * everything, plus what was handled today.
  */
 const props = defineProps<{ a: Attention; only?: string | null }>()
@@ -28,6 +29,7 @@ const unassigned = computed(() => (list.value?.unassigned ?? []).filter((u) => k
 const toAccept = computed(() => (list.value?.toAccept ?? []).filter((x) => keep(`a:${x.task.id}`)))
 const routines = computed(() => (list.value?.routines ?? []).filter((r) => keep(`r:${r.id}`)))
 const missedItems = computed(() => (list.value?.missed ?? []).filter((m) => keep(`m:${m.commitmentId}`)))
+const doesntFit = computed(() => (list.value?.doesntFit ?? []).filter((f) => keep(`f:${f.taskId}`)))
 const team = computed(() => (list.value?.team ?? []).filter((e) => keep(`t:${e.planEventId}`)))
 
 /** The time Accept takes: what Kept holds for it in your plan, else where the dry run would put it. */
@@ -172,6 +174,11 @@ watch([toAccept, () => route.query.pick], ([items, pick]) => {
           <div v-if="a.pastWindow(m)" class="s">{{ t('attention.pastWindowNote') }}</div>
           <span v-if="a.messages[`m:${m.commitmentId}`]" class="error s" role="alert">{{ a.messages[`m:${m.commitmentId}`] }}</span>
         </article>
+      </template>
+
+      <template v-if="doesntFit.length">
+        <p class="sec">{{ t('attention.doesntFit.section') }}</p>
+        <article v-for="f in doesntFit" :key="f.taskId" class="card item-card"><DoesntFitCard :item="f" @changed="a.refresh" /></article>
       </template>
 
       <template v-if="team.length">

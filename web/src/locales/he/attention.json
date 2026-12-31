@@ -60,5 +60,23 @@
   "teamCantByThen": "לא מספיק/ה עד אז",
   "startAt": "מתי תעשו את זה",
   "heldFor": "Kept שומר לזה את {when} עד שתענו.",
-  "heldWhen": "ב"
+  "heldWhen": "ב",
+  "doesntFit": {
+    "section": "לא נכנס בזמן",
+    "away": "אין זמינות אצל {name} עד {until}, אז זה לא ייעשה {frame}.",
+    "noRoom": "אין לזה מקום אצל {name} {frame}.",
+    "today": "היום",
+    "thisWeek": "השבוע",
+    "by": "עד {when}",
+    "suggest": "הזמן הראשון שמתאים: {when}.",
+    "noSuggest": "לא נמצא לזה זמן בשבועות הקרובים.",
+    "plan": "לתכנן ל{when}",
+    "pick": "לבחור תאריך אחר",
+    "give": "להעביר למישהו אחר",
+    "date": "תאריך",
+    "planIt": "לתכנן",
+    "person": "למי",
+    "giveIt": "להעביר",
+    "still": "גם זה לא מסתדר."
+  }
 }

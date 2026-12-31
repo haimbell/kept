@@ -76,6 +76,7 @@ function pickAnother(e: AttentionEntry) {
 function what(e: AttentionEntry) {
   if ((e.kind === 'toAccept' || e.kind === 'routine') && e.from) return t('today.needs.fromWho', { title: e.title, name: e.from })
   if (e.kind === 'missed') return t('today.needs.missedWhat', { title: e.title })
+  if (e.kind === 'doesntFit' && e.from) return t('today.needs.doesntFitWhat', { title: e.title, name: e.from })
   if (e.kind === 'team' && e.from) return t('today.needs.teamWhat', { title: shownTitle(e.title, t), name: e.from })
   return e.title
 }

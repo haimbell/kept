@@ -14,6 +14,12 @@ Kept is an MCP server at `https://<your Kept host>/mcp` (Streamable HTTP, statel
 
 `/mcp` accepts only bearer tokens, never the browser cookie. Work from a person's private accounts is left out of what the MCP endpoint returns to anyone else.
 
+## Work that doesn't fit
+
+When a manager adds a task for someone who is off or full for its whole time frame, `add_task` leaves it unplanned, says why ("Dana is off until Monday 4 January") and suggests the first date that works. The chatbot should ask the manager, then answer with `reply_to_task`: `plan_then` (the suggested date), `pick_date` (with `when`) or `give_to` (with `person`). `waiting_for_me` lists the ones still open.
+
+The time frame is the target or the deadline when there is one, otherwise today or the current working week. Asking for `this_week` together with a later deadline means it should be done this week.
+
 ## Undo
 
 When `add_task` or `reschedule` moves other work, the answer offers to put it back. `undo` takes back the person's latest change from the last 24 hours, or the latest one to a named `task`: a task just added is dropped, a moved one goes back, and so does everything it pushed aside. With `what=pushed_work` the task stays where it is now and only the work it pushed goes back.

@@ -57,7 +57,8 @@
       "toAccept": "Accept",
       "routine": "Accept",
       "missed": "Reschedule",
-      "team": "Review"
+      "team": "Review",
+      "doesntFit": "Choose"
     },
     "fromWho": "{title} (from {name})",
     "missedWhat": "Missed: {title}",
@@ -66,6 +67,7 @@
     "confirmAt": "Confirm {when}",
     "pickAnother": "Pick another time",
     "teamWhat": "{name}: {title}",
+    "doesntFitWhat": "{title} ({name} can't in time)",
     "more": "{n} more"
   },
   "morning": {

@@ -1,3 +1,4 @@
+import type { DoesntFit } from './member'
 import { query, request } from './http'
 import type { Source, UndoOffer } from './plan'
 
@@ -36,6 +37,8 @@ export interface Task {
   completedAt: string | null
   /** Only on create, when it was planned at once (planNow or pinAt). */
   undo?: UndoOffer | null
+  /** Given to someone with planNow, and it can't be done in its time frame: the choice is yours. */
+  doesntFit?: DoesntFit | null
 }
 
 export interface TaskFields {

@@ -94,6 +94,7 @@ public sealed class SyncService(
                 if (policyJob)
                 {
                     await sp.GetRequiredService<EscalationService>().TickAsync(ct);
+                    await sp.GetRequiredService<Attention.FrameMissService>().TickAsync(ct);
                 }
                 else if (notifyJob)
                 {

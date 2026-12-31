@@ -9,15 +9,15 @@ import { formatSlot, fromLocalInput } from '../lib/moveSlots'
 import { formatMinutes, formatTime, todayIn } from '../lib/time'
 import { currentUser } from '../session'
 
-/** One thing that needs the person, keyed as the forms and the URL know it: u:task, a:task, r:routine, m:commitment, t:planEvent. */
+/** One thing that needs the person, keyed as the forms and the URL know it: u:task, a:task, r:routine, m:commitment, f:task (given, doesn't fit), t:planEvent. */
 export interface AttentionEntry {
   key: string
-  kind: 'unassigned' | 'toAccept' | 'routine' | 'missed' | 'team'
+  kind: 'unassigned' | 'toAccept' | 'routine' | 'missed' | 'doesntFit' | 'team'
   title: string
   from: string | null
 }
 
-/** Every item in the order the forms show them: missions to claim, tasks and routines to accept, missed commitments, team moves. */
+/** Every item in the order the forms show them: missions to claim, tasks and routines to accept, missed commitments, work you gave that doesn't fit, team moves. */
 export function attentionEntries(list: AttentionList | null): AttentionEntry[] {
   if (!list) return []
   return [
@@ -25,6 +25,7 @@ export function attentionEntries(list: AttentionList | null): AttentionEntry[] {
     ...list.toAccept.map((a) => ({ key: `a:${a.task.id}`, kind: 'toAccept' as const, title: a.task.title, from: a.from ?? a.source ?? null })),
     ...(list.routines ?? []).map((r) => ({ key: `r:${r.id}`, kind: 'routine' as const, title: r.title, from: r.from })),
     ...list.missed.map((m) => ({ key: `m:${m.commitmentId}`, kind: 'missed' as const, title: m.task.title, from: null })),
+    ...(list.doesntFit ?? []).map((f) => ({ key: `f:${f.taskId}`, kind: 'doesntFit' as const, title: f.title, from: f.person })),
     ...list.team.map((e) => ({ key: `t:${e.planEventId}`, kind: 'team' as const, title: e.taskTitle, from: e.person })),
   ]
 }
@@ -101,6 +102,12 @@ export function useAttention() {
     } finally {
       busy.value = null
     }
+  }
+
+  /** After an answer given elsewhere (DoesntFitCard): the list, and the plan around it. */
+  async function refresh() {
+    await load()
+    onChanged?.()
   }
 
   // ---- Unassigned ----
@@ -215,7 +222,7 @@ export function useAttention() {
 
   return {
     list, failed, busy, messages, entries, count, accept, missed, routineAccept,
-    load, set, fmt, time, when, minutesTo, windowPassed, policyLine, fitLine, run, claim, commit, cantByThen, notRelevant, markSeen, acceptRoutine, pastWindow, reschedule,
+    load, refresh, set, fmt, time, when, minutesTo, windowPassed, policyLine, fitLine, run, claim, commit, cantByThen, notRelevant, markSeen, acceptRoutine, pastWindow, reschedule,
     confirmPlaced, pickAnother,
     changed: (fn: () => void) => (onChanged = fn),
   }

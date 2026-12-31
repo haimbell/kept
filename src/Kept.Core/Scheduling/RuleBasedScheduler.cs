@@ -355,7 +355,13 @@ public sealed class RuleBasedScheduler : IScheduler
 
             var unit = UnitOf(task);
             int placed;
-            if (task.IsDeadlineBound)
+            if (task.Within is { } within)
+            {
+                var limit = Min(within, _range.End);
+                var room = task.IsDeadlineBound || FreeMinutes(notBefore, _range.End) - _pendingRecurringMin >= need;
+                placed = room && limit > notBefore ? PlaceUnit(unit, need, notBefore, limit, allowPartial: false, batch: !task.IsDeadlineBound) : 0;
+            }
+            else if (task.IsDeadlineBound)
             {
                 var limits = new List<DateTimeOffset> { (task.TargetAt ?? task.DeadlineAt)!.Value };
                 if (task.DeadlineAt is { } d && d > limits[^1])

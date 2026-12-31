@@ -69,6 +69,11 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
         ["h:thisWeek"] = ("this week", "השבוע"),
         ["h:whenThereIsRoom"] = ("when there's room", "כשיש מקום"),
         ["missed"] = ("Was due {0}: when instead?", "היה אמור להסתיים ב-{0}: מתי במקום?"),
+        ["fit:away"] = ("{0} is off until {1}, so it can't be done {2}", "אין זמינות אצל {0} עד {1}, אז זה לא ייעשה {2}"),
+        ["fit:room"] = ("{0} has no room for it {1}", "אין לזה מקום אצל {0} {1}"),
+        ["fit:by"] = ("by {0}", "עד {0}"),
+        ["fit:plan"] = (". Plan it for {0}?", ". לתכנן ל{0}?"),
+        ["fit:choose"] = (". Pick a date or give it to someone else", ". אפשר לבחור תאריך או להעביר למישהו אחר"),
         ["morning"] = ("Good morning", "בוקר טוב"),
         ["firstBlock"] = ("Good morning — your first block is at {0} ({1}).", "בוקר טוב — הבלוק הראשון שלך ב-{0} ({1})."),
         ["firstBlockPush"] = ("Your first block is at {0} ({1}).", "הבלוק הראשון שלך ב-{0} ({1})."),
@@ -169,6 +174,22 @@ public sealed class NotificationText(string language, TimeZoneInfo zone)
     };
 
     /// <summary>The line under an Act now alert's title.</summary>
+    /// <summary>"Dana is off until Mon 4 Jan, so it can't be done this week. Plan it for Mon 4 Jan 09:00?"</summary>
+    public string DoesntFit(Attention.DoesntFitDto m)
+    {
+        var culture = CultureInfo.GetCultureInfo(He ? "he-IL" : "en-GB");
+        // With its date: the suggestion is often more than a week away.
+        string Dated(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, zone).ToString("ddd d MMM HH:mm", culture);
+        var frame = m.Frame switch
+        {
+            Attention.FrameKind.Today => S("h:today"),
+            Attention.FrameKind.ThisWeek => S("h:thisWeek"),
+            _ => S("fit:by", Dated(m.FrameEnd)),
+        };
+        return (m.AwayUntil is { } back ? S("fit:away", m.Person, back.ToString("ddd d MMM", culture), frame) : S("fit:room", m.Person, frame))
+            + (m.Suggested is { } s ? S("fit:plan", Dated(s.Start)) : S("fit:choose"));
+    }
+
     public string AlertLine(AlertKind kind, DateTimeOffset? due, DateTimeOffset now) => kind switch
     {
         AlertKind.PolicyTask => due is { } d ? S("newTask", When(d, now)) : S("newTaskNoDue"),

@@ -57,7 +57,8 @@
       "toAccept": "לאשר",
       "routine": "לאשר",
       "missed": "לתזמן מחדש",
-      "team": "לעיין"
+      "team": "לעיין",
+      "doesntFit": "לבחור"
     },
     "fromWho": "{title} (מ־{name})",
     "missedWhat": "פוספס: {title}",
@@ -66,6 +67,7 @@
     "confirmAt": "לאשר {when}",
     "pickAnother": "לבחור זמן אחר",
     "teamWhat": "{name}: {title}",
+    "doesntFitWhat": "{title} (לא נכנס בזמן אצל {name})",
     "more": "עוד {n}"
   },
   "morning": {

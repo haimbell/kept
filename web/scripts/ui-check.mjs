@@ -29,6 +29,12 @@ const pages = [
   // Overdue and late chips on the plan; a missed commitment Kept already moved, with Confirm and Pick another time (#184).
   { name: 'today-missed', path: '/today', cookie: 'kept-mock-attention=moved' },
   { name: 'today-missed-form', path: '/today?attention=m:cm-affiliates', only: 'desktop', cookie: 'kept-mock-attention=moved' },
+  // Work given to someone that can't be done in time (#200): the strip, the choice, another date and another person.
+  { name: 'doesnt-fit-strip', path: '/today', only: 'desktop', cookie: 'kept-mock-attention=doesnt-fit' },
+  { name: 'doesnt-fit', path: '/today?attention=f:fit-1', cookie: 'kept-mock-attention=doesnt-fit' },
+  { name: 'doesnt-fit-date', path: '/today?attention=f:fit-1', only: 'desktop', cookie: 'kept-mock-attention=doesnt-fit', act: (p) => p.getByRole('button', { name: 'Pick another date', exact: true }).click() },
+  { name: 'doesnt-fit-person', path: '/today?attention=f:fit-1', only: 'phone', cookie: 'kept-mock-attention=doesnt-fit', act: (p) => p.getByRole('button', { name: 'Give it to someone else' }).click() },
+  { name: 'doesnt-fit-he', path: '/today?attention=f:fit-1', cookie: 'kept-mock-attention=doesnt-fit; kept-mock-language=he' },
   // My agents (#150): the agents lane beside the plan; on a phone, its own calendar a swipe away. A run on a task with no room in the plan opens it.
   { name: 'today-agents', path: '/today', only: 'phone', act: async (p) => { await p.emulateMedia({ reducedMotion: 'reduce' }); await p.locator('.lane-tabs button').nth(1).click() } },
   { name: 'today-agent-unplanned', path: '/today', only: 'desktop', act: (p) => p.locator('.agent-lane .blk', { hasText: 'billing exports' }).click() },
@@ -160,8 +166,7 @@ try {
       page.on('pageerror', (e) => problems.push(`${where}: page error: ${e.message}`))
       page.on('response', (r) => r.headers()['x-kept-mock'] === 'missing' && problems.push(`${where}: no mock for ${r.request().method()} ${new URL(r.url()).pathname}`))
       if (s.cookie) {
-        const [name, value] = s.cookie.split('=')
-        await context.addCookies([{ name, value, url: base }])
+        await context.addCookies(s.cookie.split('; ').map((c) => { const [name, value] = c.split('='); return { name, value, url: base } }))
       }
       await page.goto(base + s.path)
       await settle(page)

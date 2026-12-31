@@ -32,7 +32,7 @@ public static class LiveTopics
             or Constant or WorkingHours or LoadTarget => Plan,
         IncomingSignal or WorkItemSource or SkippedSourceItem or TriggerEvent or TriggerThread => Incoming,
         AgentSession => Agents,
-        Alert or AttentionDismissal or TaskAcceptance or CheckIn or MorningMessage or Notification => Attention,
+        Alert or AttentionDismissal or TaskAcceptance or CheckIn or MorningMessage or Notification or FrameMiss => Attention,
         Team or TeamMember or KeptUser => Team,
         Connection or ExternalItem => Sources,
         _ => null,

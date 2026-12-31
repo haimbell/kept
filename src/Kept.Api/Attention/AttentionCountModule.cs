@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Kept.Api.Attention;
 
 /// <summary>ToAccept counts tasks and routines to accept.</summary>
-public sealed record AttentionCountDto(int Total, int ToAccept, int Unassigned, int Missed, int Team);
+public sealed record AttentionCountDto(int Total, int ToAccept, int Unassigned, int Missed, int Team, int DoesntFit);
 
 /// <summary>GET /api/attention/count: the nav badge, counting what GET /api/attention lists (rules in <see cref="AttentionItems"/>).</summary>
 public sealed class AttentionCountModule : IEndpointModule
@@ -22,6 +22,7 @@ public sealed class AttentionCountModule : IEndpointModule
             var unassigned = await AttentionItems.Unassigned(db, me).CountAsync(ct);
             var missed = await AttentionItems.Missed(db, me, now).CountAsync(ct);
             var team = await AttentionItems.Team(db, me, now).CountAsync(ct);
-            return Results.Ok(new AttentionCountDto(toAccept + unassigned + missed + team, toAccept, unassigned, missed, team));
+            var doesntFit = await AttentionItems.DoesntFit(db, me).CountAsync(ct);
+            return Results.Ok(new AttentionCountDto(toAccept + unassigned + missed + team + doesntFit, toAccept, unassigned, missed, team, doesntFit));
         }).RequireAuthorization();
 }
