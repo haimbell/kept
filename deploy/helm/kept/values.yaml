@@ -1,6 +1,8 @@
 image:
   repository: ghcr.io/haimbell/kept
-  # Defaults to the chart's appVersion.
+  # Defaults to the chart's appVersion, "main", which moves with every merge. In production set a fixed one (a release
+  # such as 1.2.3, or sha-1a2b3c4): with a moving tag a restarted container can pull newer code, and the migrations
+  # only run when a new pod starts.
   tag: ""
   pullPolicy: IfNotPresent
 imagePullSecrets: []

@@ -52,7 +52,7 @@ public sealed class MorningService(KeptDbContext db, PlanningService planning, P
             {
                 await MakeAsync(p.Id, today, now, ct);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 // One person's plan failing must not keep everyone else's morning from going out.
                 log.LogWarning(e, "Morning message for {User} failed", p.Id);

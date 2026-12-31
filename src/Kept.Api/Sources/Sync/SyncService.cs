@@ -113,7 +113,8 @@ public sealed class SyncService(
                     (provider, tasksPoll) = await SyncConnectionAsync(sp, id, options.Value, full, ct);
                 }
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            // An HTTP timeout is a cancellation too. Only Kept stopping may end the runner: anything else fails this job alone.
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 var auth = e is GoogleAuthException or Kept.Core.Intake.ConnectorAuthException;
                 // "reconnect": Google ended the grant (invalid_grant), so only signing in to that account again helps.
@@ -233,7 +234,7 @@ public sealed class SyncService(
         {
             await sp.GetRequiredService<SignalSync>().SyncAsync(connection, sp.GetRequiredService<Twenty.TwentyTasks>(), session, ct);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sp.GetRequiredService<ILogger<SyncService>>().LogWarning(e, "Reading Twenty tasks failed for connection {Connection}", connection.Id);
             session.Cursor = (state with { TasksError = e is HttpRequestException { StatusCode: { } code } ? $"HTTP {(int)code}" : e.GetType().Name }).ToJson();
@@ -279,7 +280,7 @@ public sealed class SyncRunner(SyncService sync, IOptions<SourcesOptions> option
             {
                 await sync.RunDueAsync(stoppingToken);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 log.LogWarning(e, "Sync runner pass failed");
             }

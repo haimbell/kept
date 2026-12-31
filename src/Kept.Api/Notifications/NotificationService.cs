@@ -100,7 +100,7 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
                     var person = await PersonAsync(userId, ct);
                     await reminders.TickAsync(person, await WorkingAsync(person, now, ct), now, ct);
                 }
-                catch (Exception e) when (e is not OperationCanceledException)
+                catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
                     log.LogWarning(e, "Acceptance reminders for {User} failed", userId);
                     db.ChangeTracker.Clear();
@@ -111,7 +111,7 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
             {
                 await checkIns.TickAsync(await PersonAsync(userId, ct), settings.CheckIns, now, ct);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 // One person's check-in failing must not hold up everyone's notifications.
                 log.LogWarning(e, "Check-ins for {User} failed", userId);
