@@ -4,7 +4,7 @@ import { afterLive } from './live'
 import { withTwenty } from './twenty'
 import { firefliesFeed } from './connectionFeed'
 import { cleanup } from './cleanup'
-import { BRENDON, me, MOCK_NOW } from './org'
+import { BEN, me, MOCK_NOW } from './org'
 import { panel } from './panel'
 import { tableFor } from './taskTable'
 import { teamLoad, teamWaiting } from './teamLoad'
@@ -21,7 +21,7 @@ const meetingItem = {
   from: null,
   fit: null,
   held: [{ start: '2026-12-01T13:00:00Z', end: '2026-12-01T13:30:00Z' }],
-  source: 'Fireflies · Routy + Blexr Weekly Catch-up',
+  source: 'Fireflies · Acme + Quillon Weekly Catch-up',
 }
 
 /** Client emails a policy left unassigned, both past their deadline (MOCK_NOW 08:30Z): one Dana has room for from now, one too big for her week. */
@@ -35,7 +35,7 @@ const mission = (id: string, title: string, effort: number, summary: string, url
   fit,
 })
 const missions = [
-  mission('01a22bdf-0000-7000-8000-00000000e1e1', 'Reply to brendon · Gmail', 1200,
+  mission('01a22bdf-0000-7000-8000-00000000e1e1', 'Reply to ben · Gmail', 1200,
     'Re: Q1 rates for the UK casino list — can you confirm the CPA before Friday? We want to lock the deal this week.',
     'https://mail.google.com/mail/u/0/#inbox/18c2f0a1b2c3d4e5',
     { fits: true, placement: [{ start: '2026-12-01T10:30:00Z', end: '2026-12-01T10:50:00Z' }], missingMinutes: 0, risk: null, moves: [] }),
@@ -76,7 +76,7 @@ const notifications = (): NotificationsInfo => ({
   slack: { bot: false, connected: false, interactive: false, publicUrl: null },
   reminders: { key: 'firm', name: null, intervalMinutes: 60, atBlockEnd: true, bySlack: false },
 })
-const P = `/api/people/${BRENDON}`
+const P = `/api/people/${BEN}`
 
 /** Dana's own Today and Week: the same sample week, as her own plan (titles, chips, all of it). */
 const ownWeek = person.personPlan.week
@@ -137,7 +137,7 @@ const routes: Route[] = [
   ['PUT', /^\/api\/tasks\/[^/]+\/notes$/, (_, __, body) => ok(body)],
   ['GET', /^\/api\/incoming$/, () => ok({ items: [person.ticketDone], page: 1, pageSize: 20, hasMore: false })],
   ['POST', /^\/api\/incoming\/[^/]+\/done$/, () => ({ status: 204 })],
-  ['GET', /^\/api\/morning$/, () => ok({ id: 'morning-1', date: '2026-12-01', text: 'Since yesterday: Netrefer catch-up moved to 14:00 · 2 new from Gmail', changed: true, cleanup: cleanup.tasks.length })],
+  ['GET', /^\/api\/morning$/, () => ok({ id: 'morning-1', date: '2026-12-01', text: 'Since yesterday: Fernhill catch-up moved to 14:00 · 2 new from Gmail', changed: true, cleanup: cleanup.tasks.length })],
   ['POST', /^\/api\/morning\/[^/]+\/dismiss$/, () => ({ status: 204 })],
   ['GET', /^\/api\/cleanup$/, () => ok(cleanup)],
   ['POST', /^\/api\/cleanup$/, (_, __, body) => {
@@ -173,16 +173,16 @@ const routes: Route[] = [
     if (!devices.includes(found)) devices.push(found)
     return ok(found)
   }],
-  ['GET', new RegExp(`^${P}/week$`), () => ok(person.brendonWeek)],
+  ['GET', new RegExp(`^${P}/week$`), () => ok(person.benWeek)],
   ['GET', new RegExp(`^${P}/history$`), () => ok(person.history)],
-  ['GET', new RegExp(`^${P}/plan$`), () => ok(person.brendonPlan)],
+  ['GET', new RegExp(`^${P}/plan$`), () => ok(person.benPlan)],
   ['GET', new RegExp(`^${P}/today$`), () => ok(person.today)],
   ['GET', new RegExp(`^${P}/time-off$`), () => ok(person.inMalta(person.timeOff))],
   ['GET', new RegExp(`^${P}/routines$`), () => ok([])],
   ['GET', new RegExp(`^${P}/tasks$`), (_, q) => ok(person.findTasks(q.get('q') ?? ''))],
   ['GET', new RegExp(`^${P}/tasks/([^/]+)/priority$`), (m) => ok({ taskId: m[1], horizon: 'thisWeek', rank: 50 })],
   ['PUT', new RegExp(`^${P}/tasks/([^/]+)/priority$`), (m, _, body) => ok({ taskId: m[1], ...(body as object) })],
-  ['GET', new RegExp(`^${P}/reminder-level$`), () => ok({ userId: BRENDON, levelId: null, effectiveLevelId: 'firm' })],
+  ['GET', new RegExp(`^${P}/reminder-level$`), () => ok({ userId: BEN, levelId: null, effectiveLevelId: 'firm' })],
   // My chatbot: one personal token and Claude signed in. The agent-setup command's code is made up.
   ['GET', /^\/api\/mcp\/info$/, () => ok({ mcpUrl: 'https://kept.halden.example/mcp', scopes: ['plan:read', 'tasks:write', 'manager'], toolCallsLast30Days: 214, responseTokensLast30Days: 180000 })],
   ['GET', /^\/api\/mcp\/tokens$/, () => ok([{ id: 'tok-1', name: 'Cursor', prefix: 'kept_pat_x7Qa', scopes: ['plan:read', 'tasks:write'], createdAt: '2026-11-20T09:00:00Z', expiresAt: '2027-02-18T09:00:00Z', lastUsedAt: '2026-12-01T07:55:00Z' }])],
@@ -195,9 +195,9 @@ const routes: Route[] = [
   ])],
 ]
 
-/** kept-mock-attention=doesnt-fit (ui-check doesnt-fit): work Dana gave Brendon that can't be done this week, because he is off. */
+/** kept-mock-attention=doesnt-fit (ui-check doesnt-fit): work Dana gave Ben that can't be done this week, because he is off. */
 const doesntFit = {
-  id: 'fm-1', taskId: 'fit-1', title: 'Test the signup page on a phone', personId: BRENDON, person: 'Brendon', frame: 'thisWeek', frameEnd: '2026-12-06T22:00:00Z',
+  id: 'fm-1', taskId: 'fit-1', title: 'Test the signup page on a phone', personId: BEN, person: 'Ben', frame: 'thisWeek', frameEnd: '2026-12-06T22:00:00Z',
   reason: 'away', awayUntil: '2026-12-07', suggested: { start: '2026-12-07T07:00:00Z', end: '2026-12-07T07:20:00Z' }, timeZone: 'Asia/Jerusalem', at: MOCK_NOW,
 }
 

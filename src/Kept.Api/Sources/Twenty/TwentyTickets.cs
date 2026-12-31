@@ -72,7 +72,7 @@ public static class TwentyTickets
     }
 
     /// <summary>
-    /// One ticket as a signal: "Reply on #5718 SOS - We made an error with an upload · Vegaskings", or "Follow up on …"
+    /// One ticket as a signal: "Reply on #5718 SOS - We made an error with an upload · Larkspur", or "Follow up on …"
     /// when the owner wrote last. <paramref name="ongoing"/>: the external id of the owner's stretch on this ticket still
     /// running, if any, which their interim reply carries on.
     /// </summary>
@@ -144,7 +144,7 @@ public static class TwentyTickets
     /// <summary>When the ticket started waiting on its first answer: opened in Zendesk, else added to Twenty.</summary>
     public static DateTimeOffset Opened(JsonElement ticket) => Date(ticket, "openedAt") ?? Date(ticket, "createdAt") ?? DateTimeOffset.UnixEpoch;
 
-    /// <summary>An unowned ticket as a task to assign: "Assign #5720 Where are my November numbers? · Vegaskings".</summary>
+    /// <summary>An unowned ticket as a task to assign: "Assign #5720 Where are my November numbers? · Larkspur".</summary>
     public static Signal ToAssignSignal(JsonElement ticket, Guid assignerId, TwentySettings settings, TwentyTasks.Client? client, DateTimeOffset dueAt)
     {
         var id = Str(ticket, "id")!;

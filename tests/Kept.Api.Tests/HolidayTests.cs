@@ -106,22 +106,22 @@ public sealed class HolidayTests(KeptApiFactory factory) : IClassFixture<KeptApi
     {
         Lists();
         var admin = await factory.ManagerAsync();
-        var (abbyClient, abby) = await factory.MemberAsync("abby.holidays@example.com");
+        var (ninaClient, nina) = await factory.MemberAsync("nina.holidays@example.com");
 
         // Invited with the org's zone (Malta); she works from Manila.
-        var set = await admin.PutAsJsonAsync($"/api/people/{abby}/time-zone", new { timeZone = "Asia/Manila" }, Ct);
+        var set = await admin.PutAsJsonAsync($"/api/people/{nina}/time-zone", new { timeZone = "Asia/Manila" }, Ct);
         set.EnsureSuccessStatusCode();
         var row = await set.Content.ReadFromJsonAsync<JsonElement>(Ct);
         Assert.Equal(("Asia/Manila", "PH"), (row.GetProperty("timeZone").GetString(), row.GetProperty("countryInUse").GetString()));
-        Assert.Equal(["Rizal Day"], await HolidaysOf(abby));
+        Assert.Equal(["Rizal Day"], await HolidaysOf(nina));
 
-        var week = await admin.GetFromJsonAsync<JsonElement>($"/api/people/{abby}/week", Ct);
+        var week = await admin.GetFromJsonAsync<JsonElement>($"/api/people/{nina}/week", Ct);
         Assert.Equal("Asia/Manila", week.GetProperty("timeZone").GetString());
         Assert.Equal("PH", week.GetProperty("person").GetProperty("country").GetString());
 
-        var bad = await admin.PutAsJsonAsync($"/api/people/{abby}/time-zone", new { timeZone = "Manila" }, Ct);
+        var bad = await admin.PutAsJsonAsync($"/api/people/{nina}/time-zone", new { timeZone = "Manila" }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
-        var notAdmin = await abbyClient.PutAsJsonAsync($"/api/people/{abby}/time-zone", new { timeZone = "Europe/Malta" }, Ct);
+        var notAdmin = await ninaClient.PutAsJsonAsync($"/api/people/{nina}/time-zone", new { timeZone = "Europe/Malta" }, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, notAdmin.StatusCode);
     }
 

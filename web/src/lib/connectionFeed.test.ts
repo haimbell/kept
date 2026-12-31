@@ -16,7 +16,7 @@ describe('connection feed', () => {
 
   it('groups Fireflies by meeting, newest first, skipped items after the ones that went to someone', () => {
     const groups = groupRows(rows, 'fireflies', 'Asia/Jerusalem')
-    expect(groups.map((g) => g.title)).toEqual(['Routy + Blexr Weekly Catch-up', 'Pricing review: enterprise tier', 'Commercial stand-up'])
+    expect(groups.map((g) => g.title)).toEqual(['Acme + Quillon Weekly Catch-up', 'Pricing review: enterprise tier', 'Commercial stand-up'])
     expect(groups[0]!.rows.map((r) => r.type)).toEqual(['item', 'item', 'item', 'item', 'skipped', 'skipped'])
   })
 

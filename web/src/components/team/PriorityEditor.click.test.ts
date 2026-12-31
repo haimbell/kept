@@ -7,7 +7,7 @@ import PriorityEditor from './PriorityEditor.vue'
 const flush = () => new Promise((r) => setTimeout(r, 0))
 afterEach(() => vi.restoreAllMocks())
 
-const props = { userId: 'brendon', taskId: 'q1', title: 'Q1 forecast', personName: 'Brendon' }
+const props = { userId: 'ben', taskId: 'q1', title: 'Q1 forecast', personName: 'Ben' }
 
 describe('PriorityEditor (clicks)', () => {
   it('loads the priority of work you gave, saves it and says they will be told', async () => {
@@ -19,8 +19,8 @@ describe('PriorityEditor (clicks)', () => {
     expect(m.find('button').some((b) => textOf(b) === 'Save')).toBe(true)
     m.find('form')[0]!.on.submit!({ preventDefault() {} })
     await flush()
-    expect(save).toHaveBeenCalledWith('brendon', 'q1', { horizon: 'today', rank: 80 })
-    expect(textOf(m.root)).toContain("Saved. Brendon's week is replanned and they'll be told.")
+    expect(save).toHaveBeenCalledWith('ben', 'q1', { horizon: 'today', rank: 80 })
+    expect(textOf(m.root)).toContain("Saved. Ben's week is replanned and they'll be told.")
   })
 
   it('says so when the task is no longer yours to change', async () => {

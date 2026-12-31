@@ -80,14 +80,14 @@ function cleanupPanel(id: string): TaskPanel | null {
     ({ kind, at: when, actor: null, byMe: false, changed: [], reasonCode: null, reason: null, causeTitle: null, after: [], ...extra })
   return {
     id, title: t.title, status: 'open', timeClass: 'deadlineBound', horizon: 'thisWeek', rank: 50, tags: [],
-    notes: t.title.startsWith('Send the Q4') ? 'Netrefer asked for the Q4 sheet with the new CPA tiers before their board meeting. Check the tiers with Oren first.' : null,
+    notes: t.title.startsWith('Send the Q4') ? 'Fernhill asked for the Q4 sheet with the new CPA tiers before their board meeting. Check the tiers with Oren first.' : null,
     sources: t.source ? [{ kind: t.source.provider, label: t.source.title ?? '', url: t.source.url }] : [],
     trigger: null, policy: null, targetAt: null, deadlineAt: t.deadlineAt, windowEnd: t.deadlineAt, commitment: null,
     effortSeconds: 1800, managerEffortSeconds: null, hintEffortSeconds: null, effectiveEffortSeconds: 1800, remainingMinutes: 30, minBlockMinutes: 15, splittable: false,
     context: null, planned: [], why: null,
     history: [
       entry('created', created, { actor: 'Dana Levi', byMe: true }),
-      entry('moved', at(t.deadlineAt, -24 * 60), { causeTitle: 'Netrefer catch-up' }),
+      entry('moved', at(t.deadlineAt, -24 * 60), { causeTitle: 'Fernhill catch-up' }),
       entry('moved', at(t.deadlineAt, 60), { reasonCode: 'other', reason: 'Support queue took the afternoon' }),
     ],
     startedAt: null, mine: true, canEdit: true, recapAvailable: false, client: null,

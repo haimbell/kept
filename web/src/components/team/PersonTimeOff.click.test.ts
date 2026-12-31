@@ -25,7 +25,7 @@ describe('PersonTimeOff (clicks)', () => {
         { from: '2027-01-06', to: '2027-01-06', start: '2027-01-06T10:00:00Z', end: '2027-01-06T12:00:00Z', wholeDays: false },
       ],
     })
-    const m = await mount(PersonTimeOff, { userId: 'brendon', personName: 'Brendon' })
+    const m = await mount(PersonTimeOff, { userId: 'ben', personName: 'Ben' })
     await flush()
 
     const text = textOf(m.root)
@@ -39,8 +39,8 @@ describe('PersonTimeOff (clicks)', () => {
 
   it('says when there is none in the window', async () => {
     vi.spyOn(teamApi, 'timeOff').mockResolvedValue({ from: '2026-09-03', to: '2027-06-03', timeZone: 'UTC', periods: [] })
-    const m = await mount(PersonTimeOff, { userId: 'brendon', personName: 'Brendon' })
+    const m = await mount(PersonTimeOff, { userId: 'ben', personName: 'Ben' })
     await flush()
-    expect(textOf(m.root)).toContain('Brendon has no leave or holidays from Thu, Sep 3 to Thu, Jun 3.')
+    expect(textOf(m.root)).toContain('Ben has no leave or holidays from Thu, Sep 3 to Thu, Jun 3.')
   })
 })

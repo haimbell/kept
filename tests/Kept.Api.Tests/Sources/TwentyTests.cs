@@ -115,7 +115,7 @@ public sealed class TwentyTests(KeptApiFactory factory) : IClassFixture<KeptApiF
             return Task.CompletedTask;
         });
 
-        const string email = "\"createdBy\":{\"source\":\"EMAIL\",\"name\":\"Brendon\"}";
+        const string email = "\"createdBy\":{\"source\":\"EMAIL\",\"name\":\"Ben\"}";
         const string calendar = "\"createdBy\":{\"source\":\"CALENDAR\"}";
         _host.Twenty.Records["companies"] =
         [

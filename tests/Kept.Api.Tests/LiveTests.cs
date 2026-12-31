@@ -23,8 +23,8 @@ public sealed class LiveTests(KeptApiFactory factory) : IClassFixture<KeptApiFac
     public async Task A_task_added_by_one_person_reaches_a_teammates_open_page()
     {
         var (dana, danaId) = await factory.MemberAsync("live.dana@example.com");
-        var (brendon, _) = await factory.MemberAsync("live.brendon@example.com");
-        await using var page = await LiveStream.OpenAsync(brendon);
+        var (ben, _) = await factory.MemberAsync("live.ben@example.com");
+        await using var page = await LiveStream.OpenAsync(ben);
 
         await dana.CreateTaskAsync(new { title = "Send the Q4 deal sheet", effortSeconds = 1800 });
 

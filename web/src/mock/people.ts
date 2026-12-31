@@ -1,6 +1,6 @@
 import type { InviteInfo } from '../api/auth'
 import type { Invite, Person, Team } from '../api/team'
-import { BRENDON, DANA, MOCK_NOW } from './org'
+import { BEN, DANA, MOCK_NOW } from './org'
 
 /**
  * Halden Group's people and teams for People and teams (Settings → Admin): most signed in, a few still invited.
@@ -19,7 +19,7 @@ const person = (id: string, name: string, jobRole: string | null, access: Person
 
 export const people: Person[] = [
   person(DANA, 'Dana Levi', 'Sales manager', 'admin', [COMMERCIAL], ago(2), null, 'IL'),
-  person(BRENDON, 'Brendon Shaw', 'Account owner', 'member', [COMMERCIAL], ago(14)),
+  person(BEN, 'Ben Sutton', 'Account owner', 'member', [COMMERCIAL], ago(14)),
   person('p-maya', 'Maya Cohen', 'Account owner', 'member', [COMMERCIAL], ago(60 * 3)),
   person('p-tom', 'Tom Bar', 'Account owner', 'member', [COMMERCIAL, SUPPORT], ago(60 * 26)),
   person('p-noa', 'Noa Peretz', 'Support lead', 'manager', [SUPPORT], ago(45), null, 'PH'),
@@ -34,7 +34,7 @@ const ref = (id: string) => {
   return { id: p.id, name: p.name, jobRole: p.jobRole }
 }
 export const teams: Team[] = [
-  { id: COMMERCIAL, name: 'Commercial', managerId: DANA, managerName: 'Dana Levi', members: [DANA, BRENDON, 'p-maya', 'p-tom'].map(ref) },
+  { id: COMMERCIAL, name: 'Commercial', managerId: DANA, managerName: 'Dana Levi', members: [DANA, BEN, 'p-maya', 'p-tom'].map(ref) },
   { id: SUPPORT, name: 'Support', managerId: 'p-noa', managerName: 'Noa Peretz', members: ['p-noa', 'p-sam', 'p-lior', 'p-tom'].map(ref) },
   { id: FINANCE, name: 'Finance', managerId: 'p-eli', managerName: 'Eli Friedman', members: ['p-eli'].map(ref) },
 ]

@@ -23,12 +23,12 @@ describe('PersonSearch (clicks)', () => {
       task({ taskId: 'old', title: 'Renewal notes', status: 'done', completedAt: '2026-11-02T12:00:00Z' }),
     ])
     const pick = vi.fn()
-    const m = await mount(PersonSearch, { userId: 'brendon', personName: 'Brendon', timeZone: 'UTC', onPick: pick })
+    const m = await mount(PersonSearch, { userId: 'ben', personName: 'Ben', timeZone: 'UTC', onPick: pick })
 
     type(m.find('input')[0]!, '  renewal ')
     m.find('form')[0]!.on.submit!({ preventDefault() {} })
     await flush()
-    expect(find).toHaveBeenCalledWith('brendon', 'renewal')
+    expect(find).toHaveBeenCalledWith('ben', 'renewal')
 
     const text = textOf(m.root)
     expect(text).toContain('You gave it')
@@ -46,7 +46,7 @@ describe('PersonSearch (clicks)', () => {
 
   it('says so when nothing of theirs matches, and never searches an empty box', async () => {
     const find = vi.spyOn(teamApi, 'findTasks').mockResolvedValue([])
-    const m = await mount(PersonSearch, { userId: 'brendon', personName: 'Brendon', timeZone: 'UTC' })
+    const m = await mount(PersonSearch, { userId: 'ben', personName: 'Ben', timeZone: 'UTC' })
     m.find('form')[0]!.on.submit!({ preventDefault() {} })
     await flush()
     expect(find).not.toHaveBeenCalled()

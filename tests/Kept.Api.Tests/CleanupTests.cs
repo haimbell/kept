@@ -126,21 +126,21 @@ public sealed class CleanupTests(KeptApiFactory factory) : IClassFixture<KeptApi
     {
         factory.Clock.Set(Now);
         var admin = await _host.AdminAsync();
-        var (abby, abbyId) = await _host.MemberAsync("abby.cleanup@example.com");
-        _host.Twenty.Records["companies"] = ["""{"id":"c1","name":"Vegaskings","domainName":{"primaryLinkUrl":"vegaskings.example"},"accountOwnerId":null}"""];
-        _host.Twenty.Records["workspaceMembers"] = ["""{"id":"m-abby","name":{"firstName":"Abby","lastName":"E"},"userEmail":"abby.cleanup@example.com"}"""];
+        var (nina, ninaId) = await _host.MemberAsync("nina.cleanup@example.com");
+        _host.Twenty.Records["companies"] = ["""{"id":"c1","name":"Larkspur","domainName":{"primaryLinkUrl":"larkspur.example"},"accountOwnerId":null}"""];
+        _host.Twenty.Records["workspaceMembers"] = ["""{"id":"m-nina","name":{"firstName":"Nina","lastName":"E"},"userEmail":"nina.cleanup@example.com"}"""];
         _host.Twenty.Records["zendeskTickets"] =
         [
-            TwentyTicketsTests.Ticket("k1", 6001, "m-abby", "Login loop on the portal"),
-            TwentyTicketsTests.Ticket("k2", 6002, "m-abby", "Postback not firing"),
-            TwentyTicketsTests.Ticket("k3", 6003, "m-abby", "Wrong currency on the report"),
+            TwentyTicketsTests.Ticket("k1", 6001, "m-nina", "Login loop on the portal"),
+            TwentyTicketsTests.Ticket("k2", 6002, "m-nina", "Postback not firing"),
+            TwentyTicketsTests.Ticket("k3", 6003, "m-nina", "Wrong currency on the report"),
         ];
         Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/connections/twenty", new { baseUrl = "https://crm.example/", apiKey = "k" }, Ct)).StatusCode);
         var sync = _host.App.Services.GetRequiredService<SyncService>();
         await sync.RunDueAsync(Ct);
 
         var tasks = await _host.AsOrgAsync(async (_, db) => await db.IncomingSignals.AsNoTracking()
-            .Where(s => s.UserId == abbyId && s.Provider == "twenty" && s.WorkItemId != null)
+            .Where(s => s.UserId == ninaId && s.Provider == "twenty" && s.WorkItemId != null)
             .ToDictionaryAsync(s => TwentyTickets(s.ExternalId), s => s.WorkItemId!.Value, Ct));
         Assert.Equal(3, tasks.Count);
         foreach (var id in tasks.Values)
@@ -151,12 +151,12 @@ public sealed class CleanupTests(KeptApiFactory factory) : IClassFixture<KeptApi
         // Since then: k1 was solved, k2 is the customer's move; k3 is still on us.
         _host.Twenty.Records["zendeskTickets"] =
         [
-            TwentyTicketsTests.Ticket("k1", 6001, "m-abby", "Login loop on the portal", status: "SOLVED"),
-            TwentyTicketsTests.Ticket("k2", 6002, "m-abby", "Postback not firing", waitingOn: "CUSTOMER", status: "PENDING"),
-            TwentyTicketsTests.Ticket("k3", 6003, "m-abby", "Wrong currency on the report"),
+            TwentyTicketsTests.Ticket("k1", 6001, "m-nina", "Login loop on the portal", status: "SOLVED"),
+            TwentyTicketsTests.Ticket("k2", 6002, "m-nina", "Postback not firing", waitingOn: "CUSTOMER", status: "PENDING"),
+            TwentyTicketsTests.Ticket("k3", 6003, "m-nina", "Wrong currency on the report"),
         ];
 
-        var cleanup = await CleanupAsync(abby);
+        var cleanup = await CleanupAsync(nina);
         Assert.Equal([tasks["k3"]], Ids(cleanup.GetProperty("tasks")));
         Assert.Equal([tasks["k1"]], Ids(cleanup.GetProperty("closed")));
         Assert.Equal("twenty", cleanup.GetProperty("tasks")[0].GetProperty("source").GetProperty("provider").GetString());
@@ -167,8 +167,8 @@ public sealed class CleanupTests(KeptApiFactory factory) : IClassFixture<KeptApi
         // The customer wrote back: on us again, so the task waiting on it is open again.
         _host.Twenty.Records["zendeskTickets"] =
         [
-            TwentyTicketsTests.Ticket("k2", 6002, "m-abby", "Postback not firing", waitingSince: "2026-12-08T10:20:00.000Z"),
-            TwentyTicketsTests.Ticket("k3", 6003, "m-abby", "Wrong currency on the report"),
+            TwentyTicketsTests.Ticket("k2", 6002, "m-nina", "Postback not firing", waitingSince: "2026-12-08T10:20:00.000Z"),
+            TwentyTicketsTests.Ticket("k3", 6003, "m-nina", "Wrong currency on the report"),
         ];
         factory.Clock.Set(Now.AddMinutes(30));
         await sync.RunDueAsync(Ct);
