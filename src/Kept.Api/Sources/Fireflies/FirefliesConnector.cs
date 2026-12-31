@@ -63,7 +63,7 @@ public sealed class FirefliesConnector(IFirefliesClient fireflies, KeptDbContext
                 itemCount++;
                 if (team.Match(item.Owner, inMeeting) is not { } userId)
                 {
-                    // A client, a group ("Blexr Team"), or someone Kept doesn't know: listed only in the connection's feed.
+                    // A client, a group ("Quillon Team"), or someone Kept doesn't know: listed only in the connection's feed.
                     skipped.Add(Skipped(meeting, item, pull));
                     continue;
                 }

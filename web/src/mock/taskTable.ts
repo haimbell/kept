@@ -1,7 +1,7 @@
 import type { TaskRow, TaskRowActivity } from '../api/tasks'
 import { agentRuns } from './agents'
 import { cleanup } from './cleanup'
-import { BRENDON as BRENDON_ID, DANA, MOCK_NOW } from './org'
+import { BEN as BEN_ID, DANA, MOCK_NOW } from './org'
 import { people, teams } from './people'
 import { personPlan } from './person'
 
@@ -57,18 +57,18 @@ const overdue: TaskRow[] = cleanup.tasks.filter((t) => t.deadlineAt).map((t) => 
 
 const others: TaskRow[] = [
   { ...base, id: '01a22bdf-0000-7000-8000-00000000f1f1', title: 'Check SSO pricing', status: 'open', deadlineAt: null, plannedAt: '2026-12-01T13:00:00Z', awaitingReply: true,
-    sources: [{ kind: 'fireflies', label: 'Routy + Blexr Weekly Catch-up', url: null }], activity: act(minutes(-95), 'created', 'person', 'Fireflies'), createdAt: minutes(-95) },
-  { ...base, id: 'tt-s1', title: 'Reply to Abby on R2D Partners deal terms for 96 Leads', status: 'open', deadlineAt: '2026-12-06T15:00:00Z', plannedAt: '2026-12-01T13:40:00Z',
-    sources: [{ kind: 'slack', label: 'Hey @Dana @Brendon quick question regarding R2D Partners (Quints) for 96 Leads. Their upstream deal is $240 CPA with a 30-day window, can we match it?', url: 'https://slack.com/archives/3' }],
-    activity: act(minutes(-3 * 60), 'created', 'person', 'Abby'), createdAt: minutes(-3 * 60) },
+    sources: [{ kind: 'fireflies', label: 'Acme + Quillon Weekly Catch-up', url: null }], activity: act(minutes(-95), 'created', 'person', 'Fireflies'), createdAt: minutes(-95) },
+  { ...base, id: 'tt-s1', title: 'Reply to Nina on R2D Partners deal terms for 96 Leads', status: 'open', deadlineAt: '2026-12-06T15:00:00Z', plannedAt: '2026-12-01T13:40:00Z',
+    sources: [{ kind: 'slack', label: 'Hey @Dana @Ben quick question regarding R2D Partners (Quints) for 96 Leads. Their upstream deal is $240 CPA with a 30-day window, can we match it?', url: 'https://slack.com/archives/3' }],
+    activity: act(minutes(-3 * 60), 'created', 'person', 'Nina'), createdAt: minutes(-3 * 60) },
   { ...base, id: 'tt-w1', title: 'Ostra: new postback URL for the January campaign', status: 'waiting', deadlineAt: '2026-12-04T15:00:00Z', plannedAt: null,
     waitingUntil: '2026-12-03T07:00:00Z', sources: [{ kind: 'gmail', label: null, url: 'https://mail.google.com/mail/u/0/#inbox/7' }],
     activity: act(minutes(-20 * 60), 'waiting'), createdAt: minutes(-4 * 24 * 60) },
-  { ...base, id: 'tt-w2', title: 'Ticket #5755 · Netrefer asks for a CPA breakdown', status: 'waiting', deadlineAt: null, plannedAt: null,
+  { ...base, id: 'tt-w2', title: 'Ticket #5755 · Fernhill asks for a CPA breakdown', status: 'waiting', deadlineAt: null, plannedAt: null,
     sources: [{ kind: 'twenty', label: '#5755', url: 'https://crm.example/tickets/5755' }], activity: act(minutes(-2 * 24 * 60), 'waiting'), createdAt: minutes(-6 * 24 * 60) },
   { ...base, id: 'tt-d1', title: 'Reply to Lior about the UK SMS rates', status: 'done', deadlineAt: '2026-12-01T10:00:00Z', plannedAt: null, completedAt: minutes(-40),
     sources: [{ kind: 'slack', label: null, url: 'https://slack.com/archives/2' }], activity: act(minutes(-40), 'completed'), createdAt: minutes(-28 * 60) },
-  { ...base, id: 'tt-d2', title: 'Ticket #5702 · Blexr report missing November', status: 'done', deadlineAt: '2026-11-30T15:00:00Z', plannedAt: null, completedAt: minutes(-21 * 60),
+  { ...base, id: 'tt-d2', title: 'Ticket #5702 · Quillon report missing November', status: 'done', deadlineAt: '2026-11-30T15:00:00Z', plannedAt: null, completedAt: minutes(-21 * 60),
     sources: [{ kind: 'twenty', label: '#5702', url: 'https://crm.example/tickets/5702' }], activity: act(minutes(-21 * 60), 'completed'), createdAt: minutes(-3 * 24 * 60) },
   { ...base, id: 'tt-d3', title: 'Call Cipher Ads to set a meeting about Q1', status: 'done', deadlineAt: null, plannedAt: null, completedAt: minutes(-2 * 24 * 60),
     sources: [], activity: act(minutes(-2 * 24 * 60), 'completed'), createdAt: minutes(-5 * 24 * 60) },
@@ -85,14 +85,14 @@ const team = (o: string, id: string, title: string, over: Partial<TaskRow>): Tas
   activity: act(minutes(-5 * 60), 'updated', 'person', of(o).name), createdAt: minutes(-3 * 24 * 60), ...over,
 })
 export const teamRows: TaskRow[] = [
-  team('p-maya', 'tm-1', 'Ticket #5755 · Netrefer asks for a CPA breakdown', { deadlineAt: minutes(-22 * 60),
+  team('p-maya', 'tm-1', 'Ticket #5755 · Fernhill asks for a CPA breakdown', { deadlineAt: minutes(-22 * 60),
     sources: [{ kind: 'twenty', label: '#5755', url: 'https://crm.example/tickets/5755' }] }),
-  team('p-maya', 'tm-2', 'Blexr report missing November', { status: 'waiting', deadlineAt: minutes(-30), waitingUntil: minutes(2 * 24 * 60),
+  team('p-maya', 'tm-2', 'Quillon report missing November', { status: 'waiting', deadlineAt: minutes(-30), waitingUntil: minutes(2 * 24 * 60),
     sources: [{ kind: 'twenty', label: '#5702', url: 'https://crm.example/tickets/5702' }] }),
-  team(BRENDON_ID, 'tm-3', 'Send the Q4 deal sheet to Netrefer', { deadlineAt: minutes(-25 * 60),
+  team(BEN_ID, 'tm-3', 'Send the Q4 deal sheet to Fernhill', { deadlineAt: minutes(-25 * 60),
     sources: [{ kind: 'gmail', label: 'Re: Q4 deal sheet', url: 'https://mail.google.com/mail/u/0/#inbox/9' }] }),
-  team(BRENDON_ID, 'tm-4', 'Follow up on new lead · Lumen Labs', { plannedAt: minutes(26 * 60), sources: [{ kind: 'twenty', label: null, url: null }] }),
-  team('p-tom', 'tm-5', 'Fix SSO redirect for Blexr', { deadlineAt: minutes(-17 * 60),
+  team(BEN_ID, 'tm-4', 'Follow up on new lead · Lumen Labs', { plannedAt: minutes(26 * 60), sources: [{ kind: 'twenty', label: null, url: null }] }),
+  team('p-tom', 'tm-5', 'Fix SSO redirect for Quillon', { deadlineAt: minutes(-17 * 60),
     agent: { state: 'finished', client: 'Claude Code', repo: 'halden/platform-web', lastSeenAt: minutes(-50), finishedAt: minutes(-50), pullRequestUrl: 'https://github.com/halden/platform-web/pull/91' },
     sources: [{ kind: 'github', label: 'platform-web#84', url: 'https://github.com/halden/platform-web/issues/84' }],
     activity: act(minutes(-50), 'agent', 'agent', 'Claude Code') }),
@@ -102,7 +102,7 @@ export const teamRows: TaskRow[] = [
     agent: { state: 'working', client: 'Claude Code', repo: 'halden/platform-api', lastSeenAt: minutes(-3), finishedAt: null, pullRequestUrl: null },
     sources: [{ kind: 'github', label: 'platform-api#219', url: 'https://github.com/halden/platform-api/issues/219' }],
     activity: act(minutes(-3), 'agent', 'agent', 'Claude Code') }),
-  team('p-sam', 'tm-8', 'Ticket #5741 · Wrong currency on the Blexr report', { deadlineAt: minutes(-2 * 24 * 60),
+  team('p-sam', 'tm-8', 'Ticket #5741 · Wrong currency on the Quillon report', { deadlineAt: minutes(-2 * 24 * 60),
     sources: [{ kind: 'twenty', label: '#5741', url: 'https://crm.example/tickets/5741' }] }),
   team('p-sam', 'tm-9', 'Ostra: new postback URL for January', { status: 'waiting', deadlineAt: minutes(3 * 24 * 60), waitingUntil: minutes(2 * 24 * 60),
     sources: [{ kind: 'slack', label: '#support', url: 'https://slack.com/archives/5' }] }),

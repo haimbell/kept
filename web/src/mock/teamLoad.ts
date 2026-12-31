@@ -1,6 +1,6 @@
 import type { DayLoad, MemberLoad, TeamLoad } from '../api/team'
 import type { TeamWaiting } from '../api/reminders'
-import { BRENDON, DANA } from './org'
+import { BEN, DANA } from './org'
 import { people, teams } from './people'
 
 /**
@@ -10,7 +10,7 @@ import { people, teams } from './people'
 const WEEK = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04']
 const loadOf: Record<string, number[]> = {
   [DANA]: [70, 85, 60, 40, 30],
-  [BRENDON]: [95, 110, 80, 0, 60],
+  [BEN]: [95, 110, 80, 0, 60],
   'p-maya': [60, 70, 75, 55, 40],
   'p-tom': [40, 50, 30, 60, 20],
   'p-noa': [80, 90, 85, 70, 50],
@@ -29,7 +29,7 @@ function member(id: string, everyone: boolean): MemberLoad {
   return {
     userId: p.id, name: p.name, jobRole: p.jobRole, partTime: false,
     load: { percent, workMinutes: percent * 24, availableMinutes: 2400, constantMinutes: 120, range: { minPercent: 40, maxPercent: 85, from: 'organisation', fromLabel: 'Halden Group', until: null }, status, weeks: 1, flagged: false },
-    days, pastWindow: id === BRENDON ? 1 : 0, silentSlips: 0, connected: { mailbox: p.lastActiveAt !== null, calendar: p.lastActiveAt !== null },
+    days, pastWindow: id === BEN ? 1 : 0, silentSlips: 0, connected: { mailbox: p.lastActiveAt !== null, calendar: p.lastActiveAt !== null },
     push: p.lastActiveAt ? 'reachable' : 'noDevice',
     teams: everyone ? teams.filter((t) => t.members.some((m) => m.id === id)).map((t) => t.name).sort() : null,
   }

@@ -24,7 +24,7 @@ describe('managerEntries', () => {
   })
 
   it('groups two when one is a sliver, but not two readable half hours or a gap', () => {
-    expect(managerEntries(day([task('10:00', '10:10', 'Reach out to Cipher'), task('10:10', '10:40', 'Netrefer catch-up')])).has(`group:${at('10:00')}`)).toBe(true)
+    expect(managerEntries(day([task('10:00', '10:10', 'Reach out to Cipher'), task('10:10', '10:40', 'Fernhill catch-up')])).has(`group:${at('10:00')}`)).toBe(true)
     expect(managerEntries(day([task('10:00', '10:30', 'A'), task('10:30', '11:00', 'B')])).size).toBe(2)
     expect(managerEntries(day([task('09:00', '09:15', 'A'), task('09:30', '09:45', 'B'), task('10:00', '10:15', 'C')])).size).toBe(3)
   })

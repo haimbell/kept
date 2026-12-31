@@ -88,14 +88,14 @@ public static partial class FirefliesActionItems
 }
 
 /// <summary>
-/// Who in Kept an action item's owner is. Fireflies names owners as it heard them ("Brendon Spiteri", "Dave", "Blexr
+/// Who in Kept an action item's owner is. Fireflies names owners as it heard them ("Ben Sutton", "Dave", "Quillon
 /// Team"), and attendees often join from another address, so emails can't decide it:
 /// <list type="number">
 /// <item>the owner's full name is someone's name in Kept;</item>
 /// <item>else their first name is one person's first name (or the start of their email), and nothing says otherwise:
 /// a last name that differs, or for a first name alone, that person not being in the meeting.</item>
 /// </list>
-/// Anyone else (a client, "Blexr Team") is nobody in Kept: their items are skipped. Each match still waits for Accept.
+/// Anyone else (a client, "Quillon Team") is nobody in Kept: their items are skipped. Each match still waits for Accept.
 /// </summary>
 public sealed class TeamNames
 {
@@ -144,7 +144,7 @@ public sealed class TeamNames
 
         public string? Last => Name.Contains(' ', StringComparison.Ordinal) ? Name.Split(' ')[^1] : null;
 
-        /// <summary>"brendon" from brendon@… or brendon.spiteri@…</summary>
+        /// <summary>"ben" from ben@… or ben.sutton@…</summary>
         public string? EmailFirst => Email is { } e && e.IndexOf('@') is > 0 and var at ? FirefliesActionItems.Normalise(e[..at]).Split(' ')[0] : null;
     }
 }

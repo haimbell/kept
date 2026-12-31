@@ -17,7 +17,7 @@ const run = (r: Partial<AgentDayRun>): AgentDayRun => ({
 async function fold() {
   const { lines, fold } = agentDay([
     run({ id: 'a', taskId: 'ta', taskTitle: 'CSV export for affiliate payouts', doneInSource: 'merged', doneSignalId: 'sig-1' }),
-    run({ id: 'b', taskId: 'tb', taskTitle: 'Fix SSO redirect for Blexr' }),
+    run({ id: 'b', taskId: 'tb', taskTitle: 'Fix SSO redirect for Quillon' }),
   ], '2026-11-30T22:00:00Z', '2026-12-01T22:00:00Z', '2026-12-01T08:30:00Z')
   const changed = vi.fn()
   const open = vi.fn()

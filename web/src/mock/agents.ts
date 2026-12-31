@@ -27,7 +27,7 @@ export const agentRuns: Run[] = [
     heard: { '2026-11-30': ['2026-11-30T12:20:00Z', '2026-11-30T16:05:00Z'], '2026-12-01': ['2026-12-01T06:05:00Z', '2026-12-01T08:26:00Z'] } }),
   run({ id: 'ag4', taskId: 'task-postback-limit', taskTitle: 'Rate-limit the affiliate postback endpoint', repo: 'acme/platform-api', thread: 'acme/platform-api#219',
     state: 'idle', startedAt: '2026-11-30T07:10:00Z', lastSeenAt: '2026-11-30T09:45:00Z', heard: { '2026-11-30': ['2026-11-30T07:10:00Z', '2026-11-30T09:45:00Z'] } }),
-  run({ id: 'ag5', taskId: 'task-sso-redirect', taskTitle: 'Fix SSO redirect for Blexr', repo: 'acme/platform-web', thread: 'acme/platform-web#84', taskPlanned: false,
+  run({ id: 'ag5', taskId: 'task-sso-redirect', taskTitle: 'Fix SSO redirect for Quillon', repo: 'acme/platform-web', thread: 'acme/platform-web#84', taskPlanned: false,
     state: 'finished', startedAt: '2026-11-30T10:30:00Z', lastSeenAt: '2026-11-30T12:40:00Z', finishedAt: '2026-11-30T12:40:00Z', heard: { '2026-11-30': ['2026-11-30T10:30:00Z', '2026-11-30T12:40:00Z'] },
     summary: 'Redirect keeps the tenant on SSO login.', pullRequestUrl: 'https://github.com/acme/platform-web/pull/86' }),
   run({ id: 'ag6', taskId: 'task-payout-csv', taskTitle: 'CSV export for affiliate payouts', repo: 'acme/platform-api', thread: 'acme/platform-api#205',

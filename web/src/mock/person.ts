@@ -2,10 +2,10 @@ import type { IncomingItem } from '../api/incoming'
 import type { Block, CalendarEventView, DayView } from '../api/plan'
 import type { ManagerDay, ManagerItem, PersonHistory, PersonPlan, PersonTask, PersonTimeOff, PersonToday, PersonWeek, Weekday } from '../api/team'
 import { PRIVATE_TITLE } from '../lib/privateTitle'
-import { MOCK_NOW, ZONE, OFFSET, BRENDON } from './org'
+import { MOCK_NOW, ZONE, OFFSET, BEN } from './org'
 
 /**
- * Brendon Spiteri's week as Dana (admin and his manager) sees it, shaped like the real beta data that showed the bugs:
+ * Ben Sutton's week as Dana (admin and his manager) sees it, shaped like the real beta data that showed the bugs:
  * a Monday packed with 15-minute "Follow up on new lead" tasks, a few long ones, a meeting, half a day off on Thursday.
  */
 
@@ -18,7 +18,7 @@ const addDays = (date: string, n: number) => {
 }
 
 type Planned = { kind: 'task' | 'busy' | 'off'; from: string; to: string; title?: string; fromYou?: boolean }
-const leads = ['Lumen Labs', 'Ostra Foods', 'Vela Studio', 'Cipher Ads', 'Netrefer', 'Blexr', 'Halden & Co', 'Brightpath', 'TrafficKnights', 'Northwind', 'Acme', 'Globex']
+const leads = ['Lumen Labs', 'Ostra Foods', 'Vela Studio', 'Cipher Ads', 'Fernhill', 'Quillon', 'Halden & Co', 'Brightpath', 'TrafficKnights', 'Northwind', 'Acme', 'Globex']
 const followUps = (date: string, from: string, n: number): Planned[] =>
   Array.from({ length: n }, (_, i) => {
     const start = new Date(at(date, from)).getTime() + i * 15 * 60_000
@@ -27,19 +27,19 @@ const followUps = (date: string, from: string, n: number): Planned[] =>
     return { kind: 'task', from: local(start), to: local(start + 15 * 60_000), title: `Follow up on new lead · ${leads[i % leads.length]}` }
   })
 
-// Local times (UTC+2). Work Brendon took on himself or got from the CRM/email; fromYou marks what Dana gave.
+// Local times (UTC+2). Work Ben took on himself or got from the CRM/email; fromYou marks what Dana gave.
 const plan: Record<string, Planned[]> = {
   '2026-11-30': [
     { kind: 'busy', from: '09:00', to: '10:00' },
     ...followUps('2026-11-30', '10:00', 14),
     { kind: 'task', from: '13:30', to: '15:00', title: 'Find more SMS deals in the UK', fromYou: true },
     { kind: 'task', from: '15:00', to: '16:00', title: 'Resume promoting previously created content' },
-    { kind: 'task', from: '16:00', to: '17:00', title: 'Catch-up call with Blexr' },
+    { kind: 'task', from: '16:00', to: '17:00', title: 'Catch-up call with Quillon' },
   ],
   '2026-12-01': [
     ...followUps('2026-12-01', '09:00', 3),
     // Done in Twenty: the reply set the ticket pending at 10:10.
-    { kind: 'task', from: '09:55', to: '10:10', title:'Reply on #5743 Add Blaxtars program to catalog · Vegaskings' },
+    { kind: 'task', from: '09:55', to: '10:10', title:'Reply on #5743 Add Blaxtars program to catalog · Larkspur' },
     { kind: 'task', from: '10:30', to: '10:45', title: 'Schedule calls with the new affiliates' },
     { kind: 'task', from: '10:45', to: '12:00', title: 'Onboard TrafficKnights brands onto the platform', fromYou: true },
     { kind: 'busy', from: '12:00', to: '13:00' },
@@ -49,7 +49,7 @@ const plan: Record<string, Planned[]> = {
   '2026-12-02': [
     { kind: 'task', from: '09:00', to: '10:00', title: 'Continue supporting 96 Leads' },
     { kind: 'task', from: '10:00', to: '10:10', title: 'Reach out to Cipher Ads' },
-    { kind: 'task', from: '10:10', to: '10:40', title: 'Netrefer catch-up' },
+    { kind: 'task', from: '10:10', to: '10:40', title: 'Fernhill catch-up' },
     { kind: 'task', from: '10:40', to: '11:10', title: 'Discuss SMS traffic with Ostra', fromYou: true },
     { kind: 'task', from: '11:10', to: '11:40', title: 'Discuss the new tracking links' },
   ],
@@ -106,8 +106,8 @@ function day(date: string): ManagerDay {
 
 export const week: PersonWeek = {
   person: {
-    id: BRENDON,
-    name: 'Brendon Spiteri',
+    id: BEN,
+    name: 'Ben Sutton',
     jobRole: 'Head of Commercial',
     workingHours: working.slice(1).concat('sunday').map((d) => ({ day: d, start: '09:00:00', end: '17:00:00' })),
     connected: { mailbox: false, calendar: false },
@@ -124,8 +124,8 @@ export const week: PersonWeek = {
 }
 
 export const today: PersonToday = {
-  id: BRENDON,
-  name: 'Brendon Spiteri',
+  id: BEN,
+  name: 'Ben Sutton',
   timeZone: ZONE,
   lastActiveAt: new Date(new Date(MOCK_NOW).getTime() - 42 * 60_000).toISOString(),
   apps: [
@@ -140,10 +140,10 @@ export const history: PersonHistory = {
     weekStart: w, percent: i < 5 ? null : [72, 61][i - 5]!, minPercent: 70, maxPercent: 85, status: i < 5 ? 'unknown' : i === 5 ? 'inRange' : 'under',
   })),
   commitments: { kept: 3, missed: 1, renegotiated: 1, open: 2, recent: [
-    { taskId: taskId('Netrefer catch-up'), title: 'Netrefer catch-up', dueAt: at('2026-11-27', '12:00'), state: 'kept', closedAt: at('2026-11-27', '11:40') },
+    { taskId: taskId('Fernhill catch-up'), title: 'Fernhill catch-up', dueAt: at('2026-11-27', '12:00'), state: 'kept', closedAt: at('2026-11-27', '11:40') },
     { taskId: taskId('Reach out to Cipher Ads'), title: 'Reach out to Cipher Ads', dueAt: at('2026-11-26', '17:00'), state: 'missed', closedAt: null },
   ] },
-  moved: [{ userId: BRENDON, person: 'Brendon Spiteri', taskId: taskId('Catch-up call with Blexr'), title: 'Catch-up call with Blexr', from: at('2026-11-27', '15:00'), to: at('2026-11-30', '16:00'), reason: 'Waiting for their reply', at: at('2026-11-27', '14:50') }],
+  moved: [{ userId: BEN, person: 'Ben Sutton', taskId: taskId('Catch-up call with Quillon'), title: 'Catch-up call with Quillon', from: at('2026-11-27', '15:00'), to: at('2026-11-30', '16:00'), reason: 'Waiting for their reply', at: at('2026-11-27', '14:50') }],
   estimateRatio: 1.3,
   clientEmails: null,
 }
@@ -155,7 +155,7 @@ export const timeOff: PersonTimeOff = {
   periods: [
     { from: '2026-10-12', to: '2026-10-14', start: at('2026-10-12', '00:00'), end: at('2026-10-15', '00:00'), wholeDays: true, source: 'calendar' },
     { from: '2026-12-03', to: '2026-12-03', start: at('2026-12-03', '13:00'), end: at('2026-12-03', '17:00'), wholeDays: false, source: 'calendar' },
-    // Malta's holidays come from Kept; Brendon's own leave around Christmas is cut around the public holiday.
+    // Malta's holidays come from Kept; Ben's own leave around Christmas is cut around the public holiday.
     { from: '2026-12-08', to: '2026-12-08', start: at('2026-12-08', '00:00'), end: at('2026-12-09', '00:00'), wholeDays: true, source: 'publicHoliday', name: 'Immaculate Conception', country: 'MT' },
     { from: '2026-12-13', to: '2026-12-13', start: at('2026-12-13', '00:00'), end: at('2026-12-14', '00:00'), wholeDays: true, source: 'publicHoliday', name: 'Republic Day', country: 'MT' },
     { from: '2026-12-24', to: '2026-12-24', start: at('2026-12-24', '00:00'), end: at('2026-12-25', '00:00'), wholeDays: true, source: 'calendar' },
@@ -181,13 +181,13 @@ export function findTasks(q: string): PersonTask[] {
  * the content ideas are overdue since Monday and the SMS deals run past their noon target (report.atRisk), so "late" (#184).
  */
 const details: Record<string, { due?: string; target?: string; waiting?: boolean; done?: boolean; source?: { kind: string; label: string | null } }> = {
-  'Reply on #5743 Add Blaxtars program to catalog · Vegaskings': { done: true, source: { kind: 'twenty', label: '#5743' } },
+  'Reply on #5743 Add Blaxtars program to catalog · Larkspur': { done: true, source: { kind: 'twenty', label: '#5743' } },
   'Find more SMS deals in the UK': { due: at('2026-12-02', '17:00'), target: at('2026-12-01', '12:00'), source: { kind: 'person', label: 'Dana Levi' } },
   'Explore new content ideas and marketing opportunities': { due: at('2026-11-30', '16:24') },
   'Onboard TrafficKnights brands onto the platform': { waiting: true, source: { kind: 'person', label: 'Dana Levi' } },
   'Discuss SMS traffic with Ostra': { due: at('2026-12-02', '12:00'), source: { kind: 'person', label: 'Dana Levi' } },
-  'Catch-up call with Blexr': { due: at('2026-11-30', '17:00'), source: { kind: 'email', label: null } },
-  'Netrefer catch-up': { source: { kind: 'slack', label: null } },
+  'Catch-up call with Quillon': { due: at('2026-11-30', '17:00'), source: { kind: 'email', label: null } },
+  'Fernhill catch-up': { source: { kind: 'slack', label: null } },
 }
 
 function planDay(m: ManagerDay): DayView {
@@ -221,11 +221,11 @@ function planDay(m: ManagerDay): DayView {
 
 /** The ticket on Today's done block, in Incoming: Kept marked it done when the reply set it pending in Twenty. */
 export const ticketDone: IncomingItem = {
-  id: 'in-ticket-5743', provider: 'twenty', kind: 'messageAwaitingReply', title: '#5743 Add Blaxtars program to catalog', snippet: 'Support ticket · Vegaskings · quick',
-  url: null, actorName: 'Darren', channel: 'Vegaskings', occurredAt: at('2026-12-01', '09:50'), receivedAt: at('2026-12-01', '09:51'), dueAt: null,
+  id: 'in-ticket-5743', provider: 'twenty', kind: 'messageAwaitingReply', title: '#5743 Add Blaxtars program to catalog', snippet: 'Support ticket · Larkspur · quick',
+  url: null, actorName: 'Darren', channel: 'Larkspur', occurredAt: at('2026-12-01', '09:50'), receivedAt: at('2026-12-01', '09:51'), dueAt: null,
   urgency: 'normal', resolvedInSource: true, outcome: 'created', decidedBy: 'ai', reason: 'A client asking to add a program to the catalog; about 15 min',
   effortMinutes: 15, minBlockMinutes: null, context: null,
-  work: { id: taskId('Reply on #5743 Add Blaxtars program to catalog · Vegaskings'), title: 'Reply on #5743 Add Blaxtars program to catalog · Vegaskings', status: 'done',
+  work: { id: taskId('Reply on #5743 Add Blaxtars program to catalog · Larkspur'), title: 'Reply on #5743 Add Blaxtars program to catalog · Larkspur', status: 'done',
     ownerId: null, targetAt: null, deadlineAt: null, fromPolicy: false, plannedAt: null },
   assignedElsewhere: false, sources: [], suggestDone: false, feedback: 'none', external: true,
 }
@@ -235,12 +235,12 @@ export const personPlan: PersonPlan = {
     { taskId: taskId('Find more SMS deals in the UK'), title: 'Find more SMS deals in the UK', kind: 'pastTarget', plannedEnd: at('2026-12-01', '15:00'), targetAt: at('2026-12-01', '12:00'), deadlineAt: at('2026-12-02', '17:00') },
   ] } },
   fromYou: [...new Set(week.days.flatMap((d) => d.items).filter((i) => i.fromYou && i.taskId).map((i) => i.taskId!))],
-  pastWindow: [taskId('Catch-up call with Blexr')],
+  pastWindow: [taskId('Catch-up call with Quillon')],
   rooms: Object.fromEntries(week.days.map((d) => [d.date, d.constants])),
 }
 
 /**
- * Brendon works from Malta, an hour behind Dana: his sample week on the same clock times, moved into his zone, so the
+ * Ben works from Malta, an hour behind Dana: his sample week on the same clock times, moved into his zone, so the
  * Person page shows his hours on both clocks.
  */
 export const MALTA = 'Europe/Malta'
@@ -254,15 +254,15 @@ export function inMalta<T>(value: T): T {
   }
   return walk(value) as T
 }
-export const brendonWeek: PersonWeek = inMalta({ ...week, person: { ...week.person, country: 'MT' } })
+export const benWeek: PersonWeek = inMalta({ ...week, person: { ...week.person, country: 'MT' } })
 
 /**
- * What Dana sees of his plan (PersonPlanModule.Redact, #195). Monday is past: most of its lead follow-ups and the Blexr
+ * What Dana sees of his plan (PersonPlanModule.Redact, #195). Monday is past: most of its lead follow-ups and the Quillon
  * call are done, the rest started; meetings show their titles; an hour he had for content is half "Personal · busy" (a
  * private task) and half work since dropped (plain busy); Wednesday has a meeting from his private calendar.
  */
 const meetingTitles: Record<string, string> = { [at('2026-11-30', '09:00')]: 'Weekly commercial sync', [at('2026-12-01', '12:00')]: 'Pipeline review with Dana' }
-const doneSince = new Set(['Catch-up call with Blexr', ...leads.slice(3).map((l) => `Follow up on new lead · ${l}`)])
+const doneSince = new Set(['Catch-up call with Quillon', ...leads.slice(3).map((l) => `Follow up on new lead · ${l}`)])
 const meeting = (start: string, end: string, title: string): CalendarEventView => ({
   id: `ev-${start}`, title, start, end, allDay: false, kind: 'meeting', fixed: true, audience: title && title !== PRIVATE_TITLE ? 'internal' : 'none', lateness: 'lateIsOk', url: null, blocksOverride: null,
 })
@@ -289,7 +289,7 @@ function withStates(p: PersonPlan): PersonPlan {
   const state = (b: Block): Block => (b.task ? { ...b, state: b.task.done ? 'done' : started.has(b.task.id) ? 'started' : 'notStarted' } : b)
   return { ...p, week: { ...p.week, days: p.week.days.map((d) => ({ ...d, blocks: d.blocks.map(state) })) } }
 }
-export const brendonPlan: PersonPlan = withStates(inMalta(asManagerSees(personPlan)))
+export const benPlan: PersonPlan = withStates(inMalta(asManagerSees(personPlan)))
 
 /** A commitment that lapsed on Monday and that the plan has already put at 10:30 today: "Kept moved it to 10:30" (#184). */
 export const movedMiss = {

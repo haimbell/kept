@@ -12,10 +12,10 @@ describe('Creating the GitHub app under an organisation', () => {
     expect(go().attrs.href).toBe('/api/connector-apps/github/manifest/start')
 
     const input = m.find('input')[0]! as TestNode & { value: string }
-    input.value = ' @routy-app '
+    input.value = ' @acme-app '
     input.on.input?.({ target: input })
     await Promise.resolve()
-    expect(go().attrs.href).toBe('/api/connector-apps/github/manifest/start?org=routy-app')
+    expect(go().attrs.href).toBe('/api/connector-apps/github/manifest/start?org=acme-app')
     m.unmount()
   })
 

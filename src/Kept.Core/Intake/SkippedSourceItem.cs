@@ -3,7 +3,7 @@ using Kept.Core.Organisations;
 namespace Kept.Core.Intake;
 
 /// <summary>
-/// An item an org connection read but gave to no one: a Fireflies action item for a client, a group ("Blexr Team") or
+/// An item an org connection read but gave to no one: a Fireflies action item for a client, a group ("Quillon Team") or
 /// a name Kept can't tell apart. Never intake's: kept only so the connection's feed shows everything that came in.
 /// Each read replaces the rows for what it read again.
 /// </summary>
@@ -28,7 +28,7 @@ public sealed class SkippedSourceItem : IOrgScoped
 
     public string? Url { get; init; }
 
-    /// <summary>Who the source said it was for ("Blexr Team", "Dave Long").</summary>
+    /// <summary>Who the source said it was for ("Quillon Team", "Dave Long").</summary>
     public string? For { get; init; }
 
     /// <summary>Why it went to no one, in a line.</summary>

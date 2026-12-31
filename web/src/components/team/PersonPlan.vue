@@ -33,7 +33,7 @@ const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const rtl = computed(() => directionOf(locale.value) === 'rtl')
-// Chips are narrow: "waiting for Brendon", not the full name.
+// Chips are narrow: "waiting for Ben", not the full name.
 const firstName = computed(() => props.personName.split(' ')[0] ?? props.personName)
 
 // The clock times are read on: yours, or theirs (their own Today).

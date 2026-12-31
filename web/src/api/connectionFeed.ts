@@ -50,7 +50,7 @@ export interface FeedSkipped {
   title: string
   channel: string | null
   url: string | null
-  /** Who the source said it was for ("Blexr Team"). */
+  /** Who the source said it was for ("Quillon Team"). */
   for: string | null
   reason: string
   occurredAt: string

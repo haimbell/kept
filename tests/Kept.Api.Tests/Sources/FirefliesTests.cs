@@ -48,7 +48,7 @@ public sealed class FirefliesTests(KeptApiFactory factory) : IClassFixture<KeptA
         await NameAsync(noahId, "Noah Bar");
 
         _host.Fireflies.Meetings.Add(Meeting("m1", "Brightpath weekly", Nine.AddHours(-2), """
-            ##### **Blexr Team**
+            ##### **Quillon Team**
 
             - Complete internal fixes (10:29)
 
@@ -211,13 +211,13 @@ public sealed class FirefliesActionItemsTests
     [Fact]
     public void Both_layouts_read_the_same_and_drop_the_timestamps()
     {
-        var headed = FirefliesActionItems.Parse("##### **Brendon Spiteri**\n\n- Review Routy tickets with Abby (11:11)\n- Check SSO pricing (1:02:31)\n\n##### **Blexr Team**\n\n- Complete internal fixes (10:29)");
-        var bold = FirefliesActionItems.Parse("**Brendon Spiteri**\nReview Routy tickets with Abby (11:11)\nCheck SSO pricing (1:02:31)\n**Blexr Team**\nComplete internal fixes (10:29)");
+        var headed = FirefliesActionItems.Parse("##### **Ben Sutton**\n\n- Review Acme tickets with Nina (11:11)\n- Check SSO pricing (1:02:31)\n\n##### **Quillon Team**\n\n- Complete internal fixes (10:29)");
+        var bold = FirefliesActionItems.Parse("**Ben Sutton**\nReview Acme tickets with Nina (11:11)\nCheck SSO pricing (1:02:31)\n**Quillon Team**\nComplete internal fixes (10:29)");
         ActionItem[] expected =
         [
-            new("Brendon Spiteri", "Review Routy tickets with Abby"),
-            new("Brendon Spiteri", "Check SSO pricing"),
-            new("Blexr Team", "Complete internal fixes"),
+            new("Ben Sutton", "Review Acme tickets with Nina"),
+            new("Ben Sutton", "Check SSO pricing"),
+            new("Quillon Team", "Complete internal fixes"),
         ];
         Assert.Equal(expected, headed);
         Assert.Equal(expected, bold);
@@ -230,20 +230,20 @@ public sealed class FirefliesActionItemsTests
     public void Owners_match_by_full_name_or_an_uncontested_first_name()
     {
         var maya = Guid.NewGuid();
-        var brendon = Guid.NewGuid();
+        var ben = Guid.NewGuid();
         var dave = Guid.NewGuid();
-        var team = new TeamNames([(maya, "Maya Cohen", "maya@routy.example"), (brendon, "brendon@routy.example", "brendon@routy.example"), (dave, "Dave Cohen", "dave@routy.example")]);
+        var team = new TeamNames([(maya, "Maya Cohen", "maya@acme.example"), (ben, "ben@acme.example", "ben@acme.example"), (dave, "Dave Cohen", "dave@acme.example")]);
         var none = new HashSet<string>();
 
         Assert.Equal(maya, team.Match("Maya Cohen", none));
         Assert.Equal(maya, team.Match("maya cohén", none));
-        // Brendon's Kept name is his email; his first name and surname still point to him, joined from Gmail or not.
-        Assert.Equal(brendon, team.Match("Brendon Spiteri", none));
+        // Ben's Kept name is his email; his first name and surname still point to him, joined from Gmail or not.
+        Assert.Equal(ben, team.Match("Ben Sutton", none));
         // Another Dave: the surname says so.
         Assert.Null(team.Match("Dave Long", none));
         // A first name alone only for someone who was in the meeting.
         Assert.Null(team.Match("Dave", none));
-        Assert.Equal(dave, team.Match("Dave", new HashSet<string> { "dave@routy.example" }));
-        Assert.Null(team.Match("Blexr Team", none));
+        Assert.Equal(dave, team.Match("Dave", new HashSet<string> { "dave@acme.example" }));
+        Assert.Null(team.Match("Quillon Team", none));
     }
 }

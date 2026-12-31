@@ -9,12 +9,12 @@ Meeting action items, for each person to accept. Org-level; an admin connects it
 
 ## Who gets an action item
 
-Fireflies groups a meeting's action items under the name of the person it heard take them on ("Brendon Spiteri", "Dave", "Blexr Team"). Attendees often join from another address, so Kept goes by the name:
+Fireflies groups a meeting's action items under the name of the person it heard take them on ("Ben Sutton", "Dave", "Quillon Team"). Attendees often join from another address, so Kept goes by the name:
 
 - the full name is someone's name in Kept; or
 - the first name is one person's first name (or the start of their email) and nothing says otherwise. A different surname rules them out, and a first name on its own only counts for someone who was in the meeting.
 
-Items for anyone else (clients, groups such as "Blexr Team", names Kept can't tell apart) are skipped. So each person's name in Kept should be their real full name, the one used in meetings, not their email.
+Items for anyone else (clients, groups such as "Quillon Team", names Kept can't tell apart) are skipped. So each person's name in Kept should be their real full name, the one used in meetings, not their email.
 
 ## Waiting for Accept
 

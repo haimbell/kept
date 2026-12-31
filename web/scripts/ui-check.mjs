@@ -11,7 +11,7 @@ const outAt = args.indexOf('--out')
 const out = outAt >= 0 ? args.splice(outAt, 2)[1] : new URL('../ui-check/', import.meta.url).pathname
 const only = args[0]
 const now = '2026-12-01T08:30:00Z' // src/mock/org.ts MOCK_NOW
-const brendon = '01a22bdf-8b17-7125-aa73-1f409ab6f07a'
+const ben = '01a22bdf-8b17-7125-aa73-1f409ab6f07a'
 const vapid = 'BBW1GLG15rL3XHQVGF6a-RJNKegtkYwSVMrvHFEfVyKjkU8zwHR-YvG7VOnVLR6bf6awUbECox7lIhQk3SIqeyA' // src/mock/api.ts MOCK_VAPID
 
 const sizes = {
@@ -74,7 +74,7 @@ const pages = [
   { name: 'cleanup-task', path: '/today', act: async (p) => {
     await p.getByRole('button', { name: /^Cleanup:/ }).click()
     await p.locator('.row', { hasText: 'Q4 deal sheet' }).getByRole('button', { name: 'Done' }).click()
-    await p.getByRole('button', { name: 'Send the Q4 deal sheet to Netrefer' }).click()
+    await p.getByRole('button', { name: 'Send the Q4 deal sheet to Fernhill' }).click()
   } },
   { name: 'cleanup-saved', path: '/today', act: async (p) => {
     await p.getByRole('button', { name: /^Cleanup:/ }).click()
@@ -97,7 +97,7 @@ const pages = [
     await p.getByRole('button', { name: 'Move', exact: true }).filter({ visible: true }).last().click()
     await p.locator('.dlg button[type=submit], .dlg .btn.pri').first().click()
   } },
-  { name: 'undo-assigned', path: `/team/${brendon}`, only: 'desktop', act: async (p) => {
+  { name: 'undo-assigned', path: `/team/${ben}`, only: 'desktop', act: async (p) => {
     const form = p.locator('form.assign')
     await form.getByRole('textbox').first().fill('Test the signup page on a phone')
     await form.locator('button[type=submit]').click()
@@ -109,15 +109,15 @@ const pages = [
   { name: 'live-landed', path: '/today', act: (p) => liveChange(p, 2600) },
   { name: 'team-everyone', path: '/team' },
   { name: 'team-one', path: '/team?team=team-support' },
-  { name: 'person', path: `/team/${brendon}` },
-  { name: 'person-day', path: `/team/${brendon}?view=day` },
+  { name: 'person', path: `/team/${ben}` },
+  { name: 'person-day', path: `/team/${ben}?view=day` },
   // Past work as a manager sees it (#195): titles, done / started / not started, meetings by title, "Personal · busy".
-  { name: 'person-past-day', path: `/team/${brendon}?view=day&date=2026-11-30`, only: 'desktop' },
-  { name: 'person-their-time', path: `/team/${brendon}?clock=theirs` },
-  { name: 'person-task', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: 'Find more SMS deals' }).first().click() },
-  { name: 'person-group', path: `/team/${brendon}`, act: (p) => p.locator('.pp .blk', { hasText: '9 tasks' }).first().click() },
-  { name: 'person-group-open', path: `/team/${brendon}`, act: async (p) => { await p.locator('.pp .blk', { hasText: '9 tasks' }).first().click(); await p.locator('.tgl-item').nth(1).click() } },
-  { name: 'person-search', path: `/team/${brendon}`, act: async (p) => { await p.getByPlaceholder('Task title').fill('follow'); await p.getByPlaceholder('Task title').press('Enter') } },
+  { name: 'person-past-day', path: `/team/${ben}?view=day&date=2026-11-30`, only: 'desktop' },
+  { name: 'person-their-time', path: `/team/${ben}?clock=theirs` },
+  { name: 'person-task', path: `/team/${ben}`, act: (p) => p.locator('.pp .blk', { hasText: 'Find more SMS deals' }).first().click() },
+  { name: 'person-group', path: `/team/${ben}`, act: (p) => p.locator('.pp .blk', { hasText: '9 tasks' }).first().click() },
+  { name: 'person-group-open', path: `/team/${ben}`, act: async (p) => { await p.locator('.pp .blk', { hasText: '9 tasks' }).first().click(); await p.locator('.tgl-item').nth(1).click() } },
+  { name: 'person-search', path: `/team/${ben}`, act: async (p) => { await p.getByPlaceholder('Task title').fill('follow'); await p.getByPlaceholder('Task title').press('Enter') } },
   // Twenty sends its changes as they happen (#163): the webhook Kept registered, and one to add by hand.
   { name: 'twenty-webhook-live', path: '/settings/connector-apps', cookie: 'kept-mock-twenty=live', act: (p) => p.locator('.app-tile[data-key="twenty"]').first().click() },
   { name: 'twenty-webhook-manual', path: '/settings/connector-apps', cookie: 'kept-mock-twenty=manual', act: (p) => p.locator('.app-tile[data-key="twenty"]').first().click() },

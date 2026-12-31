@@ -11,7 +11,7 @@ describe('which changes a page follows', () => {
   })
 
   it('not another person\'s change, nor a topic it doesn\'t follow', () => {
-    expect(concerns(f(['plan'], 'dana'), { topics: ['plan'], users: ['brendon'] })).toBe(false)
+    expect(concerns(f(['plan'], 'dana'), { topics: ['plan'], users: ['ben'] })).toBe(false)
     expect(concerns(f(['plan', 'incoming']), { topics: ['sources'], users: null })).toBe(false)
   })
 })
@@ -43,7 +43,7 @@ describe('reloading', () => {
     const unfollow = follow(['plan', 'agents'], reload, { person: () => 'dana' })
     deliver({ topics: ['plan'], users: ['dana'] })
     deliver({ topics: ['agents'], users: ['dana'] })
-    deliver({ topics: ['plan'], users: ['brendon'] })
+    deliver({ topics: ['plan'], users: ['ben'] })
     expect(reload).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(GATHER_MS)
     expect(reload).toHaveBeenCalledOnce()

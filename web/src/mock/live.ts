@@ -15,7 +15,7 @@ const TUESDAY = '2026-12-01'
 const arrived: Block = {
   id: 'blk-live-q4-sheet', start: '2026-12-01T11:00:00.000Z', end: '2026-12-01T11:30:00.000Z', blockType: 'focus', pinned: false, part: 1, partCount: 1, recurring: null,
   task: {
-    id: 'task-live-q4-sheet', title: 'Send the Q4 deal sheet to Netrefer', timeClass: 'flexible', horizon: 'today', rank: 40, tags: ['netrefer'],
+    id: 'task-live-q4-sheet', title: 'Send the Q4 deal sheet to Fernhill', timeClass: 'flexible', horizon: 'today', rank: 40, tags: ['fernhill'],
     sources: [{ kind: 'gmail', label: null, url: null }], targetAt: null, deadlineAt: '2026-12-01T15:00:00.000Z', context: null, effortSeconds: 1800, goalId: null, waiting: false,
   },
 } as unknown as Block
@@ -29,10 +29,10 @@ const agent: AgentDayRun = {
 
 const incoming = {
   id: 'in-live-q4', provider: 'gmail', kind: 'messageAwaitingReply', title: 'Q4 deal sheet?', snippet: 'Hi Dana, could you send over the Q4 deal sheet before our call?',
-  url: null, actorName: 'Sam Price (Netrefer)', channel: null, occurredAt: '2026-12-01T08:28:00Z', receivedAt: '2026-12-01T08:29:00Z', dueAt: '2026-12-01T15:00:00Z',
+  url: null, actorName: 'Sam Price (Fernhill)', channel: null, occurredAt: '2026-12-01T08:28:00Z', receivedAt: '2026-12-01T08:29:00Z', dueAt: '2026-12-01T15:00:00Z',
   urgency: 'high', resolvedInSource: false, outcome: 'created', decidedBy: 'ai', reason: 'A client asking for the deal sheet before today\'s call; about 30 min',
   effortMinutes: 30, minBlockMinutes: null, context: null,
-  work: { id: 'task-live-q4-sheet', title: 'Send the Q4 deal sheet to Netrefer', status: 'open', ownerId: null, targetAt: null, deadlineAt: '2026-12-01T15:00:00Z' },
+  work: { id: 'task-live-q4-sheet', title: 'Send the Q4 deal sheet to Fernhill', status: 'open', ownerId: null, targetAt: null, deadlineAt: '2026-12-01T15:00:00Z' },
   assignedElsewhere: false, sources: [], suggestDone: false, feedback: 'none', external: true,
 } as unknown as IncomingItem
 
