@@ -41,7 +41,7 @@ For your first two weeks Kept watches and learns: it plans and tracks, and only 
 
 - **The day view** shows your meetings and the work Kept placed between them. Short tasks back to back are drawn as one block; open it to see each one. **Week** shows the same plan for the whole week.
 - **Now** shows what you should be doing at the moment and how long is left.
-- **Needs you** is the strip at the top. It lists what Kept can't place until you answer: work someone gave you (**Accept**, **Pick a time**, or **Can't by then** with a reason), a team task nobody owns yet (**Claim**), and anything you missed (**Reschedule**). While you decide, Kept holds a time for the task and draws it dashed.
+- **Needs you** is the strip at the top. It lists what Kept can't place until you answer: work someone gave you (**Accept**, **Pick a time**, or **Can't by then** with a reason), a team task nobody owns yet (**Claim**), anything you missed (**Reschedule**), and work you gave someone that can't be done in time (**Choose** another date or person). While you decide, Kept holds a time for the task and draws it dashed.
 - **Actual time** compares how the day looks with how long it really takes, including the time between meetings for switching, preparing and wrapping up.
 - **Add** puts in a task by hand. Most work should arrive from your connected tools instead.
 - **Live** next to the date means the page keeps itself up to date: new work glows in and moved blocks slide to their new time, with no reload. It waits while you drag, type or have something open.

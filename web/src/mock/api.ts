@@ -195,8 +195,15 @@ const routes: Route[] = [
   ])],
 ]
 
+/** kept-mock-attention=doesnt-fit (ui-check doesnt-fit): work Dana gave Brendon that can't be done this week, because he is off. */
+const doesntFit = {
+  id: 'fm-1', taskId: 'fit-1', title: 'Test the signup page on a phone', personId: BRENDON, person: 'Brendon', frame: 'thisWeek', frameEnd: '2026-12-06T22:00:00Z',
+  reason: 'away', awayUntil: '2026-12-07', suggested: { start: '2026-12-07T07:00:00Z', end: '2026-12-07T07:20:00Z' }, timeZone: 'Asia/Jerusalem', at: MOCK_NOW,
+}
+
 /** kept-mock-attention=moved (ui-check today-missed): a missed commitment Kept has already placed again, in the strip's first three. */
 function withMovedMiss(cookie: string, path: string, found: MockAnswer): MockAnswer {
+  if (cookie.includes('kept-mock-attention=doesnt-fit') && path === '/api/attention') return { ...found, body: { ...(found.body as object), unassigned: [], doesntFit: [doesntFit] } }
   if (!cookie.includes('kept-mock-attention=moved') || path !== '/api/attention' || found.status !== 200) return found
   return { ...found, body: { ...(found.body as object), unassigned: [], missed: [person.movedMiss] } }
 }

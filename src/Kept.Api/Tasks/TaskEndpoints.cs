@@ -38,7 +38,8 @@ public sealed record TaskDto(
     Guid CreatedById,
     DateTimeOffset CreatedAt,
     DateTimeOffset? CompletedAt,
-    UndoDto? Undo = null)
+    UndoDto? Undo = null,
+    Attention.DoesntFitDto? DoesntFit = null)
 {
     public static TaskDto From(WorkItem i) => new(
         i.Id, i.Title, i.Notes, i.TimeClass, i.Horizon, i.Rank, i.RankPinned, i.EffortSeconds, i.ManagerEffortSeconds, i.HintEffortSeconds,
@@ -72,7 +73,8 @@ public sealed record TaskFields(
 /// PinAt: put the new task on your own calendar at that start, pinned, for its whole effort (Add's "Pin to this time");
 /// the rest of the week is planned around it. If that stretch overlaps a meeting, time off or another pinned block the
 /// answer is 409 with what it overlaps, unless PinAnyway.
-/// PlanNow: plan its owner's week before answering, so the answer can offer Undo; otherwise it is placed when the plan is next read.
+/// PlanNow: plan its owner's week before answering, so the answer can offer Undo and say when work given to
+/// someone doesn't fit in time (DoesntFit); otherwise it is placed when the plan is next read.
 /// </summary>
 public sealed record CreateTaskRequest(
     string Title,
@@ -159,7 +161,7 @@ public static class TaskEndpoints
         });
 
         tasks.MapPost("/", async (CreateTaskRequest request, ClaimsPrincipal principal, KeptDbContext db, UserManager<KeptUser> users,
-            PlanningService planning, PlanChangeService changes, TimeProvider clock, CancellationToken ct) =>
+            PlanningService planning, PlanChangeService changes, Attention.FrameMissService misses, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
             var errors = await ValidateAsync(request.Fields, db);
@@ -248,7 +250,11 @@ public static class TaskEndpoints
                 undo = await changes.CompleteAsync(change, me, ct);
             }
 
-            return Results.Created($"/api/tasks/{item.Id}", TaskDto.From(item) with { Undo = undo });
+            return Results.Created($"/api/tasks/{item.Id}", TaskDto.From(item) with
+            {
+                Undo = undo,
+                DoesntFit = change is null || owner == me.Id ? null : (await misses.ListAsync(me, ct, item.Id)).FirstOrDefault(),
+            });
         });
 
         tasks.MapPut("/{id:guid}", async (Guid id, TaskFields request, ClaimsPrincipal principal, KeptDbContext db, UserManager<KeptUser> users) =>

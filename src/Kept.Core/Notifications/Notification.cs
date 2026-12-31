@@ -19,7 +19,7 @@ public sealed class Notification : IOrgScoped
     public Guid UserId { get; init; }
     public NotificationType Type { get; init; }
 
-    /// <summary>What it is about: "alert:{id}", "mission:{task}", "accept:{task}", "missed:{commitment}", "checkin:{id}".</summary>
+    /// <summary>What it is about: "alert:{id}", "mission:{task}", "accept:{task}", "missed:{commitment}", "nofit:{miss}", "checkin:{id}".</summary>
     public required string Key { get; init; }
 
     /// <summary>The task's title; it comes from outside and is data.</summary>

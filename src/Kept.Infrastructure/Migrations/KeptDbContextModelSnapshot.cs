@@ -18,7 +18,7 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230072038_PlanChanges";
+    public override string LastMigrationId => "20261230173227_FrameMisses";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2823,6 +2823,98 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Kept.Core.Planning.FrameMiss", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Answer")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("answer");
+
+                b.Property<DateTimeOffset?>("AnsweredAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("answered_at");
+
+                b.Property<DateOnly?>("AwayUntil")
+                    .HasColumnType("date")
+                    .HasColumnName("away_until");
+
+                b.Property<string>("Basis")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)")
+                    .HasColumnName("basis");
+
+                b.Property<DateTimeOffset>("CheckedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("checked_at");
+
+                b.Property<DateTimeOffset?>("ClearedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("cleared_at");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<DateTimeOffset>("FrameEnd")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("frame_end");
+
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("org_id");
+
+                b.Property<Guid>("OwnerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("owner_id");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("reason");
+
+                b.Property<DateTimeOffset?>("SuggestedEnd")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("suggested_end");
+
+                b.Property<DateTimeOffset?>("SuggestedStart")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("suggested_start");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<Guid>("WorkItemId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("work_item_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_frame_misses");
+
+                b.HasIndex("OrgId")
+                    .HasDatabaseName("ix_frame_misses_org_id");
+
+                b.HasIndex("OwnerId")
+                    .HasDatabaseName("ix_frame_misses_owner_id");
+
+                b.HasIndex("WorkItemId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_frame_misses_work_item_id")
+                    .HasFilter("answered_at IS NULL");
+
+                b.HasIndex("UserId", "AnsweredAt")
+                    .HasDatabaseName("ix_frame_misses_user_id_answered_at");
+
+                b.ToTable("frame_misses");
+            });
+
         modelBuilder.Entity("Kept.Core.Planning.Goal", b =>
             {
                 b.Property<Guid>("Id")
@@ -5501,6 +5593,37 @@ partial class KeptDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_contexts_organisations_org_id");
+            });
+
+        modelBuilder.Entity("Kept.Core.Planning.FrameMiss", b =>
+            {
+                b.HasOne("Kept.Core.Organisations.Organisation", null)
+                    .WithMany()
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_frame_misses_organisations_org_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("OwnerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_frame_misses_asp_net_users_owner_id");
+
+                b.HasOne("Kept.Infrastructure.Identity.KeptUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_frame_misses_asp_net_users_user_id");
+
+                b.HasOne("Kept.Core.Planning.WorkItem", null)
+                    .WithMany()
+                    .HasForeignKey("WorkItemId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_frame_misses_work_items_work_item_id");
             });
 
         modelBuilder.Entity("Kept.Core.Planning.Goal", b =>

@@ -36,14 +36,19 @@ public sealed record TeamItemDto(Guid PlanEventId, PlanEventKind Kind, Guid Task
 public sealed record HandledDto(Guid TaskId, string Title, PlanEventKind Kind, DateTimeOffset At);
 
 public sealed record AttentionDto(IReadOnlyList<UnassignedDto> Unassigned, IReadOnlyList<ToAcceptDto> ToAccept, IReadOnlyList<MissedDto> Missed,
-    IReadOnlyList<TeamItemDto> Team, IReadOnlyList<HandledDto> HandledToday, IReadOnlyList<RoutineDto> Routines);
+    IReadOnlyList<TeamItemDto> Team, IReadOnlyList<HandledDto> HandledToday, IReadOnlyList<RoutineDto> Routines, IReadOnlyList<DoesntFitDto> DoesntFit);
+
+/// <param name="Date">pickDate: the day, for the person who does it.</param>
+/// <param name="PersonId">giveTo: whom to give it to.</param>
+public sealed record DoesntFitRequest(FrameMissAnswer? Answer, DateOnly? Date = null, Guid? PersonId = null);
 
 public sealed record DismissRequest(Guid? WorkItemId = null, Guid? PlanEventId = null);
 
 /// <summary>
 /// Needs attention: GET /api/attention lists the items (rules in <see cref="AttentionItems"/>), each with the
 /// capacity check for you; routines to accept come in Routines (accepted at /api/routines/{id}/accept). POST /api/attention/missions/{id}/claim takes an unassigned mission: first claim wins,
-/// and only with room for it in its window. POST /api/attention/dismiss sets one aside ("Not me", "Seen").
+/// and only with room for it in its window. POST /api/attention/doesnt-fit/{id} answers for a task you gave that doesn't
+/// fit in time (<see cref="FrameMissService"/>). POST /api/attention/dismiss sets one aside ("Not me", "Seen").
 /// </summary>
 public sealed class AttentionModule : IEndpointModule
 {
@@ -51,7 +56,7 @@ public sealed class AttentionModule : IEndpointModule
 
     public void Map(IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/attention", async (ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, PlanningService planning, RoutineService routines, TimeProvider clock, CancellationToken ct) =>
+        app.MapGet("/api/attention", async (ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db, PlanningService planning, RoutineService routines, FrameMissService misses, TimeProvider clock, CancellationToken ct) =>
         {
             var me = await Actor.LoadAsync(principal, users, db);
             var now = clock.GetUtcNow();
@@ -132,7 +137,31 @@ public sealed class AttentionModule : IEndpointModule
 
             return Results.Ok(new AttentionDto(unassignedDtos, acceptDtos, missedDtos, teamDtos,
                 [.. handled.OrderByDescending(h => h.At).Select(h => new HandledDto(h.Id, h.Title, h.Kind, h.At))],
-                await routines.DtosAsync(me, routinesToAccept, ct)));
+                await routines.DtosAsync(me, routinesToAccept, ct), await misses.ListAsync(me, ct)));
+        }).RequireAuthorization();
+
+        app.MapPost("/api/attention/doesnt-fit/{id:guid}", async (Guid id, DoesntFitRequest request, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db,
+            FrameMissService misses, CancellationToken ct) =>
+        {
+            if (request.Answer is not { } answer || !Enum.IsDefined(answer))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["answer"] = ["Use planThen, pickDate or giveTo."] });
+            }
+
+            var me = await Actor.LoadAsync(principal, users, db);
+            var result = await misses.AnswerAsync(me, id, answer, request.Date, request.PersonId, ct);
+            return result.Status switch
+            {
+                FrameAnswerStatus.Ok => Results.Ok(new { result.Placed, result.StillDoesntFit }),
+                FrameAnswerStatus.NotFound => Results.NotFound(),
+                FrameAnswerStatus.NotAllowed => Results.Forbid(),
+                _ => Results.ValidationProblem(answer switch
+                {
+                    FrameMissAnswer.GiveTo => new() { ["personId"] = ["Pick someone else in your organisation."] },
+                    FrameMissAnswer.PickDate => new() { ["date"] = ["Pick a day from today up to 90 days ahead."] },
+                    _ => new Dictionary<string, string[]> { ["answer"] = ["There is no date to suggest any more. Pick one."] },
+                }),
+            };
         }).RequireAuthorization();
 
         app.MapPost("/api/attention/missions/{id:guid}/claim", async (Guid id, ClaimsPrincipal principal, UserManager<KeptUser> users, KeptDbContext db,

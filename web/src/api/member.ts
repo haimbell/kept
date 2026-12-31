@@ -232,6 +232,25 @@ export interface AttentionTask {
   policy: PolicyRef | null
 }
 
+/** Work you gave someone that can't be done in its time frame: why, and the first date that works. Days are theirs (timeZone). */
+export interface DoesntFit {
+  id: string
+  taskId: string
+  title: string
+  personId: string
+  person: string
+  frame: 'today' | 'thisWeek' | 'by'
+  frameEnd: string
+  reason: 'noRoom' | 'away'
+  /** yyyy-MM-dd: the first day they work again, when time off is the reason. */
+  awayUntil: string | null
+  suggested: Span | null
+  timeZone: string
+  at: string
+}
+
+export type DoesntFitAnswer = { answer: 'planThen' } | { answer: 'pickDate'; date: string } | { answer: 'giveTo'; personId: string }
+
 export interface AttentionList {
   unassigned: { task: AttentionTask; fit: FitSummary | null }[]
   /**
@@ -256,6 +275,7 @@ export interface AttentionList {
   handledToday: { taskId: string; title: string; kind: PlanEventKind; at: string }[]
   /** Routines a manager gave you, to accept once. */
   routines: Routine[]
+  doesntFit?: DoesntFit[]
 }
 
 export type Weekday = 'sunday' | 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday'
@@ -344,6 +364,8 @@ export const memberApi = {
 
   attention: () => request<AttentionList>('GET', '/api/attention'),
   claim: (id: string) => request<FitSummary>('POST', `/api/attention/missions/${id}/claim`),
+  answerDoesntFit: (id: string, answer: DoesntFitAnswer) =>
+    request<{ placed: Span[]; stillDoesntFit: DoesntFit | null }>('POST', `/api/attention/doesnt-fit/${id}`, answer),
   dismiss: (target: { workItemId?: string; planEventId?: string }) => request<void>('POST', '/api/attention/dismiss', target),
 
   constants: () => request<{ mine: ConstantView[]; team: TeamConstantView[] }>('GET', '/api/constants'),

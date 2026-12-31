@@ -24,7 +24,7 @@ namespace Kept.Api.Mcp;
 /// task access rules). Every write replans the affected week and says what moved, so nothing changes silently.
 /// </summary>
 public sealed class AgentService(KeptDbContext db, PlanningService planning, PlanViewBuilder views, IScheduler scheduler, SearchService search, AcceptanceService acceptance,
-    GitHubLinkedWork links, PlanChangeService changes, TimeProvider clock)
+    GitHubLinkedWork links, PlanChangeService changes, FrameMissService misses, TimeProvider clock)
 {
     // ---------- Reading the plan ----------
 
@@ -271,6 +271,16 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
             item.TargetAt = deadline;
         }
 
+        // Asked for this week (or today) though it's needed later: that is when it should be done by, so missing it is noticed.
+        if (ownerId != c.Me.Id && !string.IsNullOrWhiteSpace(w.Horizon) && item.Horizon != Horizon.WhenThereIsRoom && item.TargetAt is null && item.DeadlineAt is { } needed)
+        {
+            var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone).DateTime);
+            var week = await planning.LoadAsync(ownerId, day, ReplanMode.Week, default);
+            var last = item.Horizon == Horizon.Today ? week.Days.Single(d => d.Date == day).End : week.Days[^1].End;
+            var by = week.Working.Where(x => x.Start < last).Select(x => (DateTimeOffset?)x.End).Max();
+            item.TargetAt = by > clock.GetUtcNow() && by < needed ? by : last < needed ? last : null;
+        }
+
         var change = await changes.BeginAsync(ownerId, [clock.GetUtcNow()], item.Id, added: true);
         db.WorkItems.Add(item);
         db.PlanEvents.Add(new PlanEvent { OrgId = c.Me.OrgId, WorkItemId = item.Id, ActorId = c.Me.Id, Kind = PlanEventKind.Created, Reason = AddedThroughMcp });
@@ -289,8 +299,13 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
         var who = ownerId == c.Me.Id ? "" : t.T("addedFor", ownerName);
         var placed = outcome.Plan.Blocks.Where(b => b.TaskId == item.Id).OrderBy(b => b.Start).ToList();
         var missing = outcome.Plan.Report.NotFitted.FirstOrDefault(n => n.TaskId == item.Id);
+        var doesntFit = (await misses.ListAsync(c.Me, default, item.Id)).FirstOrDefault();
         string text;
-        if (placed.Count == 0)
+        if (doesntFit is not null)
+        {
+            text = t.T("addedDoesntFit", item.Title, who, DoesntFitText(t, doesntFit)) + " " + t.T("fitHow");
+        }
+        else if (placed.Count == 0)
         {
             text = t.T("addedNoRoom", item.Title, who, t.Duration(missing?.MissingMinutes ?? effort));
         }
@@ -304,6 +319,64 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
         }
 
         return text + " " + MovesText(c, outcome.Inputs, outcome.Plan.Report.Moves, item.Id, ownerId) + UndoText(t, await changes.CompleteAsync(change, c.Me));
+    }
+
+    /// <summary>"Dana is off until Monday 4 January, so "Test the signup page" can't be done this week. Plan it for …?" Only the reason: never their other work, nor what the time off is.</summary>
+    private static string DoesntFitText(McpText t, DoesntFitDto m)
+    {
+        // The days are the ones of whoever does it.
+        var zone = TimeZoneInfo.TryFindSystemTimeZoneById(m.TimeZone, out var z) ? z : t.Zone;
+        string Dated(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, zone).ToString("dddd d MMMM H:mm", t.Culture);
+        var frame = m.Frame switch
+        {
+            FrameKind.Today => t.T("fitToday"),
+            FrameKind.ThisWeek => t.T("fitThisWeek"),
+            _ => t.T("fitBy", Dated(m.FrameEnd)),
+        };
+        return (m.AwayUntil is { } back ? t.T("fitAway", m.Person, back.ToString("dddd d MMMM", t.Culture), m.Title, frame) : t.T("fitNoRoom", m.Person, m.Title, frame))
+            + " " + (m.Suggested is { } s ? t.T("fitSuggest", Dated(s.Start)) : t.T("fitNoSuggest"));
+    }
+
+    /// <summary>The answer of whoever gave a task that doesn't fit in time: the suggested date, another one, or someone else.</summary>
+    private async Task<string> AnswerDoesntFitAsync(McpContext c, string task, FrameMissAnswer answer, string? when, string? person)
+    {
+        var t = c.Text;
+        var item = await FindTaskAsync(c, task);
+        var miss = (await misses.ListAsync(c.Me, default, item.Id)).FirstOrDefault() ?? throw new McpException(t.T("notWaiting", item.Title));
+        DateOnly? day = null;
+        Guid? to = null;
+        if (answer == FrameMissAnswer.PickDate)
+        {
+            // A bare day, or the day of a time, where the person who does it is.
+            var zone = TimeZoneInfo.TryFindSystemTimeZoneById(miss.TimeZone, out var z) ? z : t.Zone;
+            var at = ParseInstant(c, when, zone, dateMeansStart: true) ?? throw new McpException(t.T("fitNoDate"));
+            day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, zone).DateTime);
+        }
+        else if (answer == FrameMissAnswer.GiveTo)
+        {
+            to = string.IsNullOrWhiteSpace(person) ? throw new McpException(t.T("fitNoPerson")) : (await OwnerAsync(c, person)).Id;
+        }
+
+        var result = await misses.AnswerAsync(c.Me, miss.Id, answer, day, to, default);
+        if (result.Status != FrameAnswerStatus.Ok)
+        {
+            throw new McpException(result.Status switch
+            {
+                FrameAnswerStatus.NotFound => t.T("notWaiting", item.Title),
+                FrameAnswerStatus.NotAllowed => t.T("notAllowed"),
+                _ when answer == FrameMissAnswer.GiveTo => t.T("fitNoPerson"),
+                _ when answer == FrameMissAnswer.PickDate => t.T("fitNoDate"),
+                _ => t.T("fitNoSuggestion", item.Title),
+            });
+        }
+
+        if (result.StillDoesntFit is { } still)
+        {
+            return t.T("fitStill", DoesntFitText(t, still));
+        }
+
+        var owner = await db.WorkItems.Where(i => i.Id == item.Id).Join(db.Users, i => i.OwnerId, u => (Guid?)u.Id, (i, u) => u.DisplayName).SingleAsync();
+        return t.T("fitPlanned", item.Title, owner, result.Placed.Count == 0 ? t.T("notPlannedYet") : t.List(result.Placed.Select(p => t.Span(p.Start, p.End))));
     }
 
     public async Task<string> CheckCapacityAsync(McpContext c, int effortMinutes, string? deadline, string? person, int? minBlockMinutes, bool? splittable)
@@ -604,9 +677,12 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
         var waiting = await AttentionItems.ToAccept(db, c.Me).AsNoTracking().OrderBy(i => i.CreatedAt).Take(10)
             .Select(i => new { i.Id, i.Title, Due = i.DeadlineAt ?? i.TargetAt, From = db.Users.Where(u => u.Id == i.CreatedById).Select(u => u.DisplayName).FirstOrDefault() })
             .ToListAsync();
+        // Work they gave someone that can't be done in time waits for them too.
+        var doesntFit = await misses.ListAsync(c.Me, CancellationToken.None);
+        var choices = doesntFit.Count == 0 ? "" : string.Join(" ", doesntFit.Take(10).Select(m => DoesntFitText(t, m))) + " " + t.T("fitHow");
         if (waiting.Count == 0)
         {
-            return t.T("noneWaiting");
+            return choices.Length > 0 ? choices : t.T("noneWaiting");
         }
 
         var lines = new List<string>();
@@ -618,12 +694,24 @@ public sealed class AgentService(KeptDbContext db, PlanningService planning, Pla
                 planned is { } end ? t.T("waitingPlanned", t.When(end)) : t.T("waitingUnplanned")));
         }
 
-        return t.T("waiting", t.Tasks(waiting.Count), string.Join("; ", lines)) + " " + t.T("waitingHow");
+        return t.T("waiting", t.Tasks(waiting.Count), string.Join("; ", lines)) + " " + t.T("waitingHow") + (choices.Length > 0 ? " " + choices : "");
     }
 
     /// <summary>The person's reply to a task given to them: accept (by the time Kept planned), pick a time, or can't by then with a reason.</summary>
-    public async Task<string> ReplyAsync(McpContext c, string task, string reply, string? when, string? reason)
+    public async Task<string> ReplyAsync(McpContext c, string task, string reply, string? when, string? reason, string? person = null)
     {
+        FrameMissAnswer? given = reply?.Trim().ToLowerInvariant() switch
+        {
+            "plan_then" => FrameMissAnswer.PlanThen,
+            "pick_date" => FrameMissAnswer.PickDate,
+            "give_to" => FrameMissAnswer.GiveTo,
+            _ => null,
+        };
+        if (given is { } answer)
+        {
+            return await AnswerDoesntFitAsync(c, task, answer, when, person);
+        }
+
         var t = c.Text;
         var item = await FindTaskAsync(c, task);
         if (!await AttentionItems.ToAccept(db, c.Me).AnyAsync(i => i.Id == item.Id))

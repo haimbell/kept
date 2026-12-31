@@ -71,6 +71,22 @@ internal sealed class UndoableChangeConfiguration : IEntityTypeConfiguration<Und
     }
 }
 
+internal sealed class FrameMissConfiguration : IEntityTypeConfiguration<FrameMiss>
+{
+    public void Configure(EntityTypeBuilder<FrameMiss> m)
+    {
+        m.OrgTable("frame_misses");
+        m.Property(x => x.Basis).HasMaxLength(FrameMiss.MaxBasisLength);
+        // One open question per task, however often its week is replanned.
+        m.HasIndex(x => x.WorkItemId).IsUnique().HasFilter("answered_at IS NULL");
+        m.HasIndex(x => new { x.UserId, x.AnsweredAt });
+        m.HasIndex(x => x.OwnerId);
+        m.HasOne<WorkItem>().WithMany().HasForeignKey(x => x.WorkItemId).OnDelete(DeleteBehavior.Cascade);
+        m.User(x => x.UserId, DeleteBehavior.Cascade);
+        m.User(x => x.OwnerId, DeleteBehavior.Cascade);
+    }
+}
+
 internal sealed class GoalConfiguration : IEntityTypeConfiguration<Goal>
 {
     public void Configure(EntityTypeBuilder<Goal> goal)

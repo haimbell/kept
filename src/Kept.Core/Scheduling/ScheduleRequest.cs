@@ -97,6 +97,12 @@ public sealed record SchedTask
     public DateTimeOffset? NotBefore { get; init; }
     public IReadOnlyList<Guid> DependsOn { get; init; } = [];
 
+    /// <summary>
+    /// Only place it, whole, before this: past it, whoever gave it chooses what happens (<see cref="TimeFrame"/>), so it
+    /// stays unplaced instead of landing late.
+    /// </summary>
+    public DateTimeOffset? Within { get; init; }
+
     /// <summary>When the person committed to it (older commitments go first among equals).</summary>
     public DateTimeOffset? CommittedAt { get; init; }
     public DateTimeOffset CreatedAt { get; init; }

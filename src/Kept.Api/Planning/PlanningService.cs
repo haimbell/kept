@@ -31,6 +31,11 @@ public sealed class PlanInputs
 
     /// <summary>Tasks someone gave the person that wait for their reply (and aren't urgent): their time is held, tentatively.</summary>
     public IReadOnlySet<Guid> Tentative { get; init; } = new HashSet<Guid>();
+
+    /// <summary>Tasks someone else gave the person, and by when each has to be placed (<see cref="TimeFrames"/>).</summary>
+    public IReadOnlyDictionary<Guid, DateTimeOffset> Frames { get; init; } = new Dictionary<Guid, DateTimeOffset>();
+
+    public IReadOnlyDictionary<Guid, Commitment> Commitments { get; init; } = new Dictionary<Guid, Commitment>();
 }
 
 public sealed record PlanOutcome(PlanInputs Inputs, SchedulePlan Plan);
@@ -70,6 +75,12 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
 
         var inputs = await LoadAsync(userId, date, mode, ct);
         var plan = await SaveAsync(inputs, scheduler.Plan(inputs.Request), ct);
+        if (mode != ReplanMode.Interrupt)
+        {
+            // An interrupt plans only the rest of today, so it can't tell whether a task fits its week.
+            await TimeFrames.RecordAsync(db, this, scheduler, inputs, plan, clock.GetUtcNow(), ct);
+        }
+
         await tx.CommitAsync(ct);
         return new PlanOutcome(inputs, plan);
     }
@@ -187,7 +198,16 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
             switchCosts[o.ContextId] = o.SwitchCostMinutes;
         }
 
-        var schedTasks = tasks.Select(t =>
+        // Work somebody gave the person is placed inside its time frame or not at all. Started: time was logged on it, or its slot was today.
+        var started = entries.Where(e => e.WorkItemId != null).Select(e => e.WorkItemId!.Value)
+            .Concat(pastBlocks.Where(b => b.WorkItemId != null && b.Start >= todayStart).Select(b => b.WorkItemId!.Value)).ToHashSet();
+        var frames = await TimeFrames.OfAsync(db, tasks, commitmentByTask, started, now, user.WeekStartsOn ?? org.FirstDay(), zone, ct);
+
+        // A frame that is over before this week, or starts after it, is not this week's: planning it here would place it late, or report it missing.
+        bool Elsewhere(WorkItem t) => frames.TryGetValue(t.Id, out var end)
+            && ((window.Start > now && end <= window.Start) || TimeFrame.StartOf(t, now) >= window.End);
+
+        var schedTasks = tasks.Where(t => !Elsewhere(t)).Select(t =>
         {
             var commitment = commitmentByTask.GetValueOrDefault(t.Id);
             var effort = commitment?.EstimateSeconds > 0 ? commitment.EstimateSeconds : t.EffectiveEffortSeconds;
@@ -212,6 +232,7 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
                 DependsOn = t.DependsOn,
                 CommittedAt = commitment?.CreatedAt,
                 CreatedAt = t.CreatedAt,
+                Within = frames.TryGetValue(t.Id, out var within) ? within : null,
             };
         }).ToList();
 
@@ -270,6 +291,8 @@ public sealed class PlanningService(KeptDbContext db, IScheduler scheduler, Time
             Contexts = contexts,
             Blocks = blocks,
             Tentative = tentative,
+            Frames = frames,
+            Commitments = commitmentByTask,
         };
     }
 

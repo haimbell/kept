@@ -9,5 +9,6 @@ public sealed class PlanningServicesModule : IServiceModule
         services.AddScoped<PlanningService>();
         services.AddScoped<PlanViewBuilder>();
         services.AddScoped<PlanChangeService>();
+        services.AddScoped<Attention.FrameMissService>();
     }
 }

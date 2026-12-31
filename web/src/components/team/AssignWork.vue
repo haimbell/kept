@@ -5,6 +5,8 @@ import { ApiError } from '../../api/http'
 import { planApi, type FitView } from '../../api/plan'
 import type { PersonRef } from '../../api/team'
 import { tasksApi } from '../../api/tasks'
+import type { DoesntFit } from '../../api/member'
+import DoesntFitCard from '../attention/DoesntFitCard.vue'
 import { useUndo } from '../../composables/useUndo'
 import { formatMinutes, formatTime } from '../../lib/time'
 
@@ -30,6 +32,8 @@ const by = ref('')
 const fit = ref<FitView | null>(null)
 const busy = ref(false)
 const error = ref('')
+/** What was just assigned can't be done in time: the choice is right here (and in Needs attention). */
+const doesntFit = ref<DoesntFit | null>(null)
 const undo = useUndo({ reload: async () => emit('assigned') })
 
 const effortSeconds = computed(() => Math.round(Math.max(0, amount.value) * (unit.value === 'hours' ? 3600 : 60)))
@@ -39,6 +43,7 @@ const name = computed(() => props.people?.find((p) => p.id === who.value)?.name 
 
 watch([who, title, amount, unit, by], () => {
   fit.value = null
+  doesntFit.value = null
   undo.dismiss()
 })
 
@@ -83,12 +88,18 @@ async function assign() {
     // After the form has cleared: the watch above lets go of the last message.
     await nextTick()
     undo.show(text, created.undo?.moved ? undo.actions(created.undo) : [])
+    doesntFit.value = created.doesntFit ?? null
     emit('assigned')
   } catch (e) {
     error.value = e instanceof ApiError ? Object.values(e.fieldErrors).flat().join(' ') || t('team.error') : t('team.error')
   } finally {
     busy.value = false
   }
+}
+/** Answered: the card goes, unless the new date or person doesn't work either (then it asks again itself). */
+async function answered(still: boolean) {
+  if (!still) doesntFit.value = null
+  emit('assigned')
 }
 </script>
 
@@ -146,6 +157,7 @@ async function assign() {
     </p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
   </form>
+  <div v-if="doesntFit" class="card asks"><DoesntFitCard :item="doesntFit" @changed="answered" /></div>
 </template>
 
 <style scoped>
@@ -155,6 +167,7 @@ async function assign() {
 .pair input { inline-size: 90px; }
 .pair select { flex: 1 1 auto; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.asks { margin-block-start: 12px; padding: 16px; }
 .result { padding: 10px 14px; border-radius: var(--radius-sm); background: #f0fdf4; color: #14532d; font-size: 13px; }
 .result.bad { background: #fff7ed; color: #7c2d12; }
 .result ul { margin: 6px 0 0; padding-inline-start: 18px; }

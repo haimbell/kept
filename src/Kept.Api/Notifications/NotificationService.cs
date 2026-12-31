@@ -50,7 +50,7 @@ public sealed record TestPushResult(int Delivered, int Failed, int Removed);
 /// <list type="number">
 /// <item>Finds what is new for each person who can be reached (a push device, or Slack DMs chosen and available): their unread Act now alerts (a key-client task, an
 /// escalation step, a target passed or at risk, a mission nobody claimed) and what Today's "need you" strip would
-/// list (a mission to claim, a task to accept, a routine someone gave them, a missed commitment). Each becomes a <see cref="Notification"/> once.</item>
+/// list (a mission to claim, a task to accept, a routine someone gave them, work they gave that doesn't fit in time, a missed commitment). Each becomes a <see cref="Notification"/> once.</item>
 /// <item>Sends what is pending as one push per person, once a burst has settled. Outside the person's working hours
 /// (their zone and week) or on leave it waits, except an Act now whose policy may interrupt. Anything handled in the
 /// meantime is dropped, and a type the person turned off is never sent.</item>
@@ -63,7 +63,7 @@ public sealed record TestPushResult(int Delivered, int Failed, int Removed);
 /// isn't available to them (no bot, not connected) still gets pushes.
 /// </summary>
 public sealed class NotificationService(KeptDbContext db, IPushSender sender, IOptions<PushOptions> options, TimeProvider clock, SlackDm slack, CheckInService checkIns,
-    AcceptanceReminders reminders, AcceptanceService acceptance, RoutineService routines, ILogger<NotificationService> log)
+    AcceptanceReminders reminders, AcceptanceService acceptance, RoutineService routines, FrameMissService misses, ILogger<NotificationService> log)
 {
     private static readonly TimeSpan Keep = TimeSpan.FromDays(30);
 
@@ -205,6 +205,12 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
                 .ToListAsync(ct);
             found.AddRange(routinesToAccept.Select(r => New(userId, NotificationType.NeedsYou, $"{RoutineService.NotificationPrefix}{r.Id}", r.Title,
                 text.RoutineLine(r.From, r.Cadence, r.DayOfMonth, r.Weekday, r.EffortMinutes), RoutineService.AttentionUrl(r.Id), r.UpdatedAt)));
+
+            // Work they gave someone that can't be done in time, once per task: they choose what happens.
+            foreach (var m in (await misses.ListAsync(me, ct)).Where(m => m.At >= from))
+            {
+                found.Add(New(userId, NotificationType.NeedsYou, $"nofit:{m.Id}", m.Title, text.DoesntFit(m), $"/today?attention=f:{m.TaskId}", m.At));
+            }
 
             var missed = await AttentionItems.Missed(db, me, now).AsNoTracking()
                 .Where(c => c.DueAt >= from)
@@ -461,6 +467,7 @@ public sealed class NotificationService(KeptDbContext db, IPushSender sender, IO
             "mission" => await AttentionItems.Unassigned(db, me).AnyAsync(i => i.Id == id, ct),
             "accept" => await AttentionItems.ToAccept(db, me).AnyAsync(i => i.Id == id, ct),
             "routine" => await AttentionItems.RoutinesToAccept(db, me).AnyAsync(r => r.Id == id, ct),
+            "nofit" => await AttentionItems.DoesntFit(db, me).AnyAsync(m => m.Id == id, ct),
             "missed" => await AttentionItems.Missed(db, me, now).AnyAsync(c => c.Id == id, ct),
             // Only the latest change to a task is worth a push, and only while the task is open and already accepted.
             "reprioritised" => await db.PlanEvents.Where(e => e.Id == id).Join(db.WorkItems, e => e.WorkItemId, i => (Guid?)i.Id, (e, i) => new { e, i })

@@ -13,6 +13,7 @@ namespace Kept.Api.Attention;
 /// <item>tasks someone else gave them that they haven't accepted or declined;</item>
 /// <item>routines a manager gave them, until they accept or decline them (once: each cycle's task then needs nothing);</item>
 /// <item>their commitments that came due without being done, until they answer "when instead?";</item>
+/// <item>tasks they gave someone that don't fit in time, until they choose another date or person;</item>
 /// <item>for managers, their team's moves past the window, answered misses and "can't by then" replies from the last week, until seen.</item>
 /// </list>
 /// </summary>
@@ -77,6 +78,11 @@ internal static class AttentionItems
     public static IQueryable<Guid> Reports(KeptDbContext db, Actor me) => db.TeamMembers
         .Where(m => m.UserId != me.Id && db.Teams.Any(t => t.Id == m.TeamId && t.ManagerId == me.Id))
         .Select(m => m.UserId);
+
+    /// <summary>Tasks I gave someone that can't be placed in their time frame, until I choose what happens (<see cref="FrameMiss"/>).</summary>
+    public static IQueryable<FrameMiss> DoesntFit(KeptDbContext db, Actor me) => db.FrameMisses
+        .Where(m => m.UserId == me.Id && m.AnsweredAt == null && m.ClearedAt == null
+            && db.WorkItems.Any(i => i.Id == m.WorkItemId && i.OwnerId == m.OwnerId && i.Status == WorkStatus.Open && !i.Private));
 
     public static IQueryable<PlanEvent> Team(KeptDbContext db, Actor me, DateTimeOffset now)
     {

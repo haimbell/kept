@@ -60,5 +60,23 @@
   "teamCantByThen": "Can't by then",
   "startAt": "When you'll do it",
   "heldFor": "Kept is holding {when} for it until you reply.",
-  "heldWhen": "At"
+  "heldWhen": "At",
+  "doesntFit": {
+    "section": "Doesn't fit in time",
+    "away": "{name} is off until {until}, so it can't be done {frame}.",
+    "noRoom": "{name} has no room for it {frame}.",
+    "today": "today",
+    "thisWeek": "this week",
+    "by": "by {when}",
+    "suggest": "The first time that works is {when}.",
+    "noSuggest": "Kept found no time for it in the next weeks.",
+    "plan": "Plan it for {when}",
+    "pick": "Pick another date",
+    "give": "Give it to someone else",
+    "date": "Date",
+    "planIt": "Plan it",
+    "person": "Who",
+    "giveIt": "Give it",
+    "still": "That doesn't work either."
+  }
 }
