@@ -333,7 +333,7 @@ public sealed class RoutineService(KeptDbContext db, PlanningService planning, T
             {
                 await CycleAsync(routine, ct);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 // One routine failing must not keep the others' tasks from appearing.
                 log.LogWarning(e, "Routine {Routine} cycle failed", routine.Id);

@@ -4,3 +4,9 @@ Open https://{{ .Values.ingress.host }} and finish first-run setup.
 {{- else }}
 Try it: kubectl port-forward svc/{{ include "kept.fullname" . }} 8080:{{ .Values.service.port }}  then open http://localhost:8080
 {{- end }}
+{{- $tag := .Values.image.tag | default .Chart.AppVersion }}
+{{- if has $tag (list "main" "latest") }}
+
+WARNING: image.tag is "{{ $tag }}", which moves. A restarted container can pull newer code without running its
+migrations. In production set image.tag to a fixed version, such as a release or sha-1a2b3c4.
+{{- end }}

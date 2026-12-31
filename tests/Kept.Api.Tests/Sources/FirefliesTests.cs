@@ -160,6 +160,30 @@ public sealed class FirefliesTests(KeptApiFactory factory) : IClassFixture<KeptA
     }
 
     [Fact]
+    public async Task A_request_that_times_out_fails_its_job_and_the_runner_goes_on()
+    {
+        factory.Clock.Set(Nine);
+        var admin = await _host.AdminAsync();
+        var saved = await admin.PutAsJsonAsync("/api/connections/fireflies", new { apiKey = FakeFireflies.GoodKey }, Ct);
+        var key = JobLease.SyncKey((await SourcesHost.Json(saved)).GetProperty("id").GetGuid());
+        var sync = _host.App.Services.GetRequiredService<SyncService>();
+
+        // What HttpClient throws on its own timeout: a cancellation, though nobody asked Kept to stop.
+        _host.Fireflies.Fails = new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 30 seconds elapsing.", new TimeoutException());
+        try
+        {
+            Assert.Equal(new JobResult(true, nameof(TaskCanceledException)), await sync.RunNowAsync(key, Ct));
+        }
+        finally
+        {
+            _host.Fireflies.Fails = null;
+        }
+
+        // Its lease was given back, so it can run again at once.
+        Assert.Equal(new JobResult(true, null), await sync.RunNowAsync(key, Ct));
+    }
+
+    [Fact]
     public async Task The_connection_feed_shows_every_item_and_where_it_landed()
     {
         factory.Clock.Set(Nine);

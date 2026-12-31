@@ -183,9 +183,13 @@ internal sealed class FakeFireflies : IFirefliesClient
     /// <summary>The fromDate of every meetings read.</summary>
     public ConcurrentQueue<DateTimeOffset> Reads { get; } = new();
 
+    /// <summary>Thrown by the next meetings reads: a server that doesn't answer in time.</summary>
+    public Exception? Fails { get; set; }
+
     public Task<IReadOnlyList<FirefliesMeeting>> MeetingsAsync(string apiKey, DateTimeOffset from, CancellationToken ct)
     {
         Check(apiKey);
+        if (Fails is { } failure) throw failure;
         Reads.Enqueue(from);
         return Task.FromResult<IReadOnlyList<FirefliesMeeting>>([.. Meetings.Where(m => m.Date > from).OrderByDescending(m => m.Date)]);
     }

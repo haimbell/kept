@@ -41,7 +41,17 @@ Instead of `existingSecret`, `externalDatabase.connectionString` takes the strin
 
 ## Image
 
-`image.repository` defaults to `ghcr.io/haimbell/kept` and `image.tag` to the chart's `appVersion`. Images are published to GHCR: `:main` follows main, and release tags `v1.2.3` publish `:1.2.3` and `:latest`.
+`image.repository` defaults to `ghcr.io/haimbell/kept` and `image.tag` to the chart's `appVersion`. Images are published to GHCR: `:main` follows main, and release tags `v1.2.3` publish `:1.2.3` and `:latest`. Every commit on main also gets `:sha-<first 7 characters>`.
+
+**In production, pin a fixed version.** `main` and `latest` move. If a container restarts, Kubernetes can pull a newer image into the same pod, and the migrations don't run again because init containers only run when a pod starts. The new code then meets an old database.
+
+```yaml
+# values.prod.yaml
+image:
+  tag: sha-1a2b3c4   # or a release, such as 1.2.3
+```
+
+To upgrade, change the tag and run `helm upgrade kept deploy/helm/kept -f values.prod.yaml`. The new pod runs the migrations before the app starts.
 
 ## Values
 

@@ -181,7 +181,7 @@ public sealed class TwentyTasks(ITwentyClient twenty, KeptDbContext db) : ISigna
                 }
             }
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             ticketsError = e is HttpRequestException { StatusCode: { } code } ? $"HTTP {(int)code}" : e.GetType().Name;
         }

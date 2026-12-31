@@ -192,7 +192,7 @@ public sealed class FrameMissService(KeptDbContext db, PlanningService planning,
                     await planning.PlanAsync(person.Key, week, ReplanMode.Week, ct);
                 }
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 log.LogWarning(e, "Checking whether given work fits failed for {UserId}", person.Key);
                 db.ChangeTracker.Clear();
